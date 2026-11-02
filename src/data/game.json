@@ -1,0 +1,4563 @@
+{
+ "version": "1.2",
+ "machines": {
+  "water-extractor": {
+   "name": "Water Extractor",
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/WaterPump/Build_WaterPump.Build_WaterPump_C"
+  },
+  "oil-extractor": {
+   "name": "Oil Extractor",
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/OilPump/Build_OilPump.Build_OilPump_C"
+  },
+  "resource-well-extractor": {
+   "name": "Resource Well Extractor",
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/FrackingExtractor/Build_FrackingExtractor.Build_FrackingExtractor_C"
+  },
+  "constructor-id": {
+   "name": "Constructor",
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/ConstructorMk1/Build_ConstructorMk1.Build_ConstructorMk1_C"
+  },
+  "assembler": {
+   "name": "Assembler",
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/AssemblerMk1/Build_AssemblerMk1.Build_AssemblerMk1_C"
+  },
+  "manufacturer": {
+   "name": "Manufacturer",
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/ManufacturerMk1/Build_ManufacturerMk1.Build_ManufacturerMk1_C"
+  },
+  "packager": {
+   "name": "Packager",
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/Packager/Build_Packager.Build_Packager_C"
+  },
+  "refinery": {
+   "name": "Refinery",
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/OilRefinery/Build_OilRefinery.Build_OilRefinery_C"
+  },
+  "blender": {
+   "name": "Blender",
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/Blender/Build_Blender.Build_Blender_C"
+  },
+  "particle-accelerator": {
+   "name": "Particle Accelerator",
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/HadronCollider/Build_HadronCollider.Build_HadronCollider_C"
+  },
+  "miner-mk1": {
+   "name": "Miner Mk.1",
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/MinerMK1/Build_MinerMk1.Build_MinerMk1_C"
+  },
+  "miner-mk2": {
+   "name": "Miner Mk.2",
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/MinerMk2/Build_MinerMk2.Build_MinerMk2_C"
+  },
+  "miner-mk3": {
+   "name": "Miner Mk.3",
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/MinerMk3/Build_MinerMk3.Build_MinerMk3_C"
+  },
+  "smelter": {
+   "name": "Smelter",
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/SmelterMk1/Build_SmelterMk1.Build_SmelterMk1_C"
+  },
+  "foundry": {
+   "name": "Foundry",
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/FoundryMk1/Build_FoundryMk1.Build_FoundryMk1_C"
+  },
+  "nuclear-power-plant": {
+   "name": "Nuclear Power Plant",
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/GeneratorNuclear/Build_GeneratorNuclear.Build_GeneratorNuclear_C"
+  },
+  "converter": {
+   "name": "Converter",
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/Converter/Build_Converter.Build_Converter_C"
+  },
+  "quantum-encoder": {
+   "name": "Quantum Encoder",
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/QuantumEncoder/Build_QuantumEncoder.Build_QuantumEncoder_C"
+  },
+  "space-elevator": {
+   "name": "Space Elevator",
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/SpaceElevator/Build_SpaceElevator.Build_SpaceElevator_C"
+  }
+ },
+ "recipes": {
+  "iron-ore": {
+   "name": "Iron Ore",
+   "time": 1,
+   "in": {},
+   "out": {
+    "iron-ore": 1
+   },
+   "producers": [
+    "miner-mk1",
+    "miner-mk2",
+    "miner-mk3"
+   ],
+   "path": null
+  },
+  "limestone-iron-ore": {
+   "name": "Iron Ore (Limestone)",
+   "time": 6,
+   "in": {
+    "reanimated-sam": 1,
+    "limestone": 24
+   },
+   "out": {
+    "iron-ore": 12
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/ResourceConversion/Recipe_Iron_Limestone.Recipe_Iron_Limestone_C"
+  },
+  "copper-ore": {
+   "name": "Copper Ore",
+   "time": 1,
+   "in": {},
+   "out": {
+    "copper-ore": 1
+   },
+   "producers": [
+    "miner-mk1",
+    "miner-mk2",
+    "miner-mk3"
+   ],
+   "path": null
+  },
+  "raw-quartz-copper-ore": {
+   "name": "Copper Ore (Quartz)",
+   "time": 6,
+   "in": {
+    "reanimated-sam": 1,
+    "raw-quartz": 10
+   },
+   "out": {
+    "copper-ore": 12
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/ResourceConversion/Recipe_Copper_Quartz.Recipe_Copper_Quartz_C"
+  },
+  "sulfur-copper-ore": {
+   "name": "Copper Ore (Sulfur)",
+   "time": 6,
+   "in": {
+    "reanimated-sam": 1,
+    "sulfur": 12
+   },
+   "out": {
+    "copper-ore": 12
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/ResourceConversion/Recipe_Copper_Sulfur.Recipe_Copper_Sulfur_C"
+  },
+  "limestone": {
+   "name": "Limestone",
+   "time": 1,
+   "in": {},
+   "out": {
+    "limestone": 1
+   },
+   "producers": [
+    "miner-mk1",
+    "miner-mk2",
+    "miner-mk3"
+   ],
+   "path": null
+  },
+  "sulfur-limestone": {
+   "name": "Limestone (Sulfur)",
+   "time": 6,
+   "in": {
+    "reanimated-sam": 1,
+    "sulfur": 2
+   },
+   "out": {
+    "limestone": 12
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/ResourceConversion/Recipe_Limestone_Sulfur.Recipe_Limestone_Sulfur_C"
+  },
+  "coal": {
+   "name": "Coal",
+   "time": 1,
+   "in": {},
+   "out": {
+    "coal": 1
+   },
+   "producers": [
+    "miner-mk1",
+    "miner-mk2",
+    "miner-mk3"
+   ],
+   "path": null
+  },
+  "biocoal": {
+   "name": "Biocoal",
+   "time": 8,
+   "in": {
+    "biomass": 5
+   },
+   "out": {
+    "coal": 6
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_Coal_2.Recipe_Alternate_Coal_2_C"
+  },
+  "charcoal": {
+   "name": "Charcoal",
+   "time": 4,
+   "in": {
+    "wood": 1
+   },
+   "out": {
+    "coal": 10
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_Coal_1.Recipe_Alternate_Coal_1_C"
+  },
+  "iron-ore-coal": {
+   "name": "Coal (Iron)",
+   "time": 6,
+   "in": {
+    "reanimated-sam": 1,
+    "iron-ore": 18
+   },
+   "out": {
+    "coal": 12
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/ResourceConversion/Recipe_Coal_Iron.Recipe_Coal_Iron_C"
+  },
+  "limestone-coal": {
+   "name": "Coal (Limestone)",
+   "time": 6,
+   "in": {
+    "reanimated-sam": 1,
+    "limestone": 36
+   },
+   "out": {
+    "coal": 12
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/ResourceConversion/Recipe_Coal_Limestone.Recipe_Coal_Limestone_C"
+  },
+  "water": {
+   "name": "Water",
+   "time": 1,
+   "in": {},
+   "out": {
+    "water": 1
+   },
+   "producers": [
+    "water-extractor",
+    "resource-well-extractor"
+   ],
+   "path": null
+  },
+  "unpackage-water": {
+   "name": "Unpackage Water",
+   "time": 1,
+   "in": {
+    "packaged-water": 2
+   },
+   "out": {
+    "water": 2,
+    "empty-canister": 2
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_UnpackageWater.Recipe_UnpackageWater_C"
+  },
+  "packaged-water": {
+   "name": "Packaged Water",
+   "time": 2,
+   "in": {
+    "water": 2,
+    "empty-canister": 2
+   },
+   "out": {
+    "packaged-water": 2
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_PackagedWater.Recipe_PackagedWater_C"
+  },
+  "crude-oil": {
+   "name": "Crude Oil",
+   "time": 1,
+   "in": {},
+   "out": {
+    "crude-oil": 1
+   },
+   "producers": [
+    "oil-extractor",
+    "resource-well-extractor"
+   ],
+   "path": null
+  },
+  "unpackage-oil": {
+   "name": "Unpackage Oil",
+   "time": 2,
+   "in": {
+    "packaged-oil": 2
+   },
+   "out": {
+    "crude-oil": 2,
+    "empty-canister": 2
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_UnpackageOil.Recipe_UnpackageOil_C"
+  },
+  "packaged-oil": {
+   "name": "Packaged Oil",
+   "time": 4,
+   "in": {
+    "crude-oil": 2,
+    "empty-canister": 2
+   },
+   "out": {
+    "packaged-oil": 2
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_PackagedCrudeOil.Recipe_PackagedCrudeOil_C"
+  },
+  "caterium-ore": {
+   "name": "Caterium Ore",
+   "time": 1,
+   "in": {},
+   "out": {
+    "caterium-ore": 1
+   },
+   "producers": [
+    "miner-mk1",
+    "miner-mk2",
+    "miner-mk3"
+   ],
+   "path": null
+  },
+  "copper-caterium-ore": {
+   "name": "Caterium Ore (Copper)",
+   "time": 6,
+   "in": {
+    "reanimated-sam": 1,
+    "copper-ore": 15
+   },
+   "out": {
+    "caterium-ore": 12
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/ResourceConversion/Recipe_Caterium_Copper.Recipe_Caterium_Copper_C"
+  },
+  "raw-quartz-caterium-ore": {
+   "name": "Caterium Ore (Quartz)",
+   "time": 6,
+   "in": {
+    "reanimated-sam": 1,
+    "raw-quartz": 12
+   },
+   "out": {
+    "caterium-ore": 12
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/ResourceConversion/Recipe_Caterium_Quartz.Recipe_Caterium_Quartz_C"
+  },
+  "bauxite": {
+   "name": "Bauxite",
+   "time": 1,
+   "in": {},
+   "out": {
+    "bauxite": 1
+   },
+   "producers": [
+    "miner-mk1",
+    "miner-mk2",
+    "miner-mk3"
+   ],
+   "path": null
+  },
+  "caterium-bauxite": {
+   "name": "Bauxite (Caterium)",
+   "time": 6,
+   "in": {
+    "reanimated-sam": 1,
+    "caterium-ore": 15
+   },
+   "out": {
+    "bauxite": 12
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/ResourceConversion/Recipe_Bauxite_Caterium.Recipe_Bauxite_Caterium_C"
+  },
+  "copper-bauxite": {
+   "name": "Bauxite (Copper)",
+   "time": 6,
+   "in": {
+    "reanimated-sam": 1,
+    "copper-ore": 18
+   },
+   "out": {
+    "bauxite": 12
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/ResourceConversion/Recipe_Bauxite_Copper.Recipe_Bauxite_Copper_C"
+  },
+  "raw-quartz": {
+   "name": "Raw Quartz",
+   "time": 1,
+   "in": {},
+   "out": {
+    "raw-quartz": 1
+   },
+   "producers": [
+    "miner-mk1",
+    "miner-mk2",
+    "miner-mk3"
+   ],
+   "path": null
+  },
+  "bauxite-raw-quartz": {
+   "name": "Raw Quartz (Bauxite)",
+   "time": 6,
+   "in": {
+    "reanimated-sam": 1,
+    "bauxite": 10
+   },
+   "out": {
+    "raw-quartz": 12
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/ResourceConversion/Recipe_Quartz_Bauxite.Recipe_Quartz_Bauxite_C"
+  },
+  "coal-raw-quartz": {
+   "name": "Raw Quartz (Coal)",
+   "time": 6,
+   "in": {
+    "reanimated-sam": 1,
+    "coal": 24
+   },
+   "out": {
+    "raw-quartz": 12
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/ResourceConversion/Recipe_Quartz_Coal.Recipe_Quartz_Coal_C"
+  },
+  "sulfur": {
+   "name": "Sulfur",
+   "time": 1,
+   "in": {},
+   "out": {
+    "sulfur": 1
+   },
+   "producers": [
+    "miner-mk1",
+    "miner-mk2",
+    "miner-mk3"
+   ],
+   "path": null
+  },
+  "coal-sulfur": {
+   "name": "Sulfur (Coal)",
+   "time": 6,
+   "in": {
+    "reanimated-sam": 1,
+    "coal": 20
+   },
+   "out": {
+    "sulfur": 12
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/ResourceConversion/Recipe_Sulfur_Coal.Recipe_Sulfur_Coal_C"
+  },
+  "iron-ore-sulfur": {
+   "name": "Sulfur (Iron)",
+   "time": 6,
+   "in": {
+    "reanimated-sam": 1,
+    "iron-ore": 30
+   },
+   "out": {
+    "sulfur": 12
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/ResourceConversion/Recipe_Sulfur_Iron.Recipe_Sulfur_Iron_C"
+  },
+  "uranium": {
+   "name": "Uranium Ore",
+   "time": 1,
+   "in": {},
+   "out": {
+    "uranium": 1
+   },
+   "producers": [
+    "miner-mk1",
+    "miner-mk2",
+    "miner-mk3"
+   ],
+   "path": null
+  },
+  "bauxite-uranium": {
+   "name": "Uranium Ore (Bauxite)",
+   "time": 6,
+   "in": {
+    "reanimated-sam": 1,
+    "bauxite": 48
+   },
+   "out": {
+    "uranium": 12
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/ResourceConversion/Recipe_Uranium_Bauxite.Recipe_Uranium_Bauxite_C"
+  },
+  "nitrogen-gas": {
+   "name": "Nitrogen Gas",
+   "time": 1,
+   "in": {},
+   "out": {
+    "nitrogen-gas": 1
+   },
+   "producers": [
+    "resource-well-extractor"
+   ],
+   "path": null
+  },
+  "bauxite-nitrogen-gas": {
+   "name": "Nitrogen Gas (Bauxite)",
+   "time": 6,
+   "in": {
+    "reanimated-sam": 1,
+    "bauxite": 10
+   },
+   "out": {
+    "nitrogen-gas": 12
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/ResourceConversion/Recipe_Nitrogen_Bauxite.Recipe_Nitrogen_Bauxite_C"
+  },
+  "caterium-ore-nitrogen-gas": {
+   "name": "Nitrogen Gas (Caterium)",
+   "time": 6,
+   "in": {
+    "reanimated-sam": 1,
+    "caterium-ore": 12
+   },
+   "out": {
+    "nitrogen-gas": 12
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/ResourceConversion/Recipe_Nitrogen_Caterium.Recipe_Nitrogen_Caterium_C"
+  },
+  "unpackage-nitrogen-gas": {
+   "name": "Unpackage Nitrogen Gas",
+   "time": 1,
+   "in": {
+    "packaged-nitrogen-gas": 1
+   },
+   "out": {
+    "nitrogen-gas": 4,
+    "empty-fluid-tank": 1
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Packager/Recipe_UnpackageNitrogen.Recipe_UnpackageNitrogen_C"
+  },
+  "packaged-nitrogen-gas": {
+   "name": "Packaged Nitrogen Gas",
+   "time": 1,
+   "in": {
+    "nitrogen-gas": 4,
+    "empty-fluid-tank": 1
+   },
+   "out": {
+    "packaged-nitrogen-gas": 1
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Packager/Recipe_PackagedNitrogen.Recipe_PackagedNitrogen_C"
+  },
+  "sam-ore": {
+   "name": "SAM Ore",
+   "time": 1,
+   "in": {},
+   "out": {
+    "sam-ore": 1
+   },
+   "producers": [
+    "miner-mk1",
+    "miner-mk2",
+    "miner-mk3"
+   ],
+   "path": null
+  },
+  "iron-ingot": {
+   "name": "Iron Ingot",
+   "time": 2,
+   "in": {
+    "iron-ore": 1
+   },
+   "out": {
+    "iron-ingot": 1
+   },
+   "producers": [
+    "smelter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Smelter/Recipe_IngotIron.Recipe_IngotIron_C"
+  },
+  "iron-ingot-basic": {
+   "name": "Basic Iron Ingot",
+   "time": 12,
+   "in": {
+    "iron-ore": 5,
+    "limestone": 8
+   },
+   "out": {
+    "iron-ingot": 10
+   },
+   "producers": [
+    "foundry"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update9_Ingots/Recipe_Alternate_IronIngot_Basic.Recipe_Alternate_IronIngot_Basic_C"
+  },
+  "iron-ingot-alloy": {
+   "name": "Iron Alloy Ingot",
+   "time": 12,
+   "in": {
+    "iron-ore": 8,
+    "copper-ore": 2
+   },
+   "out": {
+    "iron-ingot": 15
+   },
+   "producers": [
+    "foundry"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_IngotIron.Recipe_Alternate_IngotIron_C"
+  },
+  "iron-ingot-leached": {
+   "name": "Leached Iron Ingot",
+   "time": 6,
+   "in": {
+    "iron-ore": 5,
+    "sulfuric-acid": 1
+   },
+   "out": {
+    "iron-ingot": 10
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update9_Ingots/Recipe_Alternate_IronIngot_Leached.Recipe_Alternate_IronIngot_Leached_C"
+  },
+  "iron-ingot-pure": {
+   "name": "Pure Iron Ingot",
+   "time": 12,
+   "in": {
+    "iron-ore": 7,
+    "water": 4
+   },
+   "out": {
+    "iron-ingot": 13
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_PureIronIngot.Recipe_Alternate_PureIronIngot_C"
+  },
+  "iron-plate": {
+   "name": "Iron Plate",
+   "time": 6,
+   "in": {
+    "iron-ingot": 3
+   },
+   "out": {
+    "iron-plate": 2
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_IronPlate.Recipe_IronPlate_C"
+  },
+  "iron-plate-coated": {
+   "name": "Coated Iron Plate",
+   "time": 8,
+   "in": {
+    "iron-ingot": 5,
+    "plastic": 1
+   },
+   "out": {
+    "iron-plate": 10
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_CoatedIronPlate.Recipe_Alternate_CoatedIronPlate_C"
+  },
+  "iron-plate-steel": {
+   "name": "Steel Cast Plate",
+   "time": 4,
+   "in": {
+    "iron-ingot": 1,
+    "steel-ingot": 1
+   },
+   "out": {
+    "iron-plate": 3
+   },
+   "producers": [
+    "foundry"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update9/Recipe_Alternate_SteelCastedPlate.Recipe_Alternate_SteelCastedPlate_C"
+  },
+  "iron-rod": {
+   "name": "Iron Rod",
+   "time": 4,
+   "in": {
+    "iron-ingot": 1
+   },
+   "out": {
+    "iron-rod": 1
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_IronRod.Recipe_IronRod_C"
+  },
+  "iron-rod-aluminum": {
+   "name": "Aluminum Rod",
+   "time": 8,
+   "in": {
+    "aluminum-ingot": 1
+   },
+   "out": {
+    "iron-rod": 7
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update9/Recipe_Alternate_AluminumRod.Recipe_Alternate_AluminumRod_C"
+  },
+  "iron-rod-steel": {
+   "name": "Steel Rod",
+   "time": 5,
+   "in": {
+    "steel-ingot": 1
+   },
+   "out": {
+    "iron-rod": 4
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_SteelRod.Recipe_Alternate_SteelRod_C"
+  },
+  "copper-ingot": {
+   "name": "Copper Ingot",
+   "time": 2,
+   "in": {
+    "copper-ore": 1
+   },
+   "out": {
+    "copper-ingot": 1
+   },
+   "producers": [
+    "smelter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Smelter/Recipe_IngotCopper.Recipe_IngotCopper_C"
+  },
+  "copper-ingot-alloy": {
+   "name": "Copper Alloy Ingot",
+   "time": 6,
+   "in": {
+    "copper-ore": 5,
+    "iron-ore": 5
+   },
+   "out": {
+    "copper-ingot": 10
+   },
+   "producers": [
+    "foundry"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_CopperAlloyIngot.Recipe_Alternate_CopperAlloyIngot_C"
+  },
+  "copper-ingot-leached": {
+   "name": "Leached Copper Ingot",
+   "time": 12,
+   "in": {
+    "copper-ore": 9,
+    "sulfuric-acid": 5
+   },
+   "out": {
+    "copper-ingot": 22
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update9_Ingots/Recipe_Alternate_CopperIngot_Leached.Recipe_Alternate_CopperIngot_Leached_C"
+  },
+  "copper-ingot-pure": {
+   "name": "Pure Copper Ingot",
+   "time": 24,
+   "in": {
+    "copper-ore": 6,
+    "water": 4
+   },
+   "out": {
+    "copper-ingot": 15
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_PureCopperIngot.Recipe_Alternate_PureCopperIngot_C"
+  },
+  "copper-ingot-tempered": {
+   "name": "Tempered Copper Ingot",
+   "time": 12,
+   "in": {
+    "copper-ore": 5,
+    "petroleum-coke": 8
+   },
+   "out": {
+    "copper-ingot": 12
+   },
+   "producers": [
+    "foundry"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update9_Ingots/Recipe_Alternate_CopperIngot_Tempered.Recipe_Alternate_CopperIngot_Tempered_C"
+  },
+  "wire": {
+   "name": "Wire",
+   "time": 4,
+   "in": {
+    "copper-ingot": 1
+   },
+   "out": {
+    "wire": 2
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_Wire.Recipe_Wire_C"
+  },
+  "wire-caterium": {
+   "name": "Caterium Wire",
+   "time": 4,
+   "in": {
+    "caterium-ingot": 1
+   },
+   "out": {
+    "wire": 8
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_Wire_2.Recipe_Alternate_Wire_2_C"
+  },
+  "wire-fused": {
+   "name": "Fused Wire",
+   "time": 20,
+   "in": {
+    "copper-ingot": 4,
+    "caterium-ingot": 1
+   },
+   "out": {
+    "wire": 30
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_FusedWire.Recipe_Alternate_FusedWire_C"
+  },
+  "wire-iron": {
+   "name": "Iron Wire",
+   "time": 24,
+   "in": {
+    "iron-ingot": 5
+   },
+   "out": {
+    "wire": 9
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_Wire_1.Recipe_Alternate_Wire_1_C"
+  },
+  "cable": {
+   "name": "Cable",
+   "time": 2,
+   "in": {
+    "wire": 2
+   },
+   "out": {
+    "cable": 1
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_Cable.Recipe_Cable_C"
+  },
+  "cable-coated": {
+   "name": "Coated Cable",
+   "time": 8,
+   "in": {
+    "wire": 5,
+    "heavy-oil-residue": 2
+   },
+   "out": {
+    "cable": 9
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_CoatedCable.Recipe_Alternate_CoatedCable_C"
+  },
+  "cable-insulated": {
+   "name": "Insulated Cable",
+   "time": 12,
+   "in": {
+    "wire": 9,
+    "rubber": 6
+   },
+   "out": {
+    "cable": 20
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_Cable_1.Recipe_Alternate_Cable_1_C"
+  },
+  "cable-quickwire": {
+   "name": "Quickwire Cable",
+   "time": 24,
+   "in": {
+    "quickwire": 3,
+    "rubber": 2
+   },
+   "out": {
+    "cable": 11
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_Cable_2.Recipe_Alternate_Cable_2_C"
+  },
+  "concrete": {
+   "name": "Concrete",
+   "time": 4,
+   "in": {
+    "limestone": 3
+   },
+   "out": {
+    "concrete": 1
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_Concrete.Recipe_Concrete_C"
+  },
+  "concrete-fine": {
+   "name": "Fine Concrete",
+   "time": 12,
+   "in": {
+    "limestone": 12,
+    "silica": 3
+   },
+   "out": {
+    "concrete": 10
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_Concrete.Recipe_Alternate_Concrete_C"
+  },
+  "concrete-rubber": {
+   "name": "Rubber Concrete",
+   "time": 6,
+   "in": {
+    "limestone": 10,
+    "rubber": 2
+   },
+   "out": {
+    "concrete": 9
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_RubberConcrete.Recipe_Alternate_RubberConcrete_C"
+  },
+  "concrete-wet": {
+   "name": "Wet Concrete",
+   "time": 3,
+   "in": {
+    "limestone": 6,
+    "water": 5
+   },
+   "out": {
+    "concrete": 4
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_WetConcrete.Recipe_Alternate_WetConcrete_C"
+  },
+  "screw": {
+   "name": "Screw",
+   "time": 6,
+   "in": {
+    "iron-rod": 1
+   },
+   "out": {
+    "screw": 4
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_Screw.Recipe_Screw_C"
+  },
+  "screw-cast": {
+   "name": "Cast Screw",
+   "time": 24,
+   "in": {
+    "iron-ingot": 5
+   },
+   "out": {
+    "screw": 20
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_Screw.Recipe_Alternate_Screw_C"
+  },
+  "screw-steel": {
+   "name": "Steel Screw",
+   "time": 12,
+   "in": {
+    "steel-beam": 1
+   },
+   "out": {
+    "screw": 52
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_Screw_2.Recipe_Alternate_Screw_2_C"
+  },
+  "reinforced-iron-plate": {
+   "name": "Reinforced Iron Plate",
+   "time": 12,
+   "in": {
+    "iron-plate": 6,
+    "screw": 12
+   },
+   "out": {
+    "reinforced-iron-plate": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Assembler/Recipe_IronPlateReinforced.Recipe_IronPlateReinforced_C"
+  },
+  "reinforced-iron-plate-adhered": {
+   "name": "Adhered Iron Plate",
+   "time": 16,
+   "in": {
+    "iron-plate": 3,
+    "rubber": 1
+   },
+   "out": {
+    "reinforced-iron-plate": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_AdheredIronPlate.Recipe_Alternate_AdheredIronPlate_C"
+  },
+  "reinforced-iron-plate-bolted": {
+   "name": "Bolted Iron Plate",
+   "time": 12,
+   "in": {
+    "iron-plate": 18,
+    "screw": 50
+   },
+   "out": {
+    "reinforced-iron-plate": 3
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_ReinforcedIronPlate_1.Recipe_Alternate_ReinforcedIronPlate_1_C"
+  },
+  "reinforced-iron-plate-stitched": {
+   "name": "Stitched Iron Plate",
+   "time": 32,
+   "in": {
+    "iron-plate": 10,
+    "wire": 20
+   },
+   "out": {
+    "reinforced-iron-plate": 3
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_ReinforcedIronPlate_2.Recipe_Alternate_ReinforcedIronPlate_2_C"
+  },
+  "biomass-alien-protein": {
+   "name": "Biomass (Alien Protein)",
+   "time": 4,
+   "in": {
+    "alien-protein": 1
+   },
+   "out": {
+    "biomass": 100
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_Biomass_AlienProtein.Recipe_Biomass_AlienProtein_C"
+  },
+  "biomass-leaves": {
+   "name": "Biomass (Leaves)",
+   "time": 5,
+   "in": {
+    "leaves": 10
+   },
+   "out": {
+    "biomass": 5
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_Biomass_Leaves.Recipe_Biomass_Leaves_C"
+  },
+  "biomass-mycelia": {
+   "name": "Biomass (Mycelia)",
+   "time": 4,
+   "in": {
+    "mycelia": 1
+   },
+   "out": {
+    "biomass": 10
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_Biomass_Mycelia.Recipe_Biomass_Mycelia_C"
+  },
+  "biomass-wood": {
+   "name": "Biomass (Wood)",
+   "time": 4,
+   "in": {
+    "wood": 4
+   },
+   "out": {
+    "biomass": 20
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_Biomass_Wood.Recipe_Biomass_Wood_C"
+  },
+  "copper-sheet": {
+   "name": "Copper Sheet",
+   "time": 6,
+   "in": {
+    "copper-ingot": 2
+   },
+   "out": {
+    "copper-sheet": 1
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_CopperSheet.Recipe_CopperSheet_C"
+  },
+  "copper-sheet-steamed": {
+   "name": "Steamed Copper Sheet",
+   "time": 8,
+   "in": {
+    "copper-ingot": 3,
+    "water": 3
+   },
+   "out": {
+    "copper-sheet": 3
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_SteamedCopperSheet.Recipe_Alternate_SteamedCopperSheet_C"
+  },
+  "rotor": {
+   "name": "Rotor",
+   "time": 15,
+   "in": {
+    "iron-rod": 5,
+    "screw": 25
+   },
+   "out": {
+    "rotor": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Assembler/Recipe_Rotor.Recipe_Rotor_C"
+  },
+  "rotor-copper": {
+   "name": "Copper Rotor",
+   "time": 16,
+   "in": {
+    "copper-sheet": 6,
+    "screw": 52
+   },
+   "out": {
+    "rotor": 3
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_CopperRotor.Recipe_Alternate_CopperRotor_C"
+  },
+  "rotor-steel": {
+   "name": "Steel Rotor",
+   "time": 12,
+   "in": {
+    "steel-pipe": 2,
+    "wire": 6
+   },
+   "out": {
+    "rotor": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_Rotor.Recipe_Alternate_Rotor_C"
+  },
+  "modular-frame": {
+   "name": "Modular Frame",
+   "time": 60,
+   "in": {
+    "reinforced-iron-plate": 3,
+    "iron-rod": 12
+   },
+   "out": {
+    "modular-frame": 2
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Assembler/Recipe_ModularFrame.Recipe_ModularFrame_C"
+  },
+  "modular-frame-bolted": {
+   "name": "Bolted Frame",
+   "time": 24,
+   "in": {
+    "reinforced-iron-plate": 3,
+    "screw": 56
+   },
+   "out": {
+    "modular-frame": 2
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_BoltedFrame.Recipe_Alternate_BoltedFrame_C"
+  },
+  "modular-frame-steeled": {
+   "name": "Steeled Frame",
+   "time": 60,
+   "in": {
+    "reinforced-iron-plate": 2,
+    "steel-pipe": 10
+   },
+   "out": {
+    "modular-frame": 3
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_ModularFrame.Recipe_Alternate_ModularFrame_C"
+  },
+  "smart-plating": {
+   "name": "Smart Plating",
+   "time": 30,
+   "in": {
+    "reinforced-iron-plate": 1,
+    "rotor": 1
+   },
+   "out": {
+    "smart-plating": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/SpaceElevatorParts/Recipe_SpaceElevatorPart_1.Recipe_SpaceElevatorPart_1_C"
+  },
+  "smart-plating-plastic": {
+   "name": "Plastic Smart Plating",
+   "time": 24,
+   "in": {
+    "reinforced-iron-plate": 1,
+    "rotor": 1,
+    "plastic": 3
+   },
+   "out": {
+    "smart-plating": 2
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_PlasticSmartPlating.Recipe_Alternate_PlasticSmartPlating_C"
+  },
+  "solid-biofuel": {
+   "name": "Solid Biofuel",
+   "time": 4,
+   "in": {
+    "biomass": 8
+   },
+   "out": {
+    "solid-biofuel": 4
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_Biofuel.Recipe_Biofuel_C"
+  },
+  "steel-ingot": {
+   "name": "Steel Ingot",
+   "time": 4,
+   "in": {
+    "iron-ore": 3,
+    "coal": 3
+   },
+   "out": {
+    "steel-ingot": 3
+   },
+   "producers": [
+    "foundry"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Smelter/Recipe_IngotSteel.Recipe_IngotSteel_C"
+  },
+  "steel-ingot-coke": {
+   "name": "Coke Steel Ingot",
+   "time": 12,
+   "in": {
+    "iron-ore": 15,
+    "petroleum-coke": 15
+   },
+   "out": {
+    "steel-ingot": 20
+   },
+   "producers": [
+    "foundry"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_CokeSteelIngot.Recipe_Alternate_CokeSteelIngot_C"
+  },
+  "steel-ingot-compacted": {
+   "name": "Compacted Steel Ingot",
+   "time": 24,
+   "in": {
+    "iron-ore": 2,
+    "compacted-coal": 1
+   },
+   "out": {
+    "steel-ingot": 4
+   },
+   "producers": [
+    "foundry"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_IngotSteel_2.Recipe_Alternate_IngotSteel_2_C"
+  },
+  "steel-ingot-solid": {
+   "name": "Solid Steel Ingot",
+   "time": 3,
+   "in": {
+    "iron-ingot": 2,
+    "coal": 2
+   },
+   "out": {
+    "steel-ingot": 3
+   },
+   "producers": [
+    "foundry"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_IngotSteel_1.Recipe_Alternate_IngotSteel_1_C"
+  },
+  "steel-beam": {
+   "name": "Steel Beam",
+   "time": 4,
+   "in": {
+    "steel-ingot": 4
+   },
+   "out": {
+    "steel-beam": 1
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_SteelBeam.Recipe_SteelBeam_C"
+  },
+  "aluminum-beam": {
+   "name": "Aluminum Beam",
+   "time": 8,
+   "in": {
+    "aluminum-ingot": 3
+   },
+   "out": {
+    "steel-beam": 3
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update9/Recipe_Alternate_SteelBeam_Aluminum.Recipe_Alternate_SteelBeam_Aluminum_C"
+  },
+  "molded-beam": {
+   "name": "Molded Beam",
+   "time": 12,
+   "in": {
+    "steel-ingot": 24,
+    "concrete": 16
+   },
+   "out": {
+    "steel-beam": 9
+   },
+   "producers": [
+    "foundry"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update9/Recipe_Alternate_SteelBeam_Molded.Recipe_Alternate_SteelBeam_Molded_C"
+  },
+  "steel-pipe": {
+   "name": "Steel Pipe",
+   "time": 6,
+   "in": {
+    "steel-ingot": 3
+   },
+   "out": {
+    "steel-pipe": 2
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_SteelPipe.Recipe_SteelPipe_C"
+  },
+  "iron-pipe": {
+   "name": "Iron Pipe",
+   "time": 12,
+   "in": {
+    "iron-ingot": 20
+   },
+   "out": {
+    "steel-pipe": 5
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update9/Recipe_Alternate_SteelPipe_Iron.Recipe_Alternate_SteelPipe_Iron_C"
+  },
+  "molded-steel-pipe": {
+   "name": "Molded Steel Pipe",
+   "time": 6,
+   "in": {
+    "steel-ingot": 5,
+    "concrete": 3
+   },
+   "out": {
+    "steel-pipe": 5
+   },
+   "producers": [
+    "foundry"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update9/Recipe_Alternate_SteelPipe_Molded.Recipe_Alternate_SteelPipe_Molded_C"
+  },
+  "versatile-framework": {
+   "name": "Versatile Framework",
+   "time": 24,
+   "in": {
+    "modular-frame": 1,
+    "steel-beam": 12
+   },
+   "out": {
+    "versatile-framework": 2
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/SpaceElevatorParts/Recipe_SpaceElevatorPart_2.Recipe_SpaceElevatorPart_2_C"
+  },
+  "versatile-framework-flexible": {
+   "name": "Flexible Framework",
+   "time": 16,
+   "in": {
+    "modular-frame": 1,
+    "steel-beam": 6,
+    "rubber": 8
+   },
+   "out": {
+    "versatile-framework": 2
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_FlexibleFramework.Recipe_Alternate_FlexibleFramework_C"
+  },
+  "encased-industrial-beam": {
+   "name": "Encased Industrial Beam",
+   "time": 10,
+   "in": {
+    "steel-beam": 3,
+    "concrete": 6
+   },
+   "out": {
+    "encased-industrial-beam": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Assembler/Recipe_EncasedIndustrialBeam.Recipe_EncasedIndustrialBeam_C"
+  },
+  "encased-industrial-beam-pipe": {
+   "name": "Encased Industrial Pipe",
+   "time": 15,
+   "in": {
+    "steel-pipe": 6,
+    "concrete": 5
+   },
+   "out": {
+    "encased-industrial-beam": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_EncasedIndustrialBeam.Recipe_Alternate_EncasedIndustrialBeam_C"
+  },
+  "stator": {
+   "name": "Stator",
+   "time": 12,
+   "in": {
+    "steel-pipe": 3,
+    "wire": 8
+   },
+   "out": {
+    "stator": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Assembler/Recipe_Stator.Recipe_Stator_C"
+  },
+  "stator-quickwire": {
+   "name": "Quickwire Stator",
+   "time": 15,
+   "in": {
+    "steel-pipe": 4,
+    "quickwire": 15
+   },
+   "out": {
+    "stator": 2
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_Stator.Recipe_Alternate_Stator_C"
+  },
+  "motor": {
+   "name": "Motor",
+   "time": 12,
+   "in": {
+    "rotor": 2,
+    "stator": 2
+   },
+   "out": {
+    "motor": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Assembler/Recipe_Motor.Recipe_Motor_C"
+  },
+  "motor-electric": {
+   "name": "Electric Motor",
+   "time": 16,
+   "in": {
+    "electromagnetic-control-rod": 1,
+    "rotor": 2
+   },
+   "out": {
+    "motor": 2
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update4/Recipe_Alternate_ElectricMotor.Recipe_Alternate_ElectricMotor_C"
+  },
+  "motor-rigour": {
+   "name": "Rigor Motor",
+   "time": 48,
+   "in": {
+    "rotor": 3,
+    "stator": 3,
+    "crystal-oscillator": 1
+   },
+   "out": {
+    "motor": 6
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_Motor_1.Recipe_Alternate_Motor_1_C"
+  },
+  "automated-wiring": {
+   "name": "Automated Wiring",
+   "time": 24,
+   "in": {
+    "stator": 1,
+    "cable": 20
+   },
+   "out": {
+    "automated-wiring": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/SpaceElevatorParts/Recipe_SpaceElevatorPart_3.Recipe_SpaceElevatorPart_3_C"
+  },
+  "automated-wiring-high-speed": {
+   "name": "Automated Speed Wiring",
+   "time": 32,
+   "in": {
+    "stator": 2,
+    "wire": 40,
+    "high-speed-connector": 1
+   },
+   "out": {
+    "automated-wiring": 4
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_HighSpeedWiring.Recipe_Alternate_HighSpeedWiring_C"
+  },
+  "plastic": {
+   "name": "Plastic",
+   "time": 6,
+   "in": {
+    "crude-oil": 3
+   },
+   "out": {
+    "plastic": 2,
+    "heavy-oil-residue": 1
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_Plastic.Recipe_Plastic_C"
+  },
+  "plastic-residual": {
+   "name": "Residual Plastic",
+   "time": 6,
+   "in": {
+    "polymer-resin": 6,
+    "water": 2
+   },
+   "out": {
+    "plastic": 2
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_ResidualPlastic.Recipe_ResidualPlastic_C"
+  },
+  "plastic-recycled": {
+   "name": "Recycled Plastic",
+   "time": 12,
+   "in": {
+    "rubber": 6,
+    "fuel": 6
+   },
+   "out": {
+    "plastic": 12
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_Plastic_1.Recipe_Alternate_Plastic_1_C"
+  },
+  "rubber-residual": {
+   "name": "Residual Rubber",
+   "time": 6,
+   "in": {
+    "polymer-resin": 4,
+    "water": 4
+   },
+   "out": {
+    "rubber": 2
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_ResidualRubber.Recipe_ResidualRubber_C"
+  },
+  "rubber": {
+   "name": "Rubber",
+   "time": 6,
+   "in": {
+    "crude-oil": 3
+   },
+   "out": {
+    "rubber": 2,
+    "heavy-oil-residue": 2
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_Rubber.Recipe_Rubber_C"
+  },
+  "rubber-recycled": {
+   "name": "Recycled Rubber",
+   "time": 12,
+   "in": {
+    "plastic": 6,
+    "fuel": 6
+   },
+   "out": {
+    "rubber": 12
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_RecycledRubber.Recipe_Alternate_RecycledRubber_C"
+  },
+  "polymer-resin": {
+   "name": "Polymer Resin",
+   "time": 6,
+   "in": {
+    "crude-oil": 6
+   },
+   "out": {
+    "polymer-resin": 13,
+    "heavy-oil-residue": 2
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_PolymerResin.Recipe_Alternate_PolymerResin_C"
+  },
+  "petroleum-coke": {
+   "name": "Petroleum Coke",
+   "time": 6,
+   "in": {
+    "heavy-oil-residue": 4
+   },
+   "out": {
+    "petroleum-coke": 12
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_PetroleumCoke.Recipe_PetroleumCoke_C"
+  },
+  "circuit-board": {
+   "name": "Circuit Board",
+   "time": 8,
+   "in": {
+    "copper-sheet": 2,
+    "plastic": 4
+   },
+   "out": {
+    "circuit-board": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Assembler/Recipe_CircuitBoard.Recipe_CircuitBoard_C"
+  },
+  "circuit-board-caterium": {
+   "name": "Caterium Circuit Board",
+   "time": 48,
+   "in": {
+    "plastic": 10,
+    "quickwire": 30
+   },
+   "out": {
+    "circuit-board": 7
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_CircuitBoard_2.Recipe_Alternate_CircuitBoard_2_C"
+  },
+  "circuit-board-electrode": {
+   "name": "Electrode Circuit Board",
+   "time": 12,
+   "in": {
+    "rubber": 4,
+    "petroleum-coke": 8
+   },
+   "out": {
+    "circuit-board": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_ElectrodeCircuitBoard.Recipe_Alternate_ElectrodeCircuitBoard_C"
+  },
+  "circuit-board-silicon": {
+   "name": "Silicon Circuit Board",
+   "time": 24,
+   "in": {
+    "copper-sheet": 11,
+    "silica": 11
+   },
+   "out": {
+    "circuit-board": 5
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_CircuitBoard_1.Recipe_Alternate_CircuitBoard_1_C"
+  },
+  "fuel": {
+   "name": "Fuel",
+   "time": 6,
+   "in": {
+    "crude-oil": 6
+   },
+   "out": {
+    "fuel": 4,
+    "polymer-resin": 3
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_LiquidFuel.Recipe_LiquidFuel_C"
+  },
+  "fuel-residual": {
+   "name": "Residual Fuel",
+   "time": 6,
+   "in": {
+    "heavy-oil-residue": 6
+   },
+   "out": {
+    "fuel": 4
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_ResidualFuel.Recipe_ResidualFuel_C"
+  },
+  "unpackage-fuel": {
+   "name": "Unpackage Fuel",
+   "time": 2,
+   "in": {
+    "packaged-fuel": 2
+   },
+   "out": {
+    "fuel": 2,
+    "empty-canister": 2
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_UnpackageFuel.Recipe_UnpackageFuel_C"
+  },
+  "fuel-diluted": {
+   "name": "Diluted Fuel",
+   "time": 6,
+   "in": {
+    "heavy-oil-residue": 5,
+    "water": 10
+   },
+   "out": {
+    "fuel": 10
+   },
+   "producers": [
+    "blender"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update4/Recipe_Alternate_DilutedFuel.Recipe_Alternate_DilutedFuel_C"
+  },
+  "packaged-fuel": {
+   "name": "Packaged Fuel",
+   "time": 3,
+   "in": {
+    "fuel": 2,
+    "empty-canister": 2
+   },
+   "out": {
+    "packaged-fuel": 2
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_Fuel.Recipe_Fuel_C"
+  },
+  "packaged-fuel-diluted": {
+   "name": "Diluted Packaged Fuel",
+   "time": 2,
+   "in": {
+    "heavy-oil-residue": 1,
+    "packaged-water": 2
+   },
+   "out": {
+    "packaged-fuel": 2
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_DilutedPackagedFuel.Recipe_Alternate_DilutedPackagedFuel_C"
+  },
+  "unpackage-heavy-oil-residue": {
+   "name": "Unpackage Heavy Oil Residue",
+   "time": 6,
+   "in": {
+    "packaged-heavy-oil-residue": 2
+   },
+   "out": {
+    "heavy-oil-residue": 2,
+    "empty-canister": 2
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_UnpackageOilResidue.Recipe_UnpackageOilResidue_C"
+  },
+  "heavy-oil-residue": {
+   "name": "Heavy Oil Residue",
+   "time": 6,
+   "in": {
+    "crude-oil": 3
+   },
+   "out": {
+    "heavy-oil-residue": 4,
+    "polymer-resin": 2
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_HeavyOilResidue.Recipe_Alternate_HeavyOilResidue_C"
+  },
+  "packaged-heavy-oil-residue": {
+   "name": "Packaged Heavy Oil Residue",
+   "time": 4,
+   "in": {
+    "heavy-oil-residue": 2,
+    "empty-canister": 2
+   },
+   "out": {
+    "packaged-heavy-oil-residue": 2
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_PackagedOilResidue.Recipe_PackagedOilResidue_C"
+  },
+  "liquid-biofuel": {
+   "name": "Liquid Biofuel",
+   "time": 4,
+   "in": {
+    "solid-biofuel": 6,
+    "water": 3
+   },
+   "out": {
+    "liquid-biofuel": 4
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_LiquidBiofuel.Recipe_LiquidBiofuel_C"
+  },
+  "unpackage-liquid-biofuel": {
+   "name": "Unpackage Liquid Biofuel",
+   "time": 2,
+   "in": {
+    "packaged-liquid-biofuel": 2
+   },
+   "out": {
+    "liquid-biofuel": 2,
+    "empty-canister": 2
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_UnpackageBioFuel.Recipe_UnpackageBioFuel_C"
+  },
+  "packaged-liquid-biofuel": {
+   "name": "Packaged Liquid Biofuel",
+   "time": 3,
+   "in": {
+    "liquid-biofuel": 2,
+    "empty-canister": 2
+   },
+   "out": {
+    "packaged-liquid-biofuel": 2
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_PackagedBiofuel.Recipe_PackagedBiofuel_C"
+  },
+  "empty-canister": {
+   "name": "Empty Canister",
+   "time": 4,
+   "in": {
+    "plastic": 2
+   },
+   "out": {
+    "empty-canister": 4
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_FluidCanister.Recipe_FluidCanister_C"
+  },
+  "empty-canister-coated-iron": {
+   "name": "Coated Iron Canister",
+   "time": 4,
+   "in": {
+    "iron-plate": 2,
+    "copper-sheet": 1
+   },
+   "out": {
+    "empty-canister": 4
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_CoatedIronCanister.Recipe_Alternate_CoatedIronCanister_C"
+  },
+  "empty-canister-steel": {
+   "name": "Steel Canister",
+   "time": 6,
+   "in": {
+    "steel-ingot": 4
+   },
+   "out": {
+    "empty-canister": 4
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_SteelCanister.Recipe_Alternate_SteelCanister_C"
+  },
+  "computer": {
+   "name": "Computer",
+   "time": 24,
+   "in": {
+    "circuit-board": 4,
+    "cable": 8,
+    "plastic": 16
+   },
+   "out": {
+    "computer": 1
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Manufacturer/Recipe_Computer.Recipe_Computer_C"
+  },
+  "computer-caterium": {
+   "name": "Caterium Computer",
+   "time": 16,
+   "in": {
+    "circuit-board": 4,
+    "quickwire": 14,
+    "rubber": 6
+   },
+   "out": {
+    "computer": 1
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_Computer_1.Recipe_Alternate_Computer_1_C"
+  },
+  "computer-crystal": {
+   "name": "Crystal Computer",
+   "time": 36,
+   "in": {
+    "circuit-board": 3,
+    "crystal-oscillator": 1
+   },
+   "out": {
+    "computer": 2
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_Computer_2.Recipe_Alternate_Computer_2_C"
+  },
+  "heavy-modular-frame": {
+   "name": "Heavy Modular Frame",
+   "time": 30,
+   "in": {
+    "modular-frame": 5,
+    "steel-pipe": 20,
+    "encased-industrial-beam": 5,
+    "screw": 120
+   },
+   "out": {
+    "heavy-modular-frame": 1
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Manufacturer/Recipe_ModularFrameHeavy.Recipe_ModularFrameHeavy_C"
+  },
+  "heavy-modular-frame-encased": {
+   "name": "Heavy Encased Frame",
+   "time": 64,
+   "in": {
+    "modular-frame": 8,
+    "encased-industrial-beam": 10,
+    "steel-pipe": 36,
+    "concrete": 22
+   },
+   "out": {
+    "heavy-modular-frame": 3
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_ModularFrameHeavy.Recipe_Alternate_ModularFrameHeavy_C"
+  },
+  "heavy-modular-frame-flexible": {
+   "name": "Heavy Flexible Frame",
+   "time": 16,
+   "in": {
+    "modular-frame": 5,
+    "encased-industrial-beam": 3,
+    "rubber": 20,
+    "screw": 104
+   },
+   "out": {
+    "heavy-modular-frame": 1
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_HeavyFlexibleFrame.Recipe_Alternate_HeavyFlexibleFrame_C"
+  },
+  "modular-engine": {
+   "name": "Modular Engine",
+   "time": 60,
+   "in": {
+    "motor": 2,
+    "rubber": 15,
+    "smart-plating": 2
+   },
+   "out": {
+    "modular-engine": 1
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/SpaceElevatorParts/Recipe_SpaceElevatorPart_4.Recipe_SpaceElevatorPart_4_C"
+  },
+  "adaptive-control-unit": {
+   "name": "Adaptive Control Unit",
+   "time": 60,
+   "in": {
+    "automated-wiring": 5,
+    "circuit-board": 5,
+    "heavy-modular-frame": 1,
+    "computer": 2
+   },
+   "out": {
+    "adaptive-control-unit": 1
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/SpaceElevatorParts/Recipe_SpaceElevatorPart_5.Recipe_SpaceElevatorPart_5_C"
+  },
+  "alumina-solution": {
+   "name": "Alumina Solution",
+   "time": 6,
+   "in": {
+    "bauxite": 12,
+    "water": 18
+   },
+   "out": {
+    "alumina-solution": 12,
+    "silica": 5
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_AluminaSolution.Recipe_AluminaSolution_C"
+  },
+  "unpackage-alumina-solution": {
+   "name": "Unpackage Alumina Solution",
+   "time": 1,
+   "in": {
+    "packaged-alumina-solution": 2
+   },
+   "out": {
+    "alumina-solution": 2,
+    "empty-canister": 2
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Packager/Recipe_UnpackageAlumina.Recipe_UnpackageAlumina_C"
+  },
+  "alumina-solution-sloppy": {
+   "name": "Sloppy Alumina",
+   "time": 3,
+   "in": {
+    "bauxite": 10,
+    "water": 10
+   },
+   "out": {
+    "alumina-solution": 12
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update4/Recipe_Alternate_SloppyAlumina.Recipe_Alternate_SloppyAlumina_C"
+  },
+  "packaged-alumina-solution": {
+   "name": "Packaged Alumina Solution",
+   "time": 1,
+   "in": {
+    "alumina-solution": 2,
+    "empty-canister": 2
+   },
+   "out": {
+    "packaged-alumina-solution": 2
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Packager/Recipe_PackagedAlumina.Recipe_PackagedAlumina_C"
+  },
+  "aluminum-scrap": {
+   "name": "Aluminum Scrap",
+   "time": 1,
+   "in": {
+    "alumina-solution": 4,
+    "coal": 2
+   },
+   "out": {
+    "aluminum-scrap": 6,
+    "water": 2
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_AluminumScrap.Recipe_AluminumScrap_C"
+  },
+  "aluminum-scrap-electrode": {
+   "name": "Electrode Aluminum Scrap",
+   "time": 4,
+   "in": {
+    "alumina-solution": 12,
+    "petroleum-coke": 4
+   },
+   "out": {
+    "aluminum-scrap": 20,
+    "water": 7
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_ElectroAluminumScrap.Recipe_Alternate_ElectroAluminumScrap_C"
+  },
+  "aluminum-scrap-instant": {
+   "name": "Instant Scrap",
+   "time": 6,
+   "in": {
+    "bauxite": 15,
+    "coal": 10,
+    "sulfuric-acid": 5,
+    "water": 6
+   },
+   "out": {
+    "aluminum-scrap": 30,
+    "water": 5
+   },
+   "producers": [
+    "blender"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update4/Recipe_Alternate_InstantScrap.Recipe_Alternate_InstantScrap_C"
+  },
+  "aluminum-ingot": {
+   "name": "Aluminum Ingot",
+   "time": 4,
+   "in": {
+    "aluminum-scrap": 6,
+    "silica": 5
+   },
+   "out": {
+    "aluminum-ingot": 4
+   },
+   "producers": [
+    "foundry"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Smelter/Recipe_IngotAluminum.Recipe_IngotAluminum_C"
+  },
+  "aluminum-ingot-pure": {
+   "name": "Pure Aluminum Ingot",
+   "time": 2,
+   "in": {
+    "aluminum-scrap": 2
+   },
+   "out": {
+    "aluminum-ingot": 1
+   },
+   "producers": [
+    "smelter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_PureAluminumIngot.Recipe_PureAluminumIngot_C"
+  },
+  "alclad-aluminum-sheet": {
+   "name": "Alclad Aluminum Sheet",
+   "time": 6,
+   "in": {
+    "aluminum-ingot": 3,
+    "copper-ingot": 1
+   },
+   "out": {
+    "alclad-aluminum-sheet": 3
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_AluminumSheet.Recipe_AluminumSheet_C"
+  },
+  "aluminum-casing": {
+   "name": "Aluminum Casing",
+   "time": 2,
+   "in": {
+    "aluminum-ingot": 3
+   },
+   "out": {
+    "aluminum-casing": 2
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_AluminumCasing.Recipe_AluminumCasing_C"
+  },
+  "aluminum-casing-alclad": {
+   "name": "Alclad Casing",
+   "time": 8,
+   "in": {
+    "aluminum-ingot": 20,
+    "copper-ingot": 10
+   },
+   "out": {
+    "aluminum-casing": 15
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update4/Recipe_Alternate_AlcladCasing.Recipe_Alternate_AlcladCasing_C"
+  },
+  "radio-control-unit": {
+   "name": "Radio Control Unit",
+   "time": 48,
+   "in": {
+    "aluminum-casing": 32,
+    "crystal-oscillator": 1,
+    "computer": 2
+   },
+   "out": {
+    "radio-control-unit": 2
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Manufacturer/Recipe_RadioControlUnit.Recipe_RadioControlUnit_C"
+  },
+  "radio-control-unit-connection": {
+   "name": "Radio Connection Unit",
+   "time": 16,
+   "in": {
+    "heat-sink": 4,
+    "high-speed-connector": 2,
+    "quartz-crystal": 12
+   },
+   "out": {
+    "radio-control-unit": 1
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_RadioControlUnit_1.Recipe_Alternate_RadioControlUnit_1_C"
+  },
+  "radio-control-unit-system": {
+   "name": "Radio Control System",
+   "time": 40,
+   "in": {
+    "crystal-oscillator": 1,
+    "circuit-board": 10,
+    "aluminum-casing": 60,
+    "rubber": 30
+   },
+   "out": {
+    "radio-control-unit": 3
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update4/Recipe_Alternate_RadioControlSystem.Recipe_Alternate_RadioControlSystem_C"
+  },
+  "sulfuric-acid": {
+   "name": "Sulfuric Acid",
+   "time": 6,
+   "in": {
+    "sulfur": 5,
+    "water": 5
+   },
+   "out": {
+    "sulfuric-acid": 5
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_SulfuricAcid.Recipe_SulfuricAcid_C"
+  },
+  "unpackage-sulfuric-acid": {
+   "name": "Unpackage Sulfuric Acid",
+   "time": 1,
+   "in": {
+    "packaged-sulfuric-acid": 1
+   },
+   "out": {
+    "sulfuric-acid": 1,
+    "empty-canister": 1
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Packager/Recipe_UnpackageSulfuricAcid.Recipe_UnpackageSulfuricAcid_C"
+  },
+  "packaged-sulfuric-acid": {
+   "name": "Packaged Sulfuric Acid",
+   "time": 3,
+   "in": {
+    "sulfuric-acid": 2,
+    "empty-canister": 2
+   },
+   "out": {
+    "packaged-sulfuric-acid": 2
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Packager/Recipe_PackagedSulfuricAcid.Recipe_PackagedSulfuricAcid_C"
+  },
+  "battery": {
+   "name": "Battery",
+   "time": 3,
+   "in": {
+    "sulfuric-acid": 2.5,
+    "alumina-solution": 2,
+    "aluminum-casing": 1
+   },
+   "out": {
+    "battery": 1,
+    "water": 1.5
+   },
+   "producers": [
+    "blender"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Manufacturer/Recipe_Battery.Recipe_Battery_C"
+  },
+  "battery-classic": {
+   "name": "Classic Battery",
+   "time": 8,
+   "in": {
+    "sulfur": 6,
+    "alclad-aluminum-sheet": 7,
+    "plastic": 8,
+    "wire": 12
+   },
+   "out": {
+    "battery": 4
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update4/Recipe_Alternate_ClassicBattery.Recipe_Alternate_ClassicBattery_C"
+  },
+  "supercomputer": {
+   "name": "Supercomputer",
+   "time": 32,
+   "in": {
+    "computer": 4,
+    "ai-limiter": 2,
+    "high-speed-connector": 3,
+    "plastic": 28
+   },
+   "out": {
+    "supercomputer": 1
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Manufacturer/Recipe_ComputerSuper.Recipe_ComputerSuper_C"
+  },
+  "supercomputer-oc": {
+   "name": "OC Supercomputer",
+   "time": 20,
+   "in": {
+    "radio-control-unit": 2,
+    "cooling-system": 2
+   },
+   "out": {
+    "supercomputer": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update4/Recipe_Alternate_OCSupercomputer.Recipe_Alternate_OCSupercomputer_C"
+  },
+  "supercomputer-super-state": {
+   "name": "Super-State Computer",
+   "time": 25,
+   "in": {
+    "computer": 3,
+    "electromagnetic-control-rod": 1,
+    "battery": 10,
+    "wire": 25
+   },
+   "out": {
+    "supercomputer": 1
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update4/Recipe_Alternate_SuperStateComputer.Recipe_Alternate_SuperStateComputer_C"
+  },
+  "assembly-director-system": {
+   "name": "Assembly Director System",
+   "time": 80,
+   "in": {
+    "adaptive-control-unit": 2,
+    "supercomputer": 1
+   },
+   "out": {
+    "assembly-director-system": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/SpaceElevatorParts/Recipe_SpaceElevatorPart_7.Recipe_SpaceElevatorPart_7_C"
+  },
+  "encased-uranium-cell": {
+   "name": "Encased Uranium Cell",
+   "time": 12,
+   "in": {
+    "uranium": 10,
+    "concrete": 3,
+    "sulfuric-acid": 8
+   },
+   "out": {
+    "encased-uranium-cell": 5,
+    "sulfuric-acid": 2
+   },
+   "producers": [
+    "blender"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Assembler/Recipe_UraniumCell.Recipe_UraniumCell_C"
+  },
+  "encased-uranium-cell-infused": {
+   "name": "Infused Uranium Cell",
+   "time": 12,
+   "in": {
+    "uranium": 5,
+    "silica": 3,
+    "sulfur": 5,
+    "quickwire": 15
+   },
+   "out": {
+    "encased-uranium-cell": 4
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_UraniumCell_1.Recipe_Alternate_UraniumCell_1_C"
+  },
+  "electromagnetic-control-rod": {
+   "name": "Electromagnetic Control Rod",
+   "time": 30,
+   "in": {
+    "stator": 3,
+    "ai-limiter": 2
+   },
+   "out": {
+    "electromagnetic-control-rod": 2
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Assembler/Recipe_ElectromagneticControlRod.Recipe_ElectromagneticControlRod_C"
+  },
+  "electromagnetic-control-rod-connection": {
+   "name": "Electromagnetic Connection Rod",
+   "time": 15,
+   "in": {
+    "stator": 2,
+    "high-speed-connector": 1
+   },
+   "out": {
+    "electromagnetic-control-rod": 2
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_ElectromagneticControlRod_1.Recipe_Alternate_ElectromagneticControlRod_1_C"
+  },
+  "uranium-fuel-rod": {
+   "name": "Uranium Fuel Rod",
+   "time": 150,
+   "in": {
+    "encased-uranium-cell": 50,
+    "encased-industrial-beam": 3,
+    "electromagnetic-control-rod": 5
+   },
+   "out": {
+    "uranium-fuel-rod": 1
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_NuclearFuelRod.Recipe_NuclearFuelRod_C"
+  },
+  "uranium-fuel-rod-unit": {
+   "name": "Uranium Fuel Unit",
+   "time": 300,
+   "in": {
+    "encased-uranium-cell": 100,
+    "electromagnetic-control-rod": 10,
+    "crystal-oscillator": 3,
+    "rotor": 10
+   },
+   "out": {
+    "uranium-fuel-rod": 3
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_NuclearFuelRod_1.Recipe_Alternate_NuclearFuelRod_1_C"
+  },
+  "uranium-waste": {
+   "name": "Uranium Fuel Rod (Burning)",
+   "time": 300,
+   "in": {
+    "uranium-fuel-rod": 1,
+    "water": 1200
+   },
+   "out": {
+    "uranium-waste": 50
+   },
+   "producers": [
+    "nuclear-power-plant"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_NuclearFuelRod.Recipe_NuclearFuelRod_C"
+  },
+  "magnetic-field-generator": {
+   "name": "Magnetic Field Generator",
+   "time": 120,
+   "in": {
+    "versatile-framework": 5,
+    "electromagnetic-control-rod": 2
+   },
+   "out": {
+    "magnetic-field-generator": 2
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/SpaceElevatorParts/Recipe_SpaceElevatorPart_6.Recipe_SpaceElevatorPart_6_C"
+  },
+  "empty-fluid-tank": {
+   "name": "Empty Fluid Tank",
+   "time": 1,
+   "in": {
+    "aluminum-ingot": 1
+   },
+   "out": {
+    "empty-fluid-tank": 1
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_GasTank.Recipe_GasTank_C"
+  },
+  "heat-sink": {
+   "name": "Heat Sink",
+   "time": 8,
+   "in": {
+    "alclad-aluminum-sheet": 5,
+    "copper-sheet": 3
+   },
+   "out": {
+    "heat-sink": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Assembler/Recipe_HeatSink.Recipe_HeatSink_C"
+  },
+  "heat-sink-exchanger": {
+   "name": "Heat Exchanger",
+   "time": 6,
+   "in": {
+    "aluminum-casing": 3,
+    "rubber": 3
+   },
+   "out": {
+    "heat-sink": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_HeatSink_1.Recipe_Alternate_HeatSink_1_C"
+  },
+  "cooling-system": {
+   "name": "Cooling System",
+   "time": 10,
+   "in": {
+    "heat-sink": 2,
+    "rubber": 2,
+    "water": 5,
+    "nitrogen-gas": 25
+   },
+   "out": {
+    "cooling-system": 1
+   },
+   "producers": [
+    "blender"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Blender/Recipe_CoolingSystem.Recipe_CoolingSystem_C"
+  },
+  "cooling-system-device": {
+   "name": "Cooling Device",
+   "time": 24,
+   "in": {
+    "heat-sink": 4,
+    "motor": 1,
+    "nitrogen-gas": 24
+   },
+   "out": {
+    "cooling-system": 2
+   },
+   "producers": [
+    "blender"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update4/Recipe_Alternate_CoolingDevice.Recipe_Alternate_CoolingDevice_C"
+  },
+  "fused-modular-frame": {
+   "name": "Fused Modular Frame",
+   "time": 40,
+   "in": {
+    "heavy-modular-frame": 1,
+    "aluminum-casing": 50,
+    "nitrogen-gas": 25
+   },
+   "out": {
+    "fused-modular-frame": 1
+   },
+   "producers": [
+    "blender"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Blender/Recipe_FusedModularFrame.Recipe_FusedModularFrame_C"
+  },
+  "fused-modular-frame-heat": {
+   "name": "Heat-Fused Frame",
+   "time": 20,
+   "in": {
+    "heavy-modular-frame": 1,
+    "aluminum-ingot": 50,
+    "nitric-acid": 8,
+    "fuel": 10
+   },
+   "out": {
+    "fused-modular-frame": 1
+   },
+   "producers": [
+    "blender"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update4/Recipe_Alternate_HeatFusedFrame.Recipe_Alternate_HeatFusedFrame_C"
+  },
+  "turbo-motor": {
+   "name": "Turbo Motor",
+   "time": 32,
+   "in": {
+    "cooling-system": 4,
+    "radio-control-unit": 2,
+    "motor": 4,
+    "rubber": 24
+   },
+   "out": {
+    "turbo-motor": 1
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Manufacturer/Recipe_MotorTurbo.Recipe_MotorTurbo_C"
+  },
+  "turbo-motor-electric": {
+   "name": "Turbo Electric Motor",
+   "time": 64,
+   "in": {
+    "motor": 7,
+    "radio-control-unit": 9,
+    "electromagnetic-control-rod": 5,
+    "rotor": 7
+   },
+   "out": {
+    "turbo-motor": 3
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_TurboMotor_1.Recipe_Alternate_TurboMotor_1_C"
+  },
+  "turbo-motor-pressure": {
+   "name": "Turbo Pressure Motor",
+   "time": 32,
+   "in": {
+    "motor": 4,
+    "pressure-conversion-cube": 1,
+    "packaged-nitrogen-gas": 24,
+    "stator": 8
+   },
+   "out": {
+    "turbo-motor": 2
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update4/Recipe_Alternate_TurboPressureMotor.Recipe_Alternate_TurboPressureMotor_C"
+  },
+  "thermal-propulsion-rocket": {
+   "name": "Thermal Propulsion Rocket",
+   "time": 120,
+   "in": {
+    "modular-engine": 5,
+    "turbo-motor": 2,
+    "cooling-system": 6,
+    "fused-modular-frame": 2
+   },
+   "out": {
+    "thermal-propulsion-rocket": 2
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/SpaceElevatorParts/Recipe_SpaceElevatorPart_8.Recipe_SpaceElevatorPart_8_C"
+  },
+  "nitric-acid": {
+   "name": "Nitric Acid",
+   "time": 6,
+   "in": {
+    "nitrogen-gas": 12,
+    "water": 3,
+    "iron-plate": 1
+   },
+   "out": {
+    "nitric-acid": 3
+   },
+   "producers": [
+    "blender"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Blender/Recipe_NitricAcid.Recipe_NitricAcid_C"
+  },
+  "unpackage-nitric-acid": {
+   "name": "Unpackage Nitric Acid",
+   "time": 3,
+   "in": {
+    "packaged-nitric-acid": 1
+   },
+   "out": {
+    "nitric-acid": 1,
+    "empty-fluid-tank": 1
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Packager/Recipe_UnpackageNitricAcid.Recipe_UnpackageNitricAcid_C"
+  },
+  "packaged-nitric-acid": {
+   "name": "Packaged Nitric Acid",
+   "time": 2,
+   "in": {
+    "nitric-acid": 1,
+    "empty-fluid-tank": 1
+   },
+   "out": {
+    "packaged-nitric-acid": 1
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Packager/Recipe_PackagedNitricAcid.Recipe_PackagedNitricAcid_C"
+  },
+  "non-fissile-uranium": {
+   "name": "Non-fissile Uranium",
+   "time": 24,
+   "in": {
+    "uranium-waste": 15,
+    "silica": 10,
+    "nitric-acid": 6,
+    "sulfuric-acid": 6
+   },
+   "out": {
+    "non-fissile-uranium": 20,
+    "water": 6
+   },
+   "producers": [
+    "blender"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Blender/Recipe_NonFissileUranium.Recipe_NonFissileUranium_C"
+  },
+  "non-fissile-uranium-fertile": {
+   "name": "Fertile Uranium",
+   "time": 12,
+   "in": {
+    "uranium": 5,
+    "uranium-waste": 5,
+    "nitric-acid": 3,
+    "sulfuric-acid": 5
+   },
+   "out": {
+    "non-fissile-uranium": 20,
+    "water": 8
+   },
+   "producers": [
+    "blender"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update4/Recipe_Alternate_FertileUranium.Recipe_Alternate_FertileUranium_C"
+  },
+  "plutonium-pellet": {
+   "name": "Plutonium Pellet",
+   "time": 60,
+   "in": {
+    "non-fissile-uranium": 100,
+    "uranium-waste": 25
+   },
+   "out": {
+    "plutonium-pellet": 30
+   },
+   "producers": [
+    "particle-accelerator"
+   ],
+   "path": "/Game/FactoryGame/Recipes/HadronCollider/Recipe_Plutonium.Recipe_Plutonium_C"
+  },
+  "encased-plutonium-cell": {
+   "name": "Encased Plutonium Cell",
+   "time": 12,
+   "in": {
+    "plutonium-pellet": 2,
+    "concrete": 4
+   },
+   "out": {
+    "encased-plutonium-cell": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Assembler/Recipe_PlutoniumCell.Recipe_PlutoniumCell_C"
+  },
+  "encased-plutonium-cell-instant": {
+   "name": "Instant Plutonium Cell",
+   "time": 120,
+   "in": {
+    "non-fissile-uranium": 150,
+    "aluminum-casing": 20
+   },
+   "out": {
+    "encased-plutonium-cell": 20
+   },
+   "producers": [
+    "particle-accelerator"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update4/Recipe_Alternate_InstantPlutoniumCell.Recipe_Alternate_InstantPlutoniumCell_C"
+  },
+  "plutonium-fuel-rod": {
+   "name": "Plutonium Fuel Rod",
+   "time": 240,
+   "in": {
+    "encased-plutonium-cell": 30,
+    "steel-beam": 18,
+    "electromagnetic-control-rod": 6,
+    "heat-sink": 10
+   },
+   "out": {
+    "plutonium-fuel-rod": 1
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Manufacturer/Recipe_PlutoniumFuelRod.Recipe_PlutoniumFuelRod_C"
+  },
+  "plutonium-fuel-rod-unit": {
+   "name": "Plutonium Fuel Unit",
+   "time": 120,
+   "in": {
+    "encased-plutonium-cell": 20,
+    "pressure-conversion-cube": 1
+   },
+   "out": {
+    "plutonium-fuel-rod": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update4/Recipe_Alternate_PlutoniumFuelUnit.Recipe_Alternate_PlutoniumFuelUnit_C"
+  },
+  "plutonium-waste": {
+   "name": "Plutonium Fuel Rod (Burning)",
+   "time": 600,
+   "in": {
+    "plutonium-fuel-rod": 1,
+    "water": 2400
+   },
+   "out": {
+    "plutonium-waste": 10
+   },
+   "producers": [
+    "nuclear-power-plant"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Manufacturer/Recipe_PlutoniumFuelRod.Recipe_PlutoniumFuelRod_C"
+  },
+  "copper-powder": {
+   "name": "Copper Powder",
+   "time": 6,
+   "in": {
+    "copper-ingot": 30
+   },
+   "out": {
+    "copper-powder": 5
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_CopperDust.Recipe_CopperDust_C"
+  },
+  "pressure-conversion-cube": {
+   "name": "Pressure Conversion Cube",
+   "time": 60,
+   "in": {
+    "fused-modular-frame": 1,
+    "radio-control-unit": 2
+   },
+   "out": {
+    "pressure-conversion-cube": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Assembler/Recipe_PressureConversionCube.Recipe_PressureConversionCube_C"
+  },
+  "nuclear-pasta": {
+   "name": "Nuclear Pasta",
+   "time": 120,
+   "in": {
+    "copper-powder": 200,
+    "pressure-conversion-cube": 1
+   },
+   "out": {
+    "nuclear-pasta": 1
+   },
+   "producers": [
+    "particle-accelerator"
+   ],
+   "path": "/Game/FactoryGame/Recipes/SpaceElevatorParts/Recipe_SpaceElevatorPart_9.Recipe_SpaceElevatorPart_9_C"
+  },
+  "diamonds": {
+   "name": "Diamonds",
+   "time": 2,
+   "in": {
+    "coal": 20
+   },
+   "out": {
+    "diamonds": 1
+   },
+   "producers": [
+    "particle-accelerator"
+   ],
+   "path": "/Game/FactoryGame/Recipes/HadronCollider/Recipe_Diamond.Recipe_Diamond_C"
+  },
+  "limestone-diamonds": {
+   "name": "Cloudy Diamonds",
+   "time": 3,
+   "in": {
+    "coal": 12,
+    "limestone": 24
+   },
+   "out": {
+    "diamonds": 1
+   },
+   "producers": [
+    "particle-accelerator"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Alt_Tier9/Recipe_Alternate_Diamond_Cloudy.Recipe_Alternate_Diamond_Cloudy_C"
+  },
+  "crude-oil-diamonds": {
+   "name": "Oil-Based Diamonds",
+   "time": 3,
+   "in": {
+    "crude-oil": 10
+   },
+   "out": {
+    "diamonds": 2
+   },
+   "producers": [
+    "particle-accelerator"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Alt_Tier9/Recipe_Alternate_Diamond_OilBased.Recipe_Alternate_Diamond_OilBased_C"
+  },
+  "petroleum-coke-diamonds": {
+   "name": "Petroleum Diamonds",
+   "time": 2,
+   "in": {
+    "petroleum-coke": 24
+   },
+   "out": {
+    "diamonds": 1
+   },
+   "producers": [
+    "particle-accelerator"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Alt_Tier9/Recipe_Alternate_Diamond_Petroleum.Recipe_Alternate_Diamond_Petroleum_C"
+  },
+  "pink-diamonds": {
+   "name": "Pink Diamonds",
+   "time": 4,
+   "in": {
+    "coal": 8,
+    "quartz-crystal": 3
+   },
+   "out": {
+    "diamonds": 1
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Alt_Tier9/Recipe_Alternate_Diamond_Pink.Recipe_Alternate_Diamond_Pink_C"
+  },
+  "turbo-diamonds": {
+   "name": "Turbo Diamonds",
+   "time": 3,
+   "in": {
+    "coal": 30,
+    "packaged-turbofuel": 2
+   },
+   "out": {
+    "diamonds": 3
+   },
+   "producers": [
+    "particle-accelerator"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Alt_Tier9/Recipe_Alternate_Diamond_Turbo.Recipe_Alternate_Diamond_Turbo_C"
+  },
+  "time-crystal": {
+   "name": "Time Crystal",
+   "time": 10,
+   "in": {
+    "diamonds": 2
+   },
+   "out": {
+    "time-crystal": 1
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/Recipe_TimeCrystal.Recipe_TimeCrystal_C"
+  },
+  "aluminum-ficsite-ingot": {
+   "name": "Ficsite Ingot (Aluminum)",
+   "time": 2,
+   "in": {
+    "reanimated-sam": 2,
+    "aluminum-ingot": 4
+   },
+   "out": {
+    "ficsite-ingot": 1
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/Recipe_FicsiteIngot_AL.Recipe_FicsiteIngot_AL_C"
+  },
+  "caterium-ficsite-ingot": {
+   "name": "Ficsite Ingot (Caterium)",
+   "time": 4,
+   "in": {
+    "reanimated-sam": 3,
+    "caterium-ingot": 4
+   },
+   "out": {
+    "ficsite-ingot": 1
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/Recipe_FicsiteIngot_CAT.Recipe_FicsiteIngot_CAT_C"
+  },
+  "iron-ficsite-ingot": {
+   "name": "Ficsite Ingot (Iron)",
+   "time": 6,
+   "in": {
+    "reanimated-sam": 4,
+    "iron-ingot": 24
+   },
+   "out": {
+    "ficsite-ingot": 1
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/Recipe_FicsiteIngot_Iron.Recipe_FicsiteIngot_Iron_C"
+  },
+  "ficsite-trigon": {
+   "name": "Ficsite Trigon",
+   "time": 6,
+   "in": {
+    "ficsite-ingot": 1
+   },
+   "out": {
+    "ficsite-trigon": 3
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_FicsiteMesh.Recipe_FicsiteMesh_C"
+  },
+  "biochemical-sculptor": {
+   "name": "Biochemical Sculptor",
+   "time": 120,
+   "in": {
+    "assembly-director-system": 1,
+    "ficsite-trigon": 80,
+    "water": 20
+   },
+   "out": {
+    "biochemical-sculptor": 4
+   },
+   "producers": [
+    "blender"
+   ],
+   "path": "/Game/FactoryGame/Recipes/SpaceElevatorParts/Recipe_SpaceElevatorPart_10.Recipe_SpaceElevatorPart_10_C"
+  },
+  "excited-photonic-matter": {
+   "name": "Excited Photonic Matter",
+   "time": 3,
+   "in": {},
+   "out": {
+    "excited-photonic-matter": 10
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/Recipe_QuantumEnergy.Recipe_QuantumEnergy_C"
+  },
+  "dark-matter-residue": {
+   "name": "Dark Matter Residue",
+   "time": 6,
+   "in": {
+    "reanimated-sam": 5
+   },
+   "out": {
+    "dark-matter-residue": 10
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/Recipe_DarkEnergy.Recipe_DarkEnergy_C"
+  },
+  "dark-matter-crystal": {
+   "name": "Dark Matter Crystal",
+   "time": 2,
+   "in": {
+    "diamonds": 1,
+    "dark-matter-residue": 5
+   },
+   "out": {
+    "dark-matter-crystal": 1
+   },
+   "producers": [
+    "particle-accelerator"
+   ],
+   "path": "/Game/FactoryGame/Recipes/HadronCollider/Recipe_DarkMatter.Recipe_DarkMatter_C"
+  },
+  "dark-matter-crystallization": {
+   "name": "Dark Matter Crystallization",
+   "time": 3,
+   "in": {
+    "dark-matter-residue": 10
+   },
+   "out": {
+    "dark-matter-crystal": 1
+   },
+   "producers": [
+    "particle-accelerator"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Alt_Tier9/Recipe_Alternate_DarkMatter_Crystallization.Recipe_Alternate_DarkMatter_Crystallization_C"
+  },
+  "dark-matter-trap": {
+   "name": "Dark Matter Trap",
+   "time": 2,
+   "in": {
+    "time-crystal": 1,
+    "dark-matter-residue": 5
+   },
+   "out": {
+    "dark-matter-crystal": 2
+   },
+   "producers": [
+    "particle-accelerator"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Alt_Tier9/Recipe_Alternate_DarkMatter_Trap.Recipe_Alternate_DarkMatter_Trap_C"
+  },
+  "superposition-oscillator": {
+   "name": "Superposition Oscillator",
+   "time": 12,
+   "in": {
+    "dark-matter-crystal": 6,
+    "crystal-oscillator": 1,
+    "alclad-aluminum-sheet": 9,
+    "excited-photonic-matter": 25
+   },
+   "out": {
+    "superposition-oscillator": 1,
+    "dark-matter-residue": 25
+   },
+   "producers": [
+    "quantum-encoder"
+   ],
+   "path": "/Game/FactoryGame/Recipes/QuantumEncoder/Recipe_SuperpositionOscillator.Recipe_SuperpositionOscillator_C"
+  },
+  "neural-quantum-processor": {
+   "name": "Neural-Quantum Processor",
+   "time": 20,
+   "in": {
+    "time-crystal": 5,
+    "supercomputer": 1,
+    "ficsite-trigon": 15,
+    "excited-photonic-matter": 25
+   },
+   "out": {
+    "neural-quantum-processor": 1,
+    "dark-matter-residue": 25
+   },
+   "producers": [
+    "quantum-encoder"
+   ],
+   "path": "/Game/FactoryGame/Recipes/QuantumEncoder/Recipe_TemporalProcessor.Recipe_TemporalProcessor_C"
+  },
+  "ai-expansion-server": {
+   "name": "AI Expansion Server",
+   "time": 15,
+   "in": {
+    "magnetic-field-generator": 1,
+    "neural-quantum-processor": 1,
+    "superposition-oscillator": 1,
+    "excited-photonic-matter": 25
+   },
+   "out": {
+    "ai-expansion-server": 1,
+    "dark-matter-residue": 25
+   },
+   "producers": [
+    "quantum-encoder"
+   ],
+   "path": "/Game/FactoryGame/Recipes/SpaceElevatorParts/Recipe_SpaceElevatorPart_12.Recipe_SpaceElevatorPart_12_C"
+  },
+  "singularity-cell": {
+   "name": "Singularity Cell",
+   "time": 60,
+   "in": {
+    "nuclear-pasta": 1,
+    "dark-matter-crystal": 20,
+    "iron-plate": 100,
+    "concrete": 200
+   },
+   "out": {
+    "singularity-cell": 10
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/HadronCollider/Recipe_SingularityCell.Recipe_SingularityCell_C"
+  },
+  "ballistic-warp-drive": {
+   "name": "Ballistic Warp Drive",
+   "time": 60,
+   "in": {
+    "thermal-propulsion-rocket": 1,
+    "singularity-cell": 5,
+    "superposition-oscillator": 2,
+    "dark-matter-crystal": 40
+   },
+   "out": {
+    "ballistic-warp-drive": 1
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/SpaceElevatorParts/Recipe_SpaceElevatorPart_11.Recipe_SpaceElevatorPart_11_C"
+  },
+  "ficsonium": {
+   "name": "Ficsonium",
+   "time": 6,
+   "in": {
+    "plutonium-waste": 1,
+    "singularity-cell": 1,
+    "dark-matter-residue": 20
+   },
+   "out": {
+    "ficsonium": 1
+   },
+   "producers": [
+    "particle-accelerator"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Converter/Recipe_Ficsonium.Recipe_Ficsonium_C"
+  },
+  "ficsonium-fuel-rod": {
+   "name": "Ficsonium Fuel Rod",
+   "time": 24,
+   "in": {
+    "ficsonium": 2,
+    "electromagnetic-control-rod": 2,
+    "ficsite-trigon": 40,
+    "excited-photonic-matter": 20
+   },
+   "out": {
+    "ficsonium-fuel-rod": 1,
+    "dark-matter-residue": 20
+   },
+   "producers": [
+    "quantum-encoder"
+   ],
+   "path": "/Game/FactoryGame/Recipes/HadronCollider/Recipe_FicsoniumFuelRod.Recipe_FicsoniumFuelRod_C"
+  },
+  "power-shard-1": {
+   "name": "Power Shard (1)",
+   "time": 8,
+   "in": {
+    "blue-power-slug": 1
+   },
+   "out": {
+    "power-shard": 1
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_PowerCrystalShard_1.Recipe_PowerCrystalShard_1_C"
+  },
+  "power-shard-2": {
+   "name": "Power Shard (2)",
+   "time": 12,
+   "in": {
+    "yellow-power-slug": 1
+   },
+   "out": {
+    "power-shard": 2
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_PowerCrystalShard_2.Recipe_PowerCrystalShard_2_C"
+  },
+  "power-shard-5": {
+   "name": "Power Shard (5)",
+   "time": 24,
+   "in": {
+    "purple-power-slug": 1
+   },
+   "out": {
+    "power-shard": 5
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_PowerCrystalShard_3.Recipe_PowerCrystalShard_3_C"
+  },
+  "power-shard-synthetic": {
+   "name": "Synthetic Power Shard",
+   "time": 12,
+   "in": {
+    "time-crystal": 2,
+    "dark-matter-crystal": 2,
+    "quartz-crystal": 12,
+    "excited-photonic-matter": 12
+   },
+   "out": {
+    "power-shard": 1,
+    "dark-matter-residue": 12
+   },
+   "producers": [
+    "quantum-encoder"
+   ],
+   "path": "/Game/FactoryGame/Recipes/QuantumEncoder/Recipe_SyntheticPowerShard.Recipe_SyntheticPowerShard_C"
+  },
+  "hatcher-protein": {
+   "name": "Hatcher Protein",
+   "time": 3,
+   "in": {
+    "hatcher-remains": 1
+   },
+   "out": {
+    "alien-protein": 1
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_Protein_Crab.Recipe_Protein_Crab_C"
+  },
+  "hog-protein": {
+   "name": "Hog Protein",
+   "time": 3,
+   "in": {
+    "hog-remains": 1
+   },
+   "out": {
+    "alien-protein": 1
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_Protein_Hog.Recipe_Protein_Hog_C"
+  },
+  "spitter-protein": {
+   "name": "Spitter Protein",
+   "time": 3,
+   "in": {
+    "spitter-remains": 1
+   },
+   "out": {
+    "alien-protein": 1
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_Protein_Spitter.Recipe_Protein_Spitter_C"
+  },
+  "stinger-protein": {
+   "name": "Stinger Protein",
+   "time": 3,
+   "in": {
+    "stinger-remains": 1
+   },
+   "out": {
+    "alien-protein": 1
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_Protein_Stinger.Recipe_Protein_Stinger_C"
+  },
+  "alien-dna-capsule": {
+   "name": "Alien DNA Capsule",
+   "time": 6,
+   "in": {
+    "alien-protein": 1
+   },
+   "out": {
+    "alien-dna-capsule": 1
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_AlienDNACapsule.Recipe_AlienDNACapsule_C"
+  },
+  "fabric": {
+   "name": "Fabric",
+   "time": 4,
+   "in": {
+    "mycelia": 1,
+    "biomass": 5
+   },
+   "out": {
+    "fabric": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_Fabric.Recipe_Fabric_C"
+  },
+  "fabric-polyester": {
+   "name": "Polyester Fabric",
+   "time": 2,
+   "in": {
+    "polymer-resin": 1,
+    "water": 1
+   },
+   "out": {
+    "fabric": 1
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_PolyesterFabric.Recipe_Alternate_PolyesterFabric_C"
+  },
+  "caterium-ingot": {
+   "name": "Caterium Ingot",
+   "time": 4,
+   "in": {
+    "caterium-ore": 3
+   },
+   "out": {
+    "caterium-ingot": 1
+   },
+   "producers": [
+    "smelter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Smelter/Recipe_IngotCaterium.Recipe_IngotCaterium_C"
+  },
+  "caterium-ingot-leached": {
+   "name": "Leached Caterium Ingot",
+   "time": 10,
+   "in": {
+    "caterium-ore": 9,
+    "sulfuric-acid": 5
+   },
+   "out": {
+    "caterium-ingot": 6
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update9_Ingots/Recipe_Alternate_CateriumIngot_Leached.Recipe_Alternate_CateriumIngot_Leached_C"
+  },
+  "caterium-ingot-pure": {
+   "name": "Pure Caterium Ingot",
+   "time": 5,
+   "in": {
+    "caterium-ore": 2,
+    "water": 2
+   },
+   "out": {
+    "caterium-ingot": 1
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_PureCateriumIngot.Recipe_Alternate_PureCateriumIngot_C"
+  },
+  "caterium-ingot-tempered": {
+   "name": "Tempered Caterium Ingot",
+   "time": 8,
+   "in": {
+    "caterium-ore": 6,
+    "petroleum-coke": 2
+   },
+   "out": {
+    "caterium-ingot": 3
+   },
+   "producers": [
+    "foundry"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update9_Ingots/Recipe_Alternate_CateriumIngot_Tempered.Recipe_Alternate_CateriumIngot_Tempered_C"
+  },
+  "quickwire": {
+   "name": "Quickwire",
+   "time": 5,
+   "in": {
+    "caterium-ingot": 1
+   },
+   "out": {
+    "quickwire": 5
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_Quickwire.Recipe_Quickwire_C"
+  },
+  "quickwire-fused": {
+   "name": "Fused Quickwire",
+   "time": 8,
+   "in": {
+    "caterium-ingot": 1,
+    "copper-ingot": 5
+   },
+   "out": {
+    "quickwire": 12
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_Quickwire.Recipe_Alternate_Quickwire_C"
+  },
+  "ai-limiter": {
+   "name": "AI Limiter",
+   "time": 12,
+   "in": {
+    "copper-sheet": 5,
+    "quickwire": 20
+   },
+   "out": {
+    "ai-limiter": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Assembler/Recipe_AILimiter.Recipe_AILimiter_C"
+  },
+  "plastic-ai-limiter": {
+   "name": "Plastic AI Limiter",
+   "time": 15,
+   "in": {
+    "quickwire": 30,
+    "plastic": 7
+   },
+   "out": {
+    "ai-limiter": 2
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update9/Recipe_Alternate_AILimiter_Plastic.Recipe_Alternate_AILimiter_Plastic_C"
+  },
+  "high-speed-connector": {
+   "name": "High-Speed Connector",
+   "time": 16,
+   "in": {
+    "quickwire": 56,
+    "cable": 10,
+    "circuit-board": 1
+   },
+   "out": {
+    "high-speed-connector": 1
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Manufacturer/Recipe_HighSpeedConnector.Recipe_HighSpeedConnector_C"
+  },
+  "high-speed-connector-silicon": {
+   "name": "Silicon High-Speed Connector",
+   "time": 40,
+   "in": {
+    "quickwire": 60,
+    "silica": 25,
+    "circuit-board": 2
+   },
+   "out": {
+    "high-speed-connector": 2
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_HighSpeedConnector.Recipe_Alternate_HighSpeedConnector_C"
+  },
+  "quartz-crystal": {
+   "name": "Quartz Crystal",
+   "time": 8,
+   "in": {
+    "raw-quartz": 5
+   },
+   "out": {
+    "quartz-crystal": 3
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_QuartzCrystal.Recipe_QuartzCrystal_C"
+  },
+  "quartz-crystal-fused": {
+   "name": "Fused Quartz Crystal",
+   "time": 20,
+   "in": {
+    "raw-quartz": 25,
+    "coal": 12
+   },
+   "out": {
+    "quartz-crystal": 18
+   },
+   "producers": [
+    "foundry"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update9_Ingots/Recipe_Alternate_Quartz_Fused.Recipe_Alternate_Quartz_Fused_C"
+  },
+  "quartz-crystal-pure": {
+   "name": "Pure Quartz Crystal",
+   "time": 8,
+   "in": {
+    "raw-quartz": 9,
+    "water": 5
+   },
+   "out": {
+    "quartz-crystal": 7
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_PureQuartzCrystal.Recipe_Alternate_PureQuartzCrystal_C"
+  },
+  "quartz-purification": {
+   "name": "Quartz Purification",
+   "time": 12,
+   "in": {
+    "raw-quartz": 24,
+    "nitric-acid": 2
+   },
+   "out": {
+    "quartz-crystal": 15,
+    "dissolved-silica": 12
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update9_Ingots/Recipe_Alternate_Quartz_Purified.Recipe_Alternate_Quartz_Purified_C"
+  },
+  "silica": {
+   "name": "Silica",
+   "time": 8,
+   "in": {
+    "raw-quartz": 3
+   },
+   "out": {
+    "silica": 5
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Constructor/Recipe_Silica.Recipe_Silica_C"
+  },
+  "silica-cheap": {
+   "name": "Cheap Silica",
+   "time": 8,
+   "in": {
+    "raw-quartz": 3,
+    "limestone": 5
+   },
+   "out": {
+    "silica": 7
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_Silica.Recipe_Alternate_Silica_C"
+  },
+  "silica-distilled": {
+   "name": "Distilled Silica",
+   "time": 6,
+   "in": {
+    "dissolved-silica": 12,
+    "limestone": 5,
+    "water": 10
+   },
+   "out": {
+    "silica": 27,
+    "water": 8
+   },
+   "producers": [
+    "blender"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update9_Ingots/Recipe_Alternate_Silica_Distilled.Recipe_Alternate_Silica_Distilled_C"
+  },
+  "crystal-oscillator": {
+   "name": "Crystal Oscillator",
+   "time": 120,
+   "in": {
+    "quartz-crystal": 36,
+    "cable": 28,
+    "reinforced-iron-plate": 5
+   },
+   "out": {
+    "crystal-oscillator": 2
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Manufacturer/Recipe_CrystalOscillator.Recipe_CrystalOscillator_C"
+  },
+  "crystal-oscillator-insulated": {
+   "name": "Insulated Crystal Oscillator",
+   "time": 32,
+   "in": {
+    "quartz-crystal": 10,
+    "rubber": 7,
+    "ai-limiter": 1
+   },
+   "out": {
+    "crystal-oscillator": 1
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_CrystalOscillator.Recipe_Alternate_CrystalOscillator_C"
+  },
+  "black-powder": {
+   "name": "Black Powder",
+   "time": 4,
+   "in": {
+    "coal": 1,
+    "sulfur": 1
+   },
+   "out": {
+    "black-powder": 2
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Equipment/Recipe_Gunpowder.Recipe_Gunpowder_C"
+  },
+  "black-powder-fine": {
+   "name": "Fine Black Powder",
+   "time": 8,
+   "in": {
+    "sulfur": 1,
+    "compacted-coal": 2
+   },
+   "out": {
+    "black-powder": 6
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_Gunpowder_1.Recipe_Alternate_Gunpowder_1_C"
+  },
+  "compacted-coal": {
+   "name": "Compacted Coal",
+   "time": 12,
+   "in": {
+    "coal": 5,
+    "sulfur": 5
+   },
+   "out": {
+    "compacted-coal": 5
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_EnrichedCoal.Recipe_Alternate_EnrichedCoal_C"
+  },
+  "turbofuel": {
+   "name": "Turbofuel",
+   "time": 16,
+   "in": {
+    "fuel": 6,
+    "compacted-coal": 4
+   },
+   "out": {
+    "turbofuel": 5
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Parts/Recipe_Alternate_Turbofuel.Recipe_Alternate_Turbofuel_C"
+  },
+  "unpackage-turbofuel": {
+   "name": "Unpackage Turbofuel",
+   "time": 6,
+   "in": {
+    "packaged-turbofuel": 2
+   },
+   "out": {
+    "turbofuel": 2,
+    "empty-canister": 2
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_UnpackageTurboFuel.Recipe_UnpackageTurboFuel_C"
+  },
+  "turbofuel-blend": {
+   "name": "Turbo Blend Fuel",
+   "time": 8,
+   "in": {
+    "fuel": 2,
+    "heavy-oil-residue": 4,
+    "sulfur": 3,
+    "petroleum-coke": 3
+   },
+   "out": {
+    "turbofuel": 6
+   },
+   "producers": [
+    "blender"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update4/Recipe_Alternate_TurboBlendFuel.Recipe_Alternate_TurboBlendFuel_C"
+  },
+  "turbofuel-heavy": {
+   "name": "Turbo Heavy Fuel",
+   "time": 8,
+   "in": {
+    "heavy-oil-residue": 5,
+    "compacted-coal": 4
+   },
+   "out": {
+    "turbofuel": 4
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update3/Recipe_Alternate_TurboHeavyFuel.Recipe_Alternate_TurboHeavyFuel_C"
+  },
+  "packaged-turbofuel": {
+   "name": "Packaged Turbofuel",
+   "time": 6,
+   "in": {
+    "turbofuel": 2,
+    "empty-canister": 2
+   },
+   "out": {
+    "packaged-turbofuel": 2
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_PackagedTurboFuel.Recipe_PackagedTurboFuel_C"
+  },
+  "smokeless-powder": {
+   "name": "Smokeless Powder",
+   "time": 6,
+   "in": {
+    "black-powder": 2,
+    "heavy-oil-residue": 1
+   },
+   "out": {
+    "smokeless-powder": 2
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Equipment/Recipe_GunpowderMK2.Recipe_GunpowderMK2_C"
+  },
+  "rocket-fuel": {
+   "name": "Rocket Fuel",
+   "time": 6,
+   "in": {
+    "turbofuel": 6,
+    "nitric-acid": 1
+   },
+   "out": {
+    "rocket-fuel": 10,
+    "compacted-coal": 1
+   },
+   "producers": [
+    "blender"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Blender/Recipe_RocketFuel.Recipe_RocketFuel_C"
+  },
+  "unpackage-rocket-fuel": {
+   "name": "Unpackage Rocket Fuel",
+   "time": 1,
+   "in": {
+    "packaged-rocket-fuel": 1
+   },
+   "out": {
+    "rocket-fuel": 2,
+    "empty-fluid-tank": 1
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Packager/Recipe_UnpackageRocketFuel.Recipe_UnpackageRocketFuel_C"
+  },
+  "rocket-fuel-nitro": {
+   "name": "Nitro Rocket Fuel",
+   "time": 2.4,
+   "in": {
+    "fuel": 4,
+    "nitrogen-gas": 3,
+    "sulfur": 4,
+    "coal": 2
+   },
+   "out": {
+    "rocket-fuel": 6,
+    "compacted-coal": 1
+   },
+   "producers": [
+    "blender"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Alt_Tier9/Recipe_Alternate_RocketFuel_Nitro.Recipe_Alternate_RocketFuel_Nitro_C"
+  },
+  "packaged-rocket-fuel": {
+   "name": "Packaged Rocket Fuel",
+   "time": 1,
+   "in": {
+    "rocket-fuel": 2,
+    "empty-fluid-tank": 1
+   },
+   "out": {
+    "packaged-rocket-fuel": 1
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Packager/Recipe_PackagedRocketFuel.Recipe_PackagedRocketFuel_C"
+  },
+  "ionized-fuel": {
+   "name": "Ionized Fuel",
+   "time": 24,
+   "in": {
+    "rocket-fuel": 16,
+    "power-shard": 1
+   },
+   "out": {
+    "ionized-fuel": 16,
+    "compacted-coal": 2
+   },
+   "producers": [
+    "refinery"
+   ],
+   "path": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_IonizedFuel.Recipe_IonizedFuel_C"
+  },
+  "unpackage-ionized-fuel": {
+   "name": "Unpackage Ionized Fuel",
+   "time": 3,
+   "in": {
+    "packaged-ionized-fuel": 2
+   },
+   "out": {
+    "ionized-fuel": 4,
+    "empty-fluid-tank": 2
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Packager/Recipe_UnpackageIonizedFuel.Recipe_UnpackageIonizedFuel_C"
+  },
+  "dark-ionized-fuel": {
+   "name": "Dark-Ion Fuel",
+   "time": 3,
+   "in": {
+    "packaged-rocket-fuel": 12,
+    "dark-matter-crystal": 4
+   },
+   "out": {
+    "ionized-fuel": 10,
+    "compacted-coal": 2
+   },
+   "producers": [
+    "converter"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/Alt_Tier9/Recipe_Alternate_IonizedFuel_Dark.Recipe_Alternate_IonizedFuel_Dark_C"
+  },
+  "packaged-ionized-fuel": {
+   "name": "Packaged Ionized Fuel",
+   "time": 3,
+   "in": {
+    "ionized-fuel": 4,
+    "empty-fluid-tank": 2
+   },
+   "out": {
+    "packaged-ionized-fuel": 2
+   },
+   "producers": [
+    "packager"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Packager/Recipe_PackagedIonizedFuel.Recipe_PackagedIonizedFuel_C"
+  },
+  "reanimated-sam": {
+   "name": "Reanimated SAM",
+   "time": 2,
+   "in": {
+    "sam-ore": 4
+   },
+   "out": {
+    "reanimated-sam": 1
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Smelter/Recipe_IngotSAM.Recipe_IngotSAM_C"
+  },
+  "sam-fluctuator": {
+   "name": "SAM Fluctuator",
+   "time": 6,
+   "in": {
+    "reanimated-sam": 6,
+    "wire": 5,
+    "steel-pipe": 3
+   },
+   "out": {
+    "sam-fluctuator": 1
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Assembler/Recipe_SAMFluctuator.Recipe_SAMFluctuator_C"
+  },
+  "alien-power-matrix": {
+   "name": "Alien Power Matrix",
+   "time": 24,
+   "in": {
+    "sam-fluctuator": 5,
+    "power-shard": 3,
+    "superposition-oscillator": 3,
+    "excited-photonic-matter": 24
+   },
+   "out": {
+    "alien-power-matrix": 1,
+    "dark-matter-residue": 24
+   },
+   "producers": [
+    "quantum-encoder"
+   ],
+   "path": "/Game/FactoryGame/Recipes/QuantumEncoder/Recipe_AlienPowerFuel.Recipe_AlienPowerFuel_C"
+  },
+  "portable-miner": {
+   "name": "Automated Miner",
+   "time": 60,
+   "in": {
+    "steel-pipe": 4,
+    "iron-plate": 4
+   },
+   "out": {
+    "portable-miner": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update4/Recipe_Alternate_AutomatedMiner.Recipe_Alternate_AutomatedMiner_C"
+  },
+  "gas-filter": {
+   "name": "Gas Filter",
+   "time": 8,
+   "in": {
+    "fabric": 2,
+    "coal": 4,
+    "iron-plate": 2
+   },
+   "out": {
+    "gas-filter": 1
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Equipment/Recipe_FilterGasMask.Recipe_FilterGasMask_C"
+  },
+  "iodine-infused-filter": {
+   "name": "Iodine-Infused Filter",
+   "time": 16,
+   "in": {
+    "gas-filter": 1,
+    "quickwire": 8,
+    "aluminum-casing": 1
+   },
+   "out": {
+    "iodine-infused-filter": 1
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Equipment/Recipe_FilterHazmat.Recipe_FilterHazmat_C"
+  },
+  "iron-rebar": {
+   "name": "Iron Rebar",
+   "time": 4,
+   "in": {
+    "iron-rod": 1
+   },
+   "out": {
+    "iron-rebar": 1
+   },
+   "producers": [
+    "constructor-id"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Equipment/Recipe_SpikedRebar.Recipe_SpikedRebar_C"
+  },
+  "stun-rebar": {
+   "name": "Stun Rebar",
+   "time": 6,
+   "in": {
+    "iron-rebar": 1,
+    "quickwire": 5
+   },
+   "out": {
+    "stun-rebar": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Equipment/RebarGun/Ammo/Recipe_Rebar_Stunshot.Recipe_Rebar_Stunshot_C"
+  },
+  "shatter-rebar": {
+   "name": "Shatter Rebar",
+   "time": 12,
+   "in": {
+    "iron-rebar": 2,
+    "quartz-crystal": 3
+   },
+   "out": {
+    "shatter-rebar": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Equipment/RebarGun/Ammo/Recipe_Rebar_Spreadshot.Recipe_Rebar_Spreadshot_C"
+  },
+  "explosive-rebar": {
+   "name": "Explosive Rebar",
+   "time": 12,
+   "in": {
+    "iron-rebar": 2,
+    "smokeless-powder": 2,
+    "steel-pipe": 2
+   },
+   "out": {
+    "explosive-rebar": 1
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Equipment/RebarGun/Ammo/Recipe_Rebar_Explosive.Recipe_Rebar_Explosive_C"
+  },
+  "nobelisk": {
+   "name": "Nobelisk",
+   "time": 6,
+   "in": {
+    "black-powder": 2,
+    "steel-pipe": 2
+   },
+   "out": {
+    "nobelisk": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Equipment/Recipe_Nobelisk.Recipe_Nobelisk_C"
+  },
+  "gas-nobelisk": {
+   "name": "Gas Nobelisk",
+   "time": 12,
+   "in": {
+    "nobelisk": 1,
+    "biomass": 10
+   },
+   "out": {
+    "gas-nobelisk": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Equipment/NobeliskDetonator/Ammo/Recipe_NobeliskGas.Recipe_NobeliskGas_C"
+  },
+  "pulse-nobelisk": {
+   "name": "Pulse Nobelisk",
+   "time": 60,
+   "in": {
+    "nobelisk": 5,
+    "crystal-oscillator": 1
+   },
+   "out": {
+    "pulse-nobelisk": 5
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Equipment/NobeliskDetonator/Ammo/Recipe_NobeliskShockwave.Recipe_NobeliskShockwave_C"
+  },
+  "cluster-nobelisk": {
+   "name": "Cluster Nobelisk",
+   "time": 24,
+   "in": {
+    "nobelisk": 3,
+    "smokeless-powder": 4
+   },
+   "out": {
+    "cluster-nobelisk": 1
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Equipment/NobeliskDetonator/Ammo/Recipe_NobeliskCluster.Recipe_NobeliskCluster_C"
+  },
+  "nuke-nobelisk": {
+   "name": "Nuke Nobelisk",
+   "time": 120,
+   "in": {
+    "nobelisk": 5,
+    "encased-uranium-cell": 20,
+    "smokeless-powder": 10,
+    "ai-limiter": 6
+   },
+   "out": {
+    "nuke-nobelisk": 1
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Equipment/NobeliskDetonator/Ammo/Recipe_NobeliskNuke.Recipe_NobeliskNuke_C"
+  },
+  "rifle-cartridge": {
+   "name": "Rifle Ammo",
+   "time": 12,
+   "in": {
+    "copper-sheet": 3,
+    "smokeless-powder": 2
+   },
+   "out": {
+    "rifle-cartridge": 15
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Recipes/Equipment/Recipe_Cartridge.Recipe_Cartridge_C"
+  },
+  "homing-rifle-ammo": {
+   "name": "Homing Rifle Ammo",
+   "time": 24,
+   "in": {
+    "rifle-cartridge": 20,
+    "high-speed-connector": 1
+   },
+   "out": {
+    "homing-rifle-ammo": 10
+   },
+   "producers": [
+    "assembler"
+   ],
+   "path": "/Game/FactoryGame/Equipment/Rifle/Ammo/Recipe_CartridgeSmart.Recipe_CartridgeSmart_C"
+  },
+  "turbo-rifle-ammo": {
+   "name": "Turbo Rifle Ammo",
+   "time": 12,
+   "in": {
+    "rifle-cartridge": 25,
+    "aluminum-casing": 3,
+    "packaged-turbofuel": 3
+   },
+   "out": {
+    "turbo-rifle-ammo": 50
+   },
+   "producers": [
+    "manufacturer"
+   ],
+   "path": "/Game/FactoryGame/Equipment/Rifle/Ammo/Recipe_CartridgeChaos_Packaged.Recipe_CartridgeChaos_Packaged_C"
+  },
+  "turbo-rifle-ammo-blender": {
+   "name": "Turbo Rifle Ammo (Blender)",
+   "time": 12,
+   "in": {
+    "rifle-cartridge": 25,
+    "aluminum-casing": 3,
+    "turbofuel": 3
+   },
+   "out": {
+    "turbo-rifle-ammo": 50
+   },
+   "producers": [
+    "blender"
+   ],
+   "path": "/Game/FactoryGame/Equipment/Rifle/Ammo/Recipe_CartridgeChaos.Recipe_CartridgeChaos_C"
+  },
+  "phase-1": {
+   "name": "Project Assembly phase 1: Distribution Platform",
+   "time": 3600,
+   "in": {
+    "smart-plating": 50
+   },
+   "out": {
+    "phase-1": 1
+   },
+   "producers": [
+    "space-elevator"
+   ],
+   "path": null
+  },
+  "phase-2": {
+   "name": "Project Assembly phase 2: Construction Dock",
+   "time": 3600,
+   "in": {
+    "smart-plating": 1000,
+    "versatile-framework": 1000,
+    "automated-wiring": 100
+   },
+   "out": {
+    "phase-2": 1
+   },
+   "producers": [
+    "space-elevator"
+   ],
+   "path": null
+  },
+  "phase-3": {
+   "name": "Project Assembly phase 3: Main Body",
+   "time": 3600,
+   "in": {
+    "versatile-framework": 2500,
+    "modular-engine": 500,
+    "adaptive-control-unit": 100
+   },
+   "out": {
+    "phase-3": 1
+   },
+   "producers": [
+    "space-elevator"
+   ],
+   "path": null
+  },
+  "phase-4": {
+   "name": "Project Assembly phase 4: Propulsion",
+   "time": 3600,
+   "in": {
+    "assembly-director-system": 500,
+    "magnetic-field-generator": 500,
+    "thermal-propulsion-rocket": 250,
+    "nuclear-pasta": 100
+   },
+   "out": {
+    "phase-4": 1
+   },
+   "producers": [
+    "space-elevator"
+   ],
+   "path": null
+  },
+  "phase-5": {
+   "name": "Project Assembly phase 5: Assembly",
+   "time": 3600,
+   "in": {
+    "nuclear-pasta": 1000,
+    "biochemical-sculptor": 1000,
+    "ai-expansion-server": 256,
+    "ballistic-warp-drive": 200
+   },
+   "out": {
+    "phase-5": 1
+   },
+   "producers": [
+    "space-elevator"
+   ],
+   "path": null
+  }
+ }
+}

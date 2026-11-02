@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "spike": "node scripts/spike-read-write.mjs",
-    "spike:edit": "node scripts/spike-edit.mjs"
+    "spike:edit": "node scripts/spike-edit.mjs",
+    "extract": "node scripts/extract.mjs"
   },
   "dependencies": {
     "@etothepii/satisfactory-file-parser": "^4.1.2"
