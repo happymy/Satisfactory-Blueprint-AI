@@ -1,0 +1,74 @@
+"http://localhost:4200/sfy/list?o=ficsonium-fuel-rod*7.5&m=miner-mk1****250&m=water-extractor****250&m=miner-mk3****250&ibe=conveyor-belt-mk6~pipeline-mk2&mmr=miner-mk3~water-extractor&mer=purity-2&v=12"
+Item,Items,Surplus,Inputs,Outputs,Targets,Belts,Belt,Wagons,Wagon,Recipe,Machines,Machine,Modules,Power
+ficsonium-fuel-rod,=7.5,,"ficsonium:1,electromagnetic-control-rod:5/18,ficsite-trigon:1,excited-photonic-matter:1","ficsonium-fuel-rod:1,dark-matter-residue:1/3","",=1/160,conveyor-belt-mk6,,,ficsonium-fuel-rod,=3,quantum-encoder,"4 ",=3000000
+ficsonium,=15,,"plutonium-waste:1,singularity-cell:1,dark-matter-residue:2/3","ficsonium:1","ficsonium-fuel-rod:1",=1/80,conveyor-belt-mk6,,,ficsonium,=1.5,particle-accelerator,"4 ",=2000000
+plutonium-waste,=15,,"plutonium-fuel-rod:1,water:4800/16439","plutonium-waste:1","ficsonium:1",=1/80,conveyor-belt-mk6,,,plutonium-waste,=15,nuclear-power-plant,,=-37500000
+plutonium-fuel-rod,=1.5,,"encased-plutonium-cell:1,steel-beam:6/23,electromagnetic-control-rod:1/6,heat-sink:1","plutonium-fuel-rod:1","plutonium-waste:1",=1/800,conveyor-belt-mk6,,,plutonium-fuel-rod,=6,manufacturer,"4 ",=330000
+encased-plutonium-cell,=45,,"plutonium-pellet:1,concrete:60/271","encased-plutonium-cell:1","plutonium-fuel-rod:1",=3/80,conveyor-belt-mk6,,,encased-plutonium-cell,=9,assembler,"2 ",=135000
+plutonium-pellet,=90,,"non-fissile-uranium:1,uranium-waste:0.25","plutonium-pellet:1","encased-plutonium-cell:1",=0.075,conveyor-belt-mk6,,,plutonium-pellet,=3,particle-accelerator,"4 ",=1500000
+non-fissile-uranium,=300,,"uranium-waste:0.75,silica:240/1559,nitric-acid:1,sulfuric-acid:3/19","non-fissile-uranium:1,water:120/16439","plutonium-pellet:1",=0.25,conveyor-belt-mk6,,,non-fissile-uranium,=6,blender,"4 ",=450000
+nitric-acid,=90,,"nitrogen-gas:48/53,water:120/16439,iron-plate:1/9","nitric-acid:1","non-fissile-uranium:1",=0.15,pipeline-mk2,=9/160,freight-car,nitric-acid,=3,blender,"4 ",=225000
+heat-sink,=15,,"alclad-aluminum-sheet:1,copper-sheet:15/113","heat-sink:1","plutonium-fuel-rod:1",=1/80,conveyor-belt-mk6,,,heat-sink,=2,assembler,"2 ",=30000
+alclad-aluminum-sheet,=75,,"aluminum-ingot:150/1319,copper-ingot:25/2872","alclad-aluminum-sheet:1","heat-sink:1",=1/16,conveyor-belt-mk6,,,alclad-aluminum-sheet,=2.5,assembler,"2 ",=45000
+singularity-cell,=15,,"nuclear-pasta:1,dark-matter-crystal:1,iron-plate:5/9,concrete:100/271","singularity-cell:1","ficsonium:1",=1/80,conveyor-belt-mk6,,,singularity-cell,=1.5,manufacturer,"4 ",=110000
+nuclear-pasta,=1.5,,"copper-powder:1,pressure-conversion-cube:1","nuclear-pasta:1","singularity-cell:1",=1/800,conveyor-belt-mk6,,,nuclear-pasta,=3,particle-accelerator,"4 ",=3000000
+pressure-conversion-cube,=1.5,,"fused-modular-frame:1,radio-control-unit:1","pressure-conversion-cube:1","nuclear-pasta:1",=1/800,conveyor-belt-mk6,,,pressure-conversion-cube,=1.5,assembler,"2 ",=30000
+fused-modular-frame,=1.5,,"heavy-modular-frame:1,aluminum-casing:25/41,nitrogen-gas:5/53","fused-modular-frame:1","pressure-conversion-cube:1",=1/800,conveyor-belt-mk6,,,fused-modular-frame,=1,blender,"4 ",=75000
+heavy-modular-frame,=1.5,,"modular-frame:1,steel-pipe:10/91,encased-industrial-beam:5/17,screw:0.5","heavy-modular-frame:1","fused-modular-frame:1",=1/800,conveyor-belt-mk6,,,heavy-modular-frame,=0.75,manufacturer,"4 ",=55000
+modular-frame,=7.5,,"reinforced-iron-plate:0.75,iron-rod:1/3","modular-frame:1","heavy-modular-frame:1",=1/160,conveyor-belt-mk6,,,modular-frame,=3.75,assembler,"2 ",=60000
+radio-control-unit,=3,,"aluminum-casing:16/41,crystal-oscillator:1,computer:1","radio-control-unit:1","pressure-conversion-cube:1",=1/400,conveyor-belt-mk6,,,radio-control-unit,=1.2,manufacturer,"4 ",=110000
+crystal-oscillator,=1.5,,"quartz-crystal:1,cable:7/15,reinforced-iron-plate:0.25","crystal-oscillator:1","radio-control-unit:1",=1/800,conveyor-belt-mk6,,,crystal-oscillator,=1.5,manufacturer,"4 ",=110000
+quartz-crystal,=27,,"raw-quartz:252/1931","quartz-crystal:1","crystal-oscillator:1",=9/400,conveyor-belt-mk6,,,quartz-crystal,=1.2,constructor-id,"1 ",=8000
+computer,=3,,"circuit-board:1,cable:8/15,plastic:0.5","computer:1","radio-control-unit:1",=1/400,conveyor-belt-mk6,,,computer,=1.2,manufacturer,"4 ",=110000
+circuit-board,=12,,"copper-sheet:8/113,plastic:0.5","circuit-board:1","computer:1",=0.01,conveyor-belt-mk6,,,circuit-board,=1.6,assembler,"2 ",=30000
+copper-powder,=300,,"copper-ingot:225/359","copper-powder:1","nuclear-pasta:1",=0.25,conveyor-belt-mk6,,,copper-powder,=6,constructor-id,"1 ",=24000
+dark-matter-crystal,=30,,"diamonds:1,dark-matter-residue:1/3","dark-matter-crystal:1","singularity-cell:1",=0.025,conveyor-belt-mk6,,,dark-matter-crystal,=1,particle-accelerator,"4 ",=1000000
+diamonds,=30,,"coal:2400/7013","diamonds:1","dark-matter-crystal:1",=0.025,conveyor-belt-mk6,,,diamonds,=1,particle-accelerator,"4 ",=500000
+ficsite-trigon,=300,,"ficsite-ingot:1","ficsite-trigon:1","ficsonium-fuel-rod:1",=0.25,conveyor-belt-mk6,,,ficsite-trigon,=10,constructor-id,"1 ",=40000
+ficsite-ingot,=100,,"reanimated-sam:4/7,aluminum-ingot:800/1319","ficsite-ingot:1","ficsite-trigon:1",=1/12,conveyor-belt-mk6,,,aluminum-ficsite-ingot,=10/3,converter,"2 ",=1000000
+excited-photonic-matter,=150,,,"excited-photonic-matter:1","ficsonium-fuel-rod:1",=0.25,pipeline-mk2,=3/32,freight-car,excited-photonic-matter,=0.75,converter,"2 ",=250000
+uranium-waste,=300,,"uranium-fuel-rod:1,water:9600/16439","uranium-waste:1","plutonium-pellet:0.25,non-fissile-uranium:0.75",=0.25,conveyor-belt-mk6,,,uranium-waste,=30,nuclear-power-plant,,=-75000000
+uranium-fuel-rod,=6,,"encased-uranium-cell:1,encased-industrial-beam:12/17,electromagnetic-control-rod:5/9","uranium-fuel-rod:1","uranium-waste:1",=0.005,conveyor-belt-mk6,,,uranium-fuel-rod,=15,manufacturer,"4 ",=825000
+encased-uranium-cell,=300,,"uranium:1,concrete:60/271,sulfuric-acid:16/19","encased-uranium-cell:1,sulfuric-acid:4/19","uranium-fuel-rod:1",=0.25,conveyor-belt-mk6,,,encased-uranium-cell,=12,blender,"4 ",=900000
+uranium,=600,,,"uranium:1","encased-uranium-cell:1",=0.5,conveyor-belt-mk6,,,uranium,=0.5,miner-mk3,"1 purity-2",=1424406420000/9426997
+electromagnetic-control-rod,=54,,"stator:1,ai-limiter:1","electromagnetic-control-rod:1","ficsonium-fuel-rod:5/18,plutonium-fuel-rod:1/6,uranium-fuel-rod:5/9",=0.045,conveyor-belt-mk6,,,electromagnetic-control-rod,=13.5,assembler,"2 ",=210000
+ai-limiter,=54,,"copper-sheet:90/113,quickwire:1","ai-limiter:1","electromagnetic-control-rod:1",=0.045,conveyor-belt-mk6,,,ai-limiter,=10.8,assembler,"2 ",=165000
+quickwire,=1080,,"caterium-ingot:1","quickwire:1","ai-limiter:1",=0.9,conveyor-belt-mk6,,,quickwire,=18,constructor-id,"1 ",=72000
+caterium-ingot,=216,,"caterium-ore:1","caterium-ingot:1","quickwire:1",=0.18,conveyor-belt-mk6,,,caterium-ingot,=14.4,smelter,"1 ",=60000
+caterium-ore,=648,,,"caterium-ore:1","caterium-ingot:1",=0.54,conveyor-belt-mk6,,,caterium-ore,=0.54,miner-mk3,"1 purity-2",=1424406420000/9426997
+stator,=81,,"steel-pipe:81/91,wire:36/41","stator:1","electromagnetic-control-rod:1",=27/400,conveyor-belt-mk6,,,stator,=16.2,assembler,"2 ",=255000
+aluminum-casing,=123,,"aluminum-ingot:369/1319","aluminum-casing:1","fused-modular-frame:25/41,radio-control-unit:16/41",=41/400,conveyor-belt-mk6,,,aluminum-casing,=2.05,constructor-id,"1 ",=12000
+reinforced-iron-plate,=15,,"iron-plate:1/3,screw:0.5","reinforced-iron-plate:1","modular-frame:0.75,crystal-oscillator:0.25",=1/80,conveyor-belt-mk6,,,reinforced-iron-plate,=3,assembler,"2 ",=45000
+aluminum-ingot,=659.5,,"aluminum-scrap:1,silica:1319/1559","aluminum-ingot:1","alclad-aluminum-sheet:150/1319,aluminum-casing:369/1319,aluminum-ficsite-ingot:800/1319",=1319/2400,conveyor-belt-mk6,,,aluminum-ingot,=1319/120,foundry,"2 ",=176000
+aluminum-scrap,=989.25,,"alumina-solution:1,coal:1319/7013","aluminum-scrap:1,water:1319/49317","aluminum-ingot:1",=1319/1600,conveyor-belt-mk6,,,aluminum-scrap,=1319/480,refinery,"2 ",=90000
+alumina-solution,=659.5,,"bauxite:1,water:1319/16439","alumina-solution:1,silica:1319/4677","aluminum-scrap:1",=1319/1200,pipeline-mk2,=1319/3200,freight-car,alumina-solution,=1319/240,refinery,"2 ",=180000
+bauxite,=659.5,,,"bauxite:1","alumina-solution:1",=1319/2400,conveyor-belt-mk6,,,bauxite,=1319/2400,miner-mk3,"1 purity-2",=1424406420000/9426997
+encased-industrial-beam,=25.5,,"steel-beam:17/23,concrete:51/271","encased-industrial-beam:1","uranium-fuel-rod:12/17,heavy-modular-frame:5/17",=17/800,conveyor-belt-mk6,,,encased-industrial-beam,=4.25,assembler,"2 ",=75000
+screw,=360,,"iron-rod:2/3","screw:1","heavy-modular-frame:0.5,reinforced-iron-plate:0.5",=0.3,conveyor-belt-mk6,,,screw,=9,constructor-id,"1 ",=36000
+cable,=45,,"wire:5/41","cable:1","crystal-oscillator:7/15,computer:8/15",=3/80,conveyor-belt-mk6,,,cable,=1.5,constructor-id,"1 ",=8000
+dark-matter-residue,=450,,"reanimated-sam:3/7","dark-matter-residue:2/3","ficsonium:2/3,dark-matter-crystal:1/3",=0.75,pipeline-mk2,=9/32,freight-car,dark-matter-residue,=3,converter,"2 ",=750000
+steel-beam,=103.5,,"steel-ingot:92/183","steel-beam:1","plutonium-fuel-rod:6/23,encased-industrial-beam:17/23",=69/800,conveyor-belt-mk6,,,steel-beam,=6.9,constructor-id,"1 ",=28000
+iron-plate,=270,,"iron-ingot:0.75","iron-plate:1","singularity-cell:5/9,nitric-acid:1/9,reinforced-iron-plate:1/3",=0.225,conveyor-belt-mk6,,,iron-plate,=13.5,constructor-id,"1 ",=56000
+copper-sheet,=339,,"copper-ingot:339/1436","copper-sheet:1","heat-sink:15/113,circuit-board:8/113,ai-limiter:90/113",=113/400,conveyor-belt-mk6,,,copper-sheet,=33.9,constructor-id,"1 ",=136000
+steel-pipe,=273,,"steel-ingot:91/183","steel-pipe:1","heavy-modular-frame:10/91,stator:81/91",=91/400,conveyor-belt-mk6,,,steel-pipe,=13.65,constructor-id,"1 ",=56000
+iron-rod,=135,,"iron-ingot:0.25","iron-rod:1","modular-frame:1/3,screw:2/3",=9/80,conveyor-belt-mk6,,,iron-rod,=9,constructor-id,"1 ",=36000
+wire,=738,,"copper-ingot:369/2872","wire:1","cable:5/41,stator:36/41",=0.615,conveyor-belt-mk6,,,wire,=24.6,constructor-id,"1 ",=100000
+concrete,=813,,"limestone:204876/246851","concrete:1","singularity-cell:100/271,encased-plutonium-cell:60/271,encased-uranium-cell:60/271,encased-industrial-beam:51/271",=271/400,conveyor-belt-mk6,,,concrete,=54.2,constructor-id,"1 ",=220000
+silica,=974.375,,"raw-quartz:1679/1931,limestone:41975/246851","silica:3358/4677","non-fissile-uranium:240/1559,aluminum-ingot:1319/1559",=1559/1920,conveyor-belt-mk6,,,silica-cheap,=1679/126,assembler,"2 ",=210000
+sulfuric-acid,=570,,"sulfur:1,water:600/16439","sulfuric-acid:15/19","non-fissile-uranium:3/19,encased-uranium-cell:16/19",=0.95,pipeline-mk2,=57/160,freight-car,sulfuric-acid,=9,refinery,"2 ",=270000
+sulfur,=450,,,"sulfur:1","sulfuric-acid:1",=0.375,conveyor-belt-mk6,,,sulfur,=0.375,miner-mk3,"1 purity-2",=1424406420000/9426997
+heavy-oil-residue,=0,=48,,,,=0.08,pipeline-mk2,=0.03,freight-car,,,,,
+plastic,=96,,"crude-oil:1","plastic:1,heavy-oil-residue:1","computer:0.5,circuit-board:0.5",=0.08,conveyor-belt-mk6,,,plastic,=4.8,refinery,"2 ",=150000
+crude-oil,=144,,,"crude-oil:1","plastic:1",=0.24,pipeline-mk2,=0.09,freight-car,crude-oil,=0.6,oil-extractor,"1 purity-2",=40000
+iron-ingot,=540,,"iron-ore:40/101","iron-ingot:1","iron-plate:0.75,iron-rod:0.25",=0.45,conveyor-belt-mk6,,,iron-ingot,=18,smelter,"1 ",=72000
+steel-ingot,=823.5,,"iron-ore:61/101,coal:3294/7013","steel-ingot:1","steel-beam:92/183,steel-pipe:91/183",=549/800,conveyor-belt-mk6,,,steel-ingot,=18.3,foundry,"2 ",=304000
+copper-ingot,=2872,,"copper-ore:1","copper-ingot:1","alclad-aluminum-sheet:25/2872,copper-sheet:339/1436,copper-powder:225/359,wire:369/2872",=359/150,conveyor-belt-mk6,,,copper-ingot,=1436/15,smelter,"1 ",=384000
+copper-ore,=2872,,,"copper-ore:1","copper-ingot:1",=359/150,conveyor-belt-mk6,,,copper-ore,=359/150,miner-mk3,"1 purity-2",=4273219260000/9426997
+reanimated-sam,=350,,"sam-ore:1","reanimated-sam:1","dark-matter-residue:3/7,aluminum-ficsite-ingot:4/7",=7/24,conveyor-belt-mk6,,,reanimated-sam,=35/3,constructor-id,"1 ",=48000
+sam-ore,=1400,,,"sam-ore:1","reanimated-sam:1",=7/6,conveyor-belt-mk6,,,sam-ore,=7/6,miner-mk3,"1 purity-2",=2848812840000/9426997
+water,=12329.25,,,"water:47638/49317","plutonium-waste:4800/16439,uranium-waste:9600/16439,nitric-acid:120/16439,sulfuric-acid:600/16439,alumina-solution:1319/16439",=16439/800,pipeline-mk2,=49317/6400,freight-car,water,=23819/600,water-extractor,,=25322780800000/9426997
+raw-quartz,=9655/28,,,"raw-quartz:1","silica-cheap:1679/1931,quartz-crystal:252/1931",=1931/6720,conveyor-belt-mk6,,,raw-quartz,=1931/6720,miner-mk3,"1 purity-2",=1424406420000/9426997
+limestone,=246851/84,,,"limestone:1","concrete:204876/246851,silica-cheap:41975/246851",=246851/100800,conveyor-belt-mk6,,,limestone,=246851/100800,miner-mk3,"1 purity-2",=4273219260000/9426997
+nitrogen-gas,=397.5,,,"nitrogen-gas:1","nitric-acid:48/53,fused-modular-frame:5/53",=53/80,pipeline-mk2,=159/640,freight-car,nitrogen-gas,=53/16,resource-well-extractor,"1 purity-2",
+coal,=1753.25,,,"coal:1","aluminum-scrap:1319/7013,steel-ingot:3294/7013,diamonds:2400/7013",=7013/4800,conveyor-belt-mk6,,,coal,=7013/4800,miner-mk3,"1 purity-2",=2848812840000/9426997
+iron-ore,=1363.5,,,"iron-ore:1","iron-ingot:40/101,steel-ingot:61/101",=909/800,conveyor-belt-mk6,,,iron-ore,=909/800,miner-mk3,"1 purity-2",=2848812840000/9426997
