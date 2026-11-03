@@ -44,6 +44,9 @@ const MERGER_PATH =
 export const liftPath = (n) =>
   `/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk${n}/Build_ConveyorLiftMk${n}.Build_ConveyorLiftMk${n}_C`;
 const LIFT_PATHS = [1, 2, 3, 4, 5, 6].map(liftPath);
+// 地板孔：升降机穿层用，盖在地板砖上（真实蓝图的砖还在，孔自己挖洞），上下两段升降机从它的两个口接上
+const PASSTHROUGH_PATH =
+  '/Game/FactoryGame/Buildable/Factory/FoundationPassthrough/Build_FoundationPassthrough_Lift.Build_FoundationPassthrough_Lift_C';
 
 const wanted = new Set([
   ...Object.values(game.machines).map((m) => m.buildPath),
@@ -53,6 +56,7 @@ const wanted = new Set([
   SPLITTER_PATH,
   MERGER_PATH,
   FOUNDATION_PATH,
+  PASSTHROUGH_PATH,
   WIRE_PATH,
 ]);
 // 采集点（采矿机/抽水机这类靠地形的机器不做布局，有样本就收，没有不报错）
@@ -70,6 +74,17 @@ if (!files.length) {
   process.exit(1);
 }
 
+// 生成器自己写出的蓝图不能当样本（否则 schema 会把自己的取舍当成"实测"）：它们的实例流水号
+// 全部是 100000000 + 100k，真实存档里的对象号是随机的，不会全是 9 位且能被 100 整除。
+const isGenerated = (bp) => {
+  const roots = bp.objects.filter((o) => o.type === 'SaveEntity');
+  if (roots.length < 4) return false;
+  return roots.every((o) => {
+    const n = Number(o.instanceName?.match(/_(\d+)$/)?.[1]);
+    return Number.isInteger(n) && n >= 1e8 && n < 1e9 && n % 100 === 0;
+  });
+};
+
 for (const file of files) {
   const cfg = file.replace(/\.sbp$/i, '.sbpcfg');
   if (!fs.existsSync(cfg)) continue;
@@ -84,6 +99,7 @@ for (const file of files) {
   } catch {
     continue; // 旧版本/损坏的蓝图跳过；schema 只需要一份合格样本
   }
+  if (isGenerated(bp)) continue;
   // 同一份蓝图里的机器共用一份 header/config/compression 模板
   if (!fileTemplates.has(path.basename(file))) {
     fileTemplates.set(path.basename(file), {
@@ -220,7 +236,7 @@ for (const [slug, m] of Object.entries(game.machines)) {
 // 电线杆、地基地板、传送带：连接数、引线长度、地板尺寸、带子骨架都由建筑本身决定，实体结构必须照抄样本
 const buildings = {};
 const BELT_RECIPES = new Map(Object.values(game.belts).map((b) => [b.buildPath, b.buildRecipe]));
-for (const p of [...POLE_PATHS, ...BELT_PATHS, ...LIFT_PATHS, SPLITTER_PATH, MERGER_PATH, FOUNDATION_PATH]) {
+for (const p of [...POLE_PATHS, ...BELT_PATHS, ...LIFT_PATHS, SPLITTER_PATH, MERGER_PATH, FOUNDATION_PATH, PASSTHROUGH_PATH]) {
   const beltRecipe = BELT_RECIPES.get(p);
   const strip = (obj) => {
     stripBase(obj);
@@ -297,6 +313,24 @@ if (liftSkeletonSource) {
     };
   }
 }
+
+// 升降机穿地板时要在自己的 mSnappedPassthroughs 里登记地板孔（真实样本固定两个槽：下端、上端）。
+// stripBase 会把这个字段删掉（样本里的引用是悬空路径），所以单独留一份空槽模板。
+let liftSnap = null;
+for (const p of LIFT_PATHS) {
+  for (const c of byClass.get(p) ?? []) {
+    const node = c.actor.properties?.mSnappedPassthroughs;
+    if (!node?.values) continue;
+    liftSnap = structuredClone(node);
+    liftSnap.values = [
+      { levelName: '', pathName: '' },
+      { levelName: '', pathName: '' },
+    ];
+    break;
+  }
+  if (liftSnap) break;
+}
+if (!liftSnap) missing.push('升降机地板孔登记节点 mSnappedPassthroughs');
 
 const wireSample = pickSample(WIRE_PATH, stripBase);
 let wire = null;
@@ -375,6 +409,7 @@ fs.writeFileSync(
       wireRef,
       splinePoint,
       connectionRef,
+      liftSnap,
       machines,
       buildings,
       wire,

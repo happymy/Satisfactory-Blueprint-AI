@@ -40,6 +40,7 @@ export function addPower(schema, { machines, placements, bounds, aisle = 600, se
     comp.properties.mWires.values ??= [];
     return comp.properties.mWires.values;
   };
+  const wireCount = (entity) => powerComp(entity)?.properties?.mWires?.values?.length ?? 0;
 
   const connect = (from, to) => {
     const fromComp = powerComp(from);
@@ -129,6 +130,7 @@ export function addPower(schema, { machines, placements, bounds, aisle = 600, se
   while (pending.length) {
     let best = null;
     for (const a of linked) {
+      if (wireCount(a) >= MAX_POLE_CONNECTIONS) continue; // 杆满口了，换一根当对接点
       for (const b of pending) {
         const pa = pos(a);
         const pb = pos(b);

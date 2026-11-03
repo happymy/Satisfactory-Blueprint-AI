@@ -114,7 +114,7 @@ function edgePoints(fromPort, toPort, viaX = null) {
  * @param {object[]} mergerPorts 已旋转的合流器端口表（yaw 0）
  * @returns {{nodes: object[], edges: object[], out: object, y: number}}
  */
-export function mergeChain(producers, mergerPorts, { y, z = 100 } = {}) {
+export function mergeChain(producers, mergerPorts, { y, z = 100, avoid = [] } = {}) {
   const list = [...producers].sort((a, b) => a.port.pos.x - b.port.pos.x);
   const nodes = [];
   const edges = [];
@@ -125,9 +125,10 @@ export function mergeChain(producers, mergerPorts, { y, z = 100 } = {}) {
   for (let i = 1; i < list.length; i++) {
     // 同一个物品可能分布在多层多排，两台上游的 x 可能完全一样 → 节点会叠在一起，往东挪开
     let x = list[i].port.pos.x;
-    while (nodes.some((n) => Math.abs(n.x - x) < 300)) x += 400;
+    while ([...avoid, ...nodes].some((n) => Math.abs(n.x - x) < 300 && Math.abs(n.y - chainY) < 300)) x += 400;
     const node = makeNode({ kind: 'merger', x, y: chainY, z, ports: mergerPorts });
     nodes.push(node);
+    avoid.push(node);
     const west = nodePort(node, 'west');
     const prev = i === 1 ? list[0].port : nodePort(nodes[i - 2], 'east');
     // 链条：第一个上游要先上到链条高度再往东（它不在合流器正上方），之后一路直线
@@ -155,15 +156,19 @@ export function mergeChain(producers, mergerPorts, { y, z = 100 } = {}) {
 /**
  * 主干：合流链的出口 → 侧向竖井 → 分流树的根部（朝北的入口）。
  * 竖井在布局外面，所以纵向穿行不会碰到任何机器。
+ * laneY：横向车道的高度。上游只有一台机器时出口就在机器身上，必须先走到本排的合并车道再拐弯，
+ * 否则会在本排机器的深度里横穿。
  */
-export function trunkPath(from, to, corridorX) {
+export function trunkPath(from, to, corridorX, laneY = null) {
   const a = leadOf(from);
+  const lane = laneY ?? a.y;
   const b = leadOf(to);
   return rampZ(
     dedupe([
       from.pos,
       a,
-      { x: corridorX, y: a.y, z: a.z },
+      { x: a.x, y: lane, z: a.z },
+      { x: corridorX, y: lane, z: a.z },
       { x: corridorX, y: b.y, z: b.z },
       { x: b.x, y: b.y, z: b.z },
       b,
@@ -176,13 +181,13 @@ export function trunkPath(from, to, corridorX) {
  * 分流树：root 在上（输入朝北），叶子是下游机器的输入口（也朝北），每层 1000。
  * 父节点 x 取"中间那个孩子"的 x（二叉取中点），这样中间的边走直线、两侧各走一个 90°。
  */
-export function splitFan(leaves, splitterPorts, { rootX, levelGap = 1000, z = 100 } = {}) {
+export function splitFan(leaves, splitterPorts, { rootX, leafY: leafYAt = null, levelGap = 1000, z = 100, avoid = [] } = {}) {
   const tree = splitTree(leaves);
   const stats = treeStats(tree);
   if (!tree) return { nodes: [], edges: [], root: null, depth: 0, rootY: 0 };
 
   // 叶子 y（同一排机器，理论上相等；不等就取最小，差的地方多拐一下）
-  const leafY = Math.min(...leaves.map((l) => l.port.pos.y));
+  const leafY = leafYAt ?? Math.min(...leaves.map((l) => l.port.pos.y));
   const rootY = leafY - stats.depth * levelGap - LEAD;
   const nodes = [];
   const edges = [];
@@ -193,9 +198,13 @@ export function splitFan(leaves, splitterPorts, { rootX, levelGap = 1000, z = 10
     }
     const kids = node.children.map((c) => place(c, level + 1));
     // 三叉取中间那个孩子 → 中间一条纯竖直；二叉取中点 → 左右各一个直角
-    const x = kids.length === 2 ? (kids[0].x + kids[1].x) / 2 : kids[1].x;
-    const self = makeNode({ kind: 'splitter', x, y: rootY + level * levelGap, z, ports: splitterPorts });
+    let x = kids.length === 2 ? (kids[0].x + kids[1].x) / 2 : kids[1].x;
+    const y = rootY + level * levelGap;
+    // 同一走廊里有别的总线时（不同树同层），两个节点会落在同一高度挨得太近 → 往东挪
+    while (avoid.some((n) => Math.abs(n.x - x) < 300 && Math.abs(n.y - y) < 300)) x += 400;
+    const self = makeNode({ kind: 'splitter', x, y, z, ports: splitterPorts });
     nodes.push(self);
+    avoid.push(self);
     // 每个出口只能用一次：先按孩子方位选，占了就退到垂直/反向的空口（出口只有 3 个，孩子最多 3 个）
     const free = new Set(['south', 'west', 'east']);
     for (const k of kids.sort((a, b) => a.x - b.x)) {

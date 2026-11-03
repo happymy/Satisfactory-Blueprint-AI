@@ -5,7 +5,7 @@
 // 水平方向按 AABB 左边界对齐，所以不同宽度的机器混排也不会重叠。
 
 const M = 100; // m → cm
-const GRID = 400; // 所有落点都吸到这根网格线上，蓝图里看起来才整齐
+const GRID = 100; // 所有落点都吸到 1 m 网格（游戏里建筑就按 1 m 吸附，真实蓝图也有 y=900 这种落点）
 const snapUp = (v) => Math.ceil(v / GRID - 1e-9) * GRID;
 
 /**
@@ -17,13 +17,13 @@ const snapUp = (v) => Math.ceil(v / GRID - 1e-9) * GRID;
 export function layout(
   entries,
   game,
-  { rowWidth = 6000, aisle = 600, gap = 200, breakOn = null, originX = 0, layer = 0, baseZ = 0 } = {},
+  { rowWidth = 6000, aisle = 600, gap = 200, breakOn = null, originX = 0, originY = 0, layer = 0, baseZ = 0 } = {},
 ) {
   const placements = [];
   const rows = [];
   const aisleAt = typeof aisle === 'function' ? aisle : () => aisle;
   let cursorX = originX;
-  let cursorY = 0;
+  let cursorY = originY;
   let rowDepth = 0;
   let maxX = originX;
   let row = 0;
@@ -74,7 +74,7 @@ export function layout(
   return {
     placements,
     rows,
-    bounds: { minX: originX, minY: 0, maxX, maxY: cursorY + rowDepth },
+    bounds: { minX: originX, minY: originY, maxX, maxY: cursorY + rowDepth },
   };
 }
 
