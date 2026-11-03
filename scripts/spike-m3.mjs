@@ -76,33 +76,38 @@ if (problems.length) {
 }
 console.log('回读自检通过');
 
-// ---- 第二张：1 进 3 出的分流器，验证均分与 z 落差（分流器口在 z=0，机器口在 z=100）----
+// ---- 第二张：1 进 3 出的分流器，验证均分与落位 ----
+// 分流器原点在它的**端口高度**：真实蓝图里地基顶面 500 时分流器 z=600，和机器端口 z=100 齐平。
+// 所以地板顶面 = 0 时，分流器 z=100（机器原点在地面，端口 z=100）。
 const SPLITTER_PATH =
   '/Game/FactoryGame/Buildable/Factory/CA_Splitter/Build_ConveyorAttachmentSplitter.Build_ConveyorAttachmentSplitter_C';
 const splitterSample = schema.buildings?.[SPLITTER_PATH];
 if (!splitterSample) throw new Error('schema 里没有分流器样本');
 const splitter = {
-  ...cloneSample(splitterSample, { serial: (serial += 100), position: { x: 0, y: 900, z: 0 } }),
+  ...cloneSample(splitterSample, { serial: (serial += 100), position: { x: 0, y: 900, z: 100 } }),
   kind: 'splitter',
 };
 const feed = buildMachine(schema, game, { slug: SPEC.slug, recipe: SPEC.recipe, clock: 1, position: { x: 0, y: 0, z: 0 }, serial: (serial += 100) });
 const eaters = [-1600, 0, 1600].map((x) =>
   buildMachine(schema, game, { slug: NEXT.slug, recipe: NEXT.recipe, clock: 1, position: { x, y: 1500, z: 0 }, serial: (serial += 100) }),
 );
-const at = (e, p) => ({ x: e.objects[0].transform.translation.x + p.x, y: e.objects[0].transform.translation.y + p.y, z: p.z });
+const at = (e, p) => {
+  const t = e.objects[0].transform.translation;
+  return { x: t.x + p.x, y: t.y + p.y, z: t.z + p.z };
+};
 const sp = ports[SPLITTER_PATH];
 const splitLinks = [
   {
     // 送料：铁棒输出口 → 分流器输入口（一口进）
-    points: [at(feed, out.offset), at(splitter, sp.Input1)],
+    points: manhattan(at(feed, out.offset), at(splitter, sp.Input1), 600),
     flow: 60,
     from: { entity: feed, port: out.name },
     to: { entity: splitter, port: 'Input1' },
   },
   // 三个出口各接一台螺丝机（Output1 朝 +x，Output2 朝 +y，Output3 朝 -y）
-  { points: [at(splitter, sp.Output1), { x: 1600, y: 900, z: 0 }, at(eaters[2], inp.offset)], from: { entity: splitter, port: 'Output1' }, to: { entity: eaters[2], port: inp.name } },
-  { points: [at(splitter, sp.Output2), at(eaters[1], inp.offset)], from: { entity: splitter, port: 'Output2' }, to: { entity: eaters[1], port: inp.name } },
-  { points: [at(splitter, sp.Output3), { x: -1600, y: 800, z: 0 }, at(eaters[0], inp.offset)], from: { entity: splitter, port: 'Output3' }, to: { entity: eaters[0], port: inp.name } },
+  { points: manhattan(at(splitter, sp.Output1), at(eaters[2], inp.offset), 1200), from: { entity: splitter, port: 'Output1' }, to: { entity: eaters[2], port: inp.name } },
+  { points: manhattan(at(splitter, sp.Output2), at(eaters[1], inp.offset), 1250), from: { entity: splitter, port: 'Output2' }, to: { entity: eaters[1], port: inp.name } },
+  { points: manhattan(at(splitter, sp.Output3), at(eaters[0], inp.offset), 700), from: { entity: splitter, port: 'Output3' }, to: { entity: eaters[0], port: inp.name } },
 ].map((l) => ({ ...l, flow: l.flow ?? 20 }));
 
 const splitBelts = addBelts(schema, game, { links: splitLinks, serial: () => (serial += 100) });

@@ -1,9 +1,12 @@
-// 传送带：一段直线一段带子，段与段首尾相接，两头接到机器端口上。
+// 传送带：**一条折线一根带子**，样条点就是折线的拐点（直角弯在带子内部完成，不会断开）。
 //
 // 带子实体骨架来自 schema（Build_ConveyorBeltMk*_C + ConveyorAny0/Any1 两个组件），
-// 样条点与连接关系由这里重建：mSplineData 首点落在 actor 原点，直线带切线取位移的一半
-// （真实蓝图实测：300 cm 的带子切线是 150）。走线只做曼哈顿直角折线，每段一根带。
+// 样条点与连接关系由这里重建：mSplineData 首点落在 actor 原点，每点的切线取**自己那段**
+// 位移的一半（真实蓝图实测：300 cm 的带子切线是 150；斜段按 3D 长度算）。
+// 整条折线长度超过单根带子上限（真实蓝图实测最长 5600 cm）时按段切开，首尾相接。
 import { cloneSample } from './blueprint.js';
+
+const MAX_BELT = 5000;
 
 const INPUT = 'ConveyorAny0'; // FCD_INPUT
 const OUTPUT = 'ConveyorAny1'; // FCD_OUTPUT
@@ -75,10 +78,9 @@ export function addBelts(schema, game, { links, serial }) {
       continue;
     }
 
-    const chain = [];
-    for (let i = 0; i < points.length - 1; i++) {
-      chain.push(buildBelt(schema, sample, { from: points[i], to: points[i + 1], serial: serial() }));
-    }
+    const chain = splitPolyline(points).map((pts) =>
+      buildBelt(schema, sample, { points: pts, serial: serial() }),
+    );
     // 段与段首尾相接
     for (let i = 0; i < chain.length - 1; i++) {
       connect(schema, chain[i], OUTPUT, chain[i + 1], INPUT);
@@ -102,11 +104,48 @@ export function addBelts(schema, game, { links, serial }) {
   };
 }
 
-function buildBelt(schema, sample, { from, to, serial }) {
-  const { objects, instanceName, className } = cloneSample(sample, { serial, position: from });
+/** 折线按单根带子的长度上限切开（只在超长处切，拐点尽量留在同一根带子里）。 */
+function splitPolyline(points) {
+  const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+  const lerp = (a, b, t) => ({
+    x: a.x + (b.x - a.x) * t,
+    y: a.y + (b.y - a.y) * t,
+    z: a.z + (b.z - a.z) * t,
+  });
+  const parts = [];
+  let current = [points[0]];
+  let used = 0;
+  for (let i = 1; i < points.length; i++) {
+    let a = points[i - 1];
+    let segLen = dist(a, points[i]);
+    while (used + segLen > MAX_BELT && segLen > 1e-6) {
+      const t = (MAX_BELT - used) / segLen;
+      if (t <= 1e-6) {
+        parts.push(current);
+        current = [a];
+        used = 0;
+        continue;
+      }
+      const mid = lerp(a, points[i], t);
+      current.push(mid);
+      parts.push(current);
+      a = mid;
+      segLen = dist(a, points[i]);
+      current = [a];
+      used = 0;
+    }
+    current.push(points[i]);
+    used += segLen;
+  }
+  if (current.length > 1) parts.push(current);
+  return parts;
+}
+
+function buildBelt(schema, sample, { points, serial }) {
+  const origin = points[0];
+  const { objects, instanceName, className } = cloneSample(sample, { serial, position: origin });
   const actor = objects[0];
-  const delta = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
-  const half = { x: delta.x / 2, y: delta.y / 2, z: delta.z / 2 };
+  const local = points.map((p) => ({ x: p.x - origin.x, y: p.y - origin.y, z: p.z - origin.z }));
 
   const point = (location, leave, arrive) => {
     const node = structuredClone(schema.splinePoint);
@@ -115,10 +154,22 @@ function buildBelt(schema, sample, { from, to, serial }) {
     node.properties.ArriveTangent.value = arrive;
     return node;
   };
-  actor.properties.mSplineData.values = [
-    point({ x: 0, y: 0, z: 0 }, half, half),
-    point(delta, half, half),
-  ];
+  // 切线 = 自己那段位移的一半，方向只取水平分量（真实样本的切线 z 恒为 0）
+  const tangent = (from, to) => {
+    const d = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+    const len = Math.hypot(d.x, d.y, d.z);
+    const flat = Math.hypot(d.x, d.y);
+    if (flat < 1e-6) return { x: 0, y: 0, z: 0 };
+    return { x: (d.x / flat) * (len / 2), y: (d.y / flat) * (len / 2), z: 0 };
+  };
+  const zero = { x: 0, y: 0, z: 0 };
+  actor.properties.mSplineData.values = local.map((p, i) =>
+    point(
+      p,
+      i < local.length - 1 ? tangent(p, local[i + 1]) : zero,
+      i > 0 ? tangent(local[i - 1], p) : zero,
+    ),
+  );
 
   const level = Number(className.match(/Mk(\d+)/)?.[1] ?? 0);
   return {
@@ -126,7 +177,7 @@ function buildBelt(schema, sample, { from, to, serial }) {
     instanceName,
     className,
     level,
-    length: Math.abs(delta.x) + Math.abs(delta.y),
+    length: local.slice(1).reduce((n, p, i) => n + Math.hypot(p.x - local[i].x, p.y - local[i].y), 0),
     comp: (name) => `${instanceName}.${name}`,
   };
 }
