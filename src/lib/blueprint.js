@@ -1,0 +1,184 @@
+// 蓝图装配：机器实体由 schema 深拷贝而来，不依赖模板蓝图。
+//
+// 三步：buildMachine（造一台机器）→ assemble（拼 header/尺寸/建造材料）→ write（出 .sbp/.sbpcfg）。
+// 运行期不猜任何属性节点：配方/时钟节点来自 schema，缺少时按 ZZ7 的顺序插在 mOutputInventory 之后。
+import { Parser } from '@etothepii/satisfactory-file-parser';
+
+/** 1 格 = 8 m = 800 cm，也是 designerDimension 的单位。 */
+export const FOUNDATION_CM = 800;
+export const CELL = 4000; // 默认摆位网格 40 m
+
+/** 超频规则（存档实测）：1 片 → 150%，2 片 → 200%，3 片 → 250%。 */
+export const MAX_SHARDS = 3;
+export const shardsFor = (clock) => (clock <= 1 ? 0 : Math.ceil((clock - 1) / 0.5));
+
+const toArrayBuffer = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+
+/**
+ * 造一台机器：深拷贝 schema 里的"实体 + 全部组件"，换实例名、落坐标、写配方/时钟/碎片。
+ * @returns {{objects: object[], shards: number, instanceName: string, className: string}}
+ */
+export function buildMachine(schema, game, { slug, recipe, clock, position, serial }) {
+  const machine = game.machines[slug];
+  const rec = game.recipes[recipe];
+  if (!machine) throw new Error(`未知机器 ${slug}`);
+  if (!rec?.path) throw new Error(`配方 ${recipe} 没有 UE 路径`);
+  if (!rec.producers?.includes(slug)) throw new Error(`配方 ${recipe} 不能由 ${slug} 生产`);
+  const template = schema.machines[machine.buildPath];
+  if (!template) throw new Error(`schema 里没有 ${slug} 的样本，无法生成`);
+
+  // 实例名形如 Persistent_Level:PersistentLevel.Build_X_C_123，组件名是"它 + .组件名"。
+  // 整体替换这个前缀即可，内部引用（ObjectProperty）也跟着一起换。
+  const objects0 = template.objects;
+  const oldName = objects0[0].instanceName;
+  const className = oldName.slice(oldName.lastIndexOf('.') + 1).replace(/_\d+$/, '');
+  const instanceName = `Persistent_Level:PersistentLevel.${className}_${serial}`;
+  const objects = JSON.parse(
+    JSON.stringify(objects0).split(oldName).join(instanceName),
+  );
+
+  const actor = objects[0];
+  actor.transform = {
+    rotation: { x: 0, y: 0, z: 0, w: 1 },
+    translation: { x: position.x, y: position.y, z: position.z ?? 0 },
+    scale3d: { x: 1, y: 1, z: 1 },
+  };
+
+  const ensure = (name, value) => {
+    if (actor.properties[name]) {
+      actor.properties[name].value = value;
+      return;
+    }
+    const tpl = schema.nodeTemplates?.[name];
+    if (!tpl) throw new Error(`schema 里没有 ${name} 的字段模板`);
+    const node = structuredClone(tpl);
+    node.value = value;
+    const anchor = schema.nodeTemplates.after;
+    const rebuilt = {};
+    for (const [k, v] of Object.entries(actor.properties)) {
+      rebuilt[k] = v;
+      if (k === anchor) rebuilt[name] = node;
+    }
+    if (!rebuilt[name]) rebuilt[name] = node;
+    actor.properties = rebuilt;
+  };
+  ensure('mCurrentRecipe', { levelName: '', pathName: rec.path });
+  ensure('mPendingPotential', clock);
+  if (actor.properties.mBuildTimeStamp) actor.properties.mBuildTimeStamp.value = 0;
+
+  const shards = shardsFor(clock);
+  if (shards > MAX_SHARDS) throw new Error(`${slug} 时钟 ${clock} 超过 250%，碎片塞不下`);
+  if (shards > 0) {
+    const invPath = actor.properties.mInventoryPotential?.value?.pathName;
+    const inv = objects.find((o) => o.instanceName === invPath);
+    if (!inv) throw new Error(`${slug} 找不到 InventoryPotential 组件`);
+    if (!schema.shardStack) throw new Error('schema 里没有能量碎片节点，先带存档跑 extract-schema');
+    inv.properties.mInventoryStacks.values = Array.from({ length: shards }, () =>
+      structuredClone(schema.shardStack),
+    );
+  }
+
+  return { objects, shards, instanceName, className, slug, recipe, clock };
+}
+
+/** 拼 header：建造材料、配方引用、尺寸。尺寸按实际占地算（四周各留一格）。 */
+export function assemble(schema, game, machines, { z = 12 } = {}) {
+  const objects = machines.flatMap((m) => m.objects);
+  const recipePaths = new Set();
+  const costs = new Map();
+  for (const m of machines) {
+    const machine = game.machines[m.slug];
+    recipePaths.add(machine.buildRecipe);
+    for (const c of machine.buildCost ?? []) costs.set(c.item, (costs.get(c.item) ?? 0) + c.count);
+  }
+
+  const header = structuredClone(schema.header);
+  header.recipeReferences = [...recipePaths].map((p) => ({ levelName: '', pathName: p }));
+  header.itemCosts = [...costs].map(([item, count]) => [{ levelName: '', pathName: item }, count]);
+
+  const xs = objects.filter((o) => o.transform).map((o) => o.transform.translation.x);
+  const ys = objects.filter((o) => o.transform).map((o) => o.transform.translation.y);
+  const spanX = Math.max(...xs) - Math.min(...xs) + 2 * CELL;
+  const spanY = Math.max(...ys) - Math.min(...ys) + 2 * CELL;
+  header.designerDimension = {
+    x: Math.max(4, Math.ceil(spanX / FOUNDATION_CM)),
+    y: Math.max(4, Math.ceil(spanY / FOUNDATION_CM)),
+    z,
+  };
+
+  return {
+    header,
+    config: structuredClone(schema.config),
+    compressionInfo: structuredClone(schema.compression),
+    objects,
+  };
+}
+
+/** 写出 .sbp / .sbpcfg（二进制）。 */
+export function write(blueprint) {
+  let headerOut;
+  const chunks = [];
+  const summary = Parser.WriteBlueprintFiles(blueprint, (h) => (headerOut = h), (c) => chunks.push(c));
+  const size = headerOut.byteLength + chunks.reduce((n, c) => n + c.byteLength, 0);
+  const sbp = new Uint8Array(size);
+  sbp.set(headerOut, 0);
+  let at = headerOut.byteLength;
+  for (const c of chunks) {
+    sbp.set(c, at);
+    at += c.byteLength;
+  }
+  return { sbp, cfg: new Uint8Array(summary.configFileBinary) };
+}
+
+/** 自检：回读后机器数、配方、时钟、碎片、引用都对得上。返回问题列表（空 = 通过）。 */
+export function verify(schema, game, sbp, cfg, machines) {
+  const problems = [];
+  const back = Parser.ParseBlueprintFiles('verify', toArrayBuffer(sbp), toArrayBuffer(cfg), {
+    throwErrors: true,
+  });
+  const expected = machines.flatMap((m) => m.objects).length;
+  if (back.objects.length !== expected) {
+    problems.push(`对象数不符: 写入 ${expected}，回读 ${back.objects.length}`);
+  }
+
+  const backByName = new Map(back.objects.map((o) => [o.instanceName, o]));
+  for (const m of machines) {
+    if (!backByName.has(m.instanceName)) {
+      problems.push(`${m.slug} 回读丢失`);
+      continue;
+    }
+    const actor = backByName.get(m.instanceName);
+    if (actor.properties.mCurrentRecipe?.value?.pathName !== game.recipes[m.recipe].path) {
+      problems.push(`${m.slug} 配方不符`);
+    }
+    if (actor.properties.mPendingPotential?.value !== m.clock) {
+      problems.push(`${m.slug} 时钟不符（${actor.properties.mPendingPotential?.value} ≠ ${m.clock})`);
+    }
+    const inv = backByName.get(actor.properties.mInventoryPotential?.value?.pathName);
+    const shards = (inv?.properties.mInventoryStacks?.values ?? []).reduce(
+      (n, v) => n + (v.properties?.NumItems?.value || 0),
+      0,
+    );
+    if (shards !== m.shards) problems.push(`${m.slug} 能量碎片数不符（${shards} ≠ ${m.shards}）`);
+  }
+
+  // 引用必须都指向本次生成的实体
+  const names = new Set(back.objects.map((o) => o.instanceName));
+  const refs = new Set();
+  const collect = (v) => {
+    if (!v || typeof v !== 'object') return;
+    if (typeof v.pathName === 'string' && v.pathName.startsWith('Persistent_Level:')) refs.add(v.pathName);
+    for (const x of Object.values(v)) collect(x);
+  };
+  for (const o of back.objects) {
+    collect(o.properties);
+    collect(o.specialProperties);
+  }
+  const dangling = [...refs].filter((r) => {
+    const owner = r.slice(0, r.lastIndexOf('.'));
+    return owner !== 'Persistent_Level:PersistentLevel' && !names.has(owner);
+  });
+  if (dangling.length) problems.push(`悬空引用 ${dangling.length} 个: ${dangling.slice(0, 2).join(' , ')}`);
+
+  return problems;
+}
