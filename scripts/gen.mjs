@@ -7,6 +7,7 @@ import { parseFactoriolabCsv } from '../src/lib/csv.js';
 import { buildSpec } from '../src/lib/spec.js';
 import { layout, findOverlaps } from '../src/lib/layout.js';
 import { buildMachine, assemble, write, verify, FOUNDATION_CM } from '../src/lib/blueprint.js';
+import { addPower } from '../src/lib/power.js';
 
 const target = process.argv[2] ?? 'reinforced-iron-plate';
 const csvFile = process.argv[3] ?? 'doc/factoriolab_list.csv';
@@ -64,9 +65,21 @@ const machines = placements.map((p) =>
     serial: (serial += 100),
   }),
 );
-const blueprint = assemble(schema, game, machines, { bounds });
+const power = addPower(schema, {
+  machines,
+  placements,
+  bounds,
+  serial: () => (serial += 100),
+});
+if (power.problems.length) {
+  console.error(`接线有问题：\n  ${power.problems.join('\n  ')}`);
+  process.exit(1);
+}
+
+const entities = [...machines, ...power.poles, ...power.wires];
+const blueprint = assemble(schema, game, entities, { bounds: power.bounds });
 const { sbp, cfg } = write(blueprint);
-const verifyProblems = verify(schema, game, sbp, cfg, machines);
+const verifyProblems = verify(schema, game, sbp, cfg, machines, [...power.poles, ...power.wires]);
 
 const outDir = path.join('tmp', 'gen');
 fs.mkdirSync(outDir, { recursive: true });
@@ -80,8 +93,9 @@ for (const s of plan) {
   console.log(`  ${s.item.padEnd(24)} ${s.machineName.padEnd(20)} ${String(s.count).padStart(3)} 台 × ${(s.clock * 100).toFixed(1)}%`);
 }
 console.log(
-  `\n占地 ${cells(bounds.maxX - bounds.minX)} × ${cells(bounds.maxY - bounds.minY)} 格（${((bounds.maxX - bounds.minX) / 100).toFixed(0)} × ${((bounds.maxY - bounds.minY) / 100).toFixed(0)} m）`,
+  `\n占地 ${cells(power.bounds.maxX - power.bounds.minX)} × ${cells(power.bounds.maxY - power.bounds.minY)} 格（${((power.bounds.maxX - power.bounds.minX) / 100).toFixed(0)} × ${((power.bounds.maxY - power.bounds.minY) / 100).toFixed(0)} m）`,
 );
+console.log(`电线杆 ${power.stats.poles} 根 / 电线 ${power.stats.wires} 根`);
 console.log(`尺寸 ${blueprint.header.designerDimension.x}×${blueprint.header.designerDimension.y}×${blueprint.header.designerDimension.z} 格`);
 console.log(`对象 ${blueprint.objects.length} 个 → ${base}.sbp`);
 

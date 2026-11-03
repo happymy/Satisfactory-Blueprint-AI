@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { CELL, buildMachine, assemble, write, verify } from '../src/lib/blueprint.js';
+import { addPower } from '../src/lib/power.js';
 
 const schema = JSON.parse(fs.readFileSync('src/data/schema.json', 'utf8'));
 const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
@@ -36,17 +37,31 @@ for (const m of machines) {
   );
 }
 
-const blueprint = assemble(schema, game, machines);
-const { sbp, cfg } = write(blueprint);
-const problems = verify(schema, game, sbp, cfg, machines);
+// 接线打样：三行三种机器，验证"一根杆带多台 + 杆间串联"以及
+// 样本机器原本没接电时补写 mWires 的路径（转换器/粒子加速器就是这种）
+const placements = layout.map((item, i) => {
+  const x = item.cell[0] * CELL;
+  const y = item.cell[1] * CELL;
+  return {
+    entry: item,
+    position: { x, y, z: 0 },
+    aabb: { minX: x - CELL / 2, minY: y - CELL / 2, maxX: x + CELL / 2, maxY: y + CELL / 2, minZ: 0, maxZ: 0 },
+    row: item.cell[1],
+  };
+});
+const power = addPower(schema, { machines, placements, bounds: { minX: 0, minY: 0, maxX: CELL * 3, maxY: CELL * 4 }, serial: () => (serial += 100) });
+if (power.problems.length) console.log(`接线问题：${power.problems.join('；')}`);
 
-const outDir = path.join('tmp', 'm2');
-fs.mkdirSync(outDir, { recursive: true });
+const blueprint = assemble(schema, game, [...machines, ...power.poles, ...power.wires]);
+const { sbp, cfg } = write(blueprint);
+const problems = verify(schema, game, sbp, cfg, machines, [...power.poles, ...power.wires]);
+
+const outDir = path.join('tmp', 'm2');fs.mkdirSync(outDir, { recursive: true });
 fs.writeFileSync(path.join(outDir, '机器摆放测试.sbp'), sbp);
 fs.writeFileSync(path.join(outDir, '机器摆放测试.sbpcfg'), cfg);
 
 console.log(
-  `\n对象 ${blueprint.objects.length} 个，机器 ${machines.length} 台 → tmp/m2/机器摆放测试.sbp`,
+  `\n对象 ${blueprint.objects.length} 个，机器 ${machines.length} 台，电线杆 ${power.stats.poles} 根 / 电线 ${power.stats.wires} 根 → tmp/m2/机器摆放测试.sbp`,
 );
 console.log(
   `尺寸 ${blueprint.header.designerDimension.x}×${blueprint.header.designerDimension.y}×${blueprint.header.designerDimension.z} 格`,

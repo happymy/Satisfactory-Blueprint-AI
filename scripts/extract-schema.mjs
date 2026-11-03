@@ -22,7 +22,19 @@ const sav = process.argv[3]; // 可选：存档，用来取"能量碎片"这种�
 const OUT = 'src/data/schema.json';
 const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
 
-const wanted = new Set(Object.values(game.machines).map((m) => m.buildPath));
+// 电线杆只抽 Mk3（连接数最多，一根杆能带 8 台以上机器）；Mk1 作为回退
+const POLE_PATHS = [
+  '/Game/FactoryGame/Buildable/Factory/PowerPoleMk3/Build_PowerPoleMk3.Build_PowerPoleMk3_C',
+  '/Game/FactoryGame/Buildable/Factory/PowerPoleMk1/Build_PowerPoleMk1.Build_PowerPoleMk1_C',
+];
+const WIRE_PATH =
+  '/Game/FactoryGame/Buildable/Factory/PowerLine/Build_PowerLine.Build_PowerLine_C';
+
+const wanted = new Set([
+  ...Object.values(game.machines).map((m) => m.buildPath),
+  ...POLE_PATHS,
+  WIRE_PATH,
+]);
 // 采集点（采矿机/抽水机这类靠地形的机器不做布局，有样本就收，没有不报错）
 const byClass = new Map();
 const fileTemplates = new Map(); // 文件名 → 该蓝图的 header/config/compression，供最终选 header 用
@@ -119,33 +131,13 @@ const normalizeStacks = (v) => {
 const machines = {};
 const problems = [];
 const missing = [];
-for (const [slug, m] of Object.entries(game.machines)) {
-  const candidates = (byClass.get(m.buildPath) ?? []).sort(
+
+// 样本必须"能原样写回去"才可用：有些蓝图里的对象带了本解析器写不出的属性
+const pickSample = (cls, strip) => {
+  const candidates = (byClass.get(cls) ?? []).sort(
     // 优先与 header 模板同存档版本（跨版本蓝图里同名字段的节点形态不同，写回会崩），再按配方/时钟齐全省略
     (a, b) => (b.version === headerTemplate.saveVersion ? 1 : 0) - (a.version === headerTemplate.saveVersion ? 1 : 0) || b.score - a.score,
   );
-  if (!candidates.length) {
-    const bad = incompatible.get(m.buildPath);
-    missing.push(bad ? `${slug}（只有存档版本 ${bad.join('/')} 的样本，与模板不兼容）` : slug);
-    continue;
-  }
-  // 清掉指向机器外部的东西（带子/管子的连接、穿墙点），生成时由接线算法重建
-  const strip = (obj) => {
-    const p = obj.properties ?? {};
-    delete p.mConnectedComponent;
-    delete p.mSnappedPassthroughs;
-    // 样本可能带自定义涂装（mCustomizationData.SwatchDesc）→ 删掉，全部用默认色
-    delete p.mCustomizationData;
-    // 颜色槽从样本带过来五花八门（25/9/5…），统一成默认槽
-    if (p.mColorSlot?.value) p.mColorSlot.value.value = 25;
-    // 样本里的残留物品（尤其超频机器的能量碎片）必须清空，否则新机器一放下就带库存
-    if (p.mInventoryStacks?.values) p.mInventoryStacks.values = [];
-    // 建造来源配方决定拆除返还，必须写成本机器的建造配方而不是样本机器留下的那个
-    if (p.mBuiltWithRecipe?.value) p.mBuiltWithRecipe.value.pathName = m.buildRecipe;
-    return obj;
-  };
-  // 样本必须"能原样写回去"才可用：有些蓝图里的机器带了本解析器写不出的属性
-  let chosen = null;
   for (const c of candidates) {
     const objects = [strip(structuredClone(c.actor)), ...c.components.map((x) => strip(structuredClone(x)))];
     try {
@@ -159,14 +151,41 @@ for (const [slug, m] of Object.entries(game.machines)) {
         () => {},
         () => {},
       );
-      chosen = { ...c, objects };
-      break;
+      return { ...c, objects };
     } catch {
       // 换下一个候选
     }
   }
+  return null;
+};
+
+// 清掉指向外部/样本残留的东西（涂装、库存、接线），生成时由各自的模块重建
+const stripBase = (obj) => {
+  const p = obj.properties ?? {};
+  delete p.mConnectedComponent;
+  delete p.mSnappedPassthroughs;
+  // 样本可能带自定义涂装（mCustomizationData.SwatchDesc）→ 删掉，全部用默认色
+  delete p.mCustomizationData;
+  // 颜色槽从样本带过来五花八门（25/9/5…），统一成默认槽
+  if (p.mColorSlot?.value) p.mColorSlot.value.value = 25;
+  // 样本里的残留物品（尤其超频机器的能量碎片）必须清空，否则新机器一放下就带库存
+  if (p.mInventoryStacks?.values) p.mInventoryStacks.values = [];
+  // 接线是样本蓝图里那几根线的引用，不清理会悬空
+  if (p.mWires?.values) p.mWires.values = [];
+  return obj;
+};
+
+for (const [slug, m] of Object.entries(game.machines)) {
+  const strip = (obj) => {
+    stripBase(obj);
+    // 建造来源配方决定拆除返还，必须写成本机器的建造配方而不是样本机器留下的那个
+    if (obj.properties?.mBuiltWithRecipe?.value) obj.properties.mBuiltWithRecipe.value.pathName = m.buildRecipe;
+    return obj;
+  };
+  const chosen = pickSample(m.buildPath, strip);
   if (!chosen) {
-    problems.push(`机器 ${slug} 的样本全都无法写回，需要另找样本蓝图`);
+    const bad = incompatible.get(m.buildPath);
+    missing.push(bad ? `${slug}（只有存档版本 ${bad.join('/')} 的样本，与模板不兼容）` : slug);
     continue;
   }
   machines[m.buildPath] = {
@@ -176,6 +195,34 @@ for (const [slug, m] of Object.entries(game.machines)) {
     source: chosen.source,
   };
   normalizeStacks(machines[m.buildPath].objects);
+}
+
+// 电线杆与电线：单杆连接数、引线长度都由建筑本身决定，实体结构必须照抄样本
+const buildings = {};
+for (const p of POLE_PATHS) {
+  const chosen = pickSample(p, stripBase);
+  if (!chosen) {
+    missing.push(`${p.split('/').pop().split('.')[0]}（没有可写回的样本）`);
+    continue;
+  }
+  buildings[p] = {
+    name: p.split('/').pop().split('.')[0].replace(/^Build_/, ''),
+    buildRecipe: chosen.actor.properties?.mBuiltWithRecipe?.value?.pathName ?? null,
+    objects: chosen.objects,
+    source: chosen.source,
+  };
+  normalizeStacks(buildings[p].objects);
+}
+const wireSample = pickSample(WIRE_PATH, stripBase);
+let wire = null;
+if (wireSample) {
+  wire = {
+    buildRecipe: wireSample.actor.properties?.mBuiltWithRecipe?.value?.pathName ?? null,
+    object: wireSample.objects[0],
+    source: wireSample.source,
+  };
+} else {
+  missing.push('电线 Build_PowerLine（没有可写回的样本）');
 }
 
 // 能量碎片（超频）的库存节点：只在存档里存在真实样本，节点必须照抄，不能手写
@@ -219,6 +266,17 @@ for (const m of Object.values(machines)) {
   }
 }
 
+// 接线字段模板：样本机器如果本来没接电就不会有这个节点，接线时按它补写
+let wireRef = null;
+for (const m of Object.values(machines)) {
+  const comp = m.objects.find((o) => o.properties?.mWires);
+  if (comp) {
+    wireRef = structuredClone(comp.properties.mWires);
+    wireRef.values = [];
+    break;
+  }
+}
+
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(
   OUT,
@@ -229,7 +287,10 @@ fs.writeFileSync(
       compression: compressionTemplate,
       shardStack,
       nodeTemplates,
+      wireRef,
       machines,
+      buildings,
+      wire,
     },
     null,
     1,
@@ -242,6 +303,9 @@ for (const [buildPath, s] of Object.entries(machines)) {
     `  ${s.name.padEnd(20)} 组件 ${s.objects.length - 1} 个  （样本 ${s.source}）`,
   );
 }
+console.log(
+  `建筑 schema ${Object.keys(buildings).length} 类（${Object.values(buildings).map((b) => b.name).join(' / ')}），电线 ${wire ? `样本 ${wire.source}` : '缺失'} → ${OUT}`,
+);
 if (missing.length) {
   console.log(`\n没有样本的机器（布局里用到会直接报错）: ${missing.join(', ')}`);
 }

@@ -18,6 +18,7 @@ export function layout(entries, game, { rowWidth = 6000, aisle = 600, gap = 200 
   let cursorY = 0;
   let rowDepth = 0;
   let maxX = 0;
+  let row = 0;
 
   for (const entry of entries) {
     const c = game.machines[entry.slug]?.clearance;
@@ -32,6 +33,7 @@ export function layout(entries, game, { rowWidth = 6000, aisle = 600, gap = 200 
       cursorX = 0;
       cursorY += rowDepth + aisle;
       rowDepth = 0;
+      row += 1;
     }
 
     // 让 AABB 的左下角正好落在游标上
@@ -44,7 +46,7 @@ export function layout(entries, game, { rowWidth = 6000, aisle = 600, gap = 200 
       minZ: min.z,
       maxZ: max.z,
     };
-    placements.push({ entry, position, aabb });
+    placements.push({ entry, position, aabb, row });
 
     cursorX += w + gap;
     rowDepth = Math.max(rowDepth, d);

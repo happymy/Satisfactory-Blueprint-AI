@@ -15,6 +15,24 @@ export const shardsFor = (clock) => (clock <= 1 ? 0 : Math.ceil((clock - 1) / 0.
 const toArrayBuffer = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 
 /**
+ * 深拷贝一份样本的"实体 + 全部组件"，换实例名、落坐标。
+ * 实例名形如 Persistent_Level:PersistentLevel.Build_X_C_123，组件名是"它 + .组件名"；
+ * 整体替换这个前缀即可，内部引用（ObjectProperty）也跟着一起换。
+ */
+export function cloneSample(sample, { serial, position }) {
+  const oldName = sample.objects[0].instanceName;
+  const className = oldName.slice(oldName.lastIndexOf('.') + 1).replace(/_\d+$/, '');
+  const instanceName = `Persistent_Level:PersistentLevel.${className}_${serial}`;
+  const objects = JSON.parse(JSON.stringify(sample.objects).split(oldName).join(instanceName));
+  objects[0].transform = {
+    rotation: { x: 0, y: 0, z: 0, w: 1 },
+    translation: { x: position.x, y: position.y, z: position.z ?? 0 },
+    scale3d: { x: 1, y: 1, z: 1 },
+  };
+  return { objects, instanceName, className };
+}
+
+/**
  * 造一台机器：深拷贝 schema 里的"实体 + 全部组件"，换实例名、落坐标、写配方/时钟/碎片。
  * @returns {{objects: object[], shards: number, instanceName: string, className: string}}
  */
@@ -27,22 +45,8 @@ export function buildMachine(schema, game, { slug, recipe, clock, position, seri
   const template = schema.machines[machine.buildPath];
   if (!template) throw new Error(`schema 里没有 ${slug} 的样本，无法生成`);
 
-  // 实例名形如 Persistent_Level:PersistentLevel.Build_X_C_123，组件名是"它 + .组件名"。
-  // 整体替换这个前缀即可，内部引用（ObjectProperty）也跟着一起换。
-  const objects0 = template.objects;
-  const oldName = objects0[0].instanceName;
-  const className = oldName.slice(oldName.lastIndexOf('.') + 1).replace(/_\d+$/, '');
-  const instanceName = `Persistent_Level:PersistentLevel.${className}_${serial}`;
-  const objects = JSON.parse(
-    JSON.stringify(objects0).split(oldName).join(instanceName),
-  );
-
+  const { objects, instanceName, className } = cloneSample(template, { serial, position });
   const actor = objects[0];
-  actor.transform = {
-    rotation: { x: 0, y: 0, z: 0, w: 1 },
-    translation: { x: position.x, y: position.y, z: position.z ?? 0 },
-    scale3d: { x: 1, y: 1, z: 1 },
-  };
 
   const ensure = (name, value) => {
     if (actor.properties[name]) {
@@ -82,13 +86,16 @@ export function buildMachine(schema, game, { slug, recipe, clock, position, seri
 }
 
 /** 拼 header：建造材料、配方引用、尺寸。有布局包围盒就按包围盒算，否则按机器原点跨度加两格余量。 */
-export function assemble(schema, game, machines, { z = 12, bounds } = {}) {
-  const objects = machines.flatMap((m) => m.objects);
-  const recipePaths = new Set();
+export function assemble(schema, game, entries, { z = 12, bounds } = {}) {
+  const objects = entries.flatMap((e) => e.objects);
+  // 配方引用直接取自每个实体的 mBuiltWithRecipe：机器、电线杆、电线都走同一套
+  const recipePaths = new Set(
+    objects.map((o) => o.properties?.mBuiltWithRecipe?.value?.pathName).filter(Boolean),
+  );
   const costs = new Map();
-  for (const m of machines) {
-    const machine = game.machines[m.slug];
-    recipePaths.add(machine.buildRecipe);
+  for (const e of entries) {
+    const machine = game.machines[e.slug];
+    if (!machine) continue; // 电线杆/电线不计入机器建造材料
     for (const c of machine.buildCost ?? []) costs.set(c.item, (costs.get(c.item) ?? 0) + c.count);
   }
 
@@ -130,13 +137,13 @@ export function write(blueprint) {
   return { sbp, cfg: new Uint8Array(summary.configFileBinary) };
 }
 
-/** 自检：回读后机器数、配方、时钟、碎片、引用都对得上。返回问题列表（空 = 通过）。 */
-export function verify(schema, game, sbp, cfg, machines) {
+/** 自检：回读后机器数、配方、时钟、碎片、接线都对得上。返回问题列表（空 = 通过）。 */
+export function verify(schema, game, sbp, cfg, machines, extras = []) {
   const problems = [];
   const back = Parser.ParseBlueprintFiles('verify', toArrayBuffer(sbp), toArrayBuffer(cfg), {
     throwErrors: true,
   });
-  const expected = machines.flatMap((m) => m.objects).length;
+  const expected = machines.flatMap((m) => m.objects).length + extras.reduce((n, e) => n + e.objects.length, 0);
   if (back.objects.length !== expected) {
     problems.push(`对象数不符: 写入 ${expected}，回读 ${back.objects.length}`);
   }
@@ -165,10 +172,11 @@ export function verify(schema, game, sbp, cfg, machines) {
 
   // 引用必须都指向本次生成的实体
   const names = new Set(back.objects.map((o) => o.instanceName));
+  const PREFIX = 'Persistent_Level:PersistentLevel.';
   const refs = new Set();
   const collect = (v) => {
     if (!v || typeof v !== 'object') return;
-    if (typeof v.pathName === 'string' && v.pathName.startsWith('Persistent_Level:')) refs.add(v.pathName);
+    if (typeof v.pathName === 'string' && v.pathName.startsWith(PREFIX)) refs.add(v.pathName);
     for (const x of Object.values(v)) collect(x);
   };
   for (const o of back.objects) {
@@ -176,10 +184,23 @@ export function verify(schema, game, sbp, cfg, machines) {
     collect(o.specialProperties);
   }
   const dangling = [...refs].filter((r) => {
-    const owner = r.slice(0, r.lastIndexOf('.'));
-    return owner !== 'Persistent_Level:PersistentLevel' && !names.has(owner);
+    const entity = PREFIX + r.slice(PREFIX.length).split('.')[0];
+    return !names.has(entity);
   });
   if (dangling.length) problems.push(`悬空引用 ${dangling.length} 个: ${dangling.slice(0, 2).join(' , ')}`);
+
+  // 电线两头都必须把线登记进自己的 mWires，否则游戏里不通电
+  const wires = back.objects.filter((o) => o.specialProperties?.type === 'PowerLineSpecialProperties');
+  for (const w of wires) {
+    for (const side of ['source', 'target']) {
+      const comp = backByName.get(w.specialProperties[side]?.pathName);
+      if (!comp) {
+        problems.push(`电线 ${w.instanceName.slice(-10)} 的 ${side} 组件不存在`);
+      } else if (!(comp.properties.mWires?.values ?? []).some((v) => v.pathName === w.instanceName)) {
+        problems.push(`电线 ${w.instanceName.slice(-10)} 未登记在 ${comp.instanceName.split('.').pop()} 的 mWires`);
+      }
+    }
+  }
 
   return problems;
 }
