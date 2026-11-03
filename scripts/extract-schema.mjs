@@ -22,17 +22,21 @@ const sav = process.argv[3]; // 可选：存档，用来取"能量碎片"这种�
 const OUT = 'src/data/schema.json';
 const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
 
-// 电线杆只抽 Mk3（连接数最多，一根杆能带 8 台以上机器）；Mk1 作为回退
+// 电线杆只抽 Mk3（连接数最多，一根杆能带 8 台以上机器）；Mk1 作为回退。
+// 地基地板 8x1（8×8 m、1 m 厚，原点在板中心，所以顶面 = z + 50）。
 const POLE_PATHS = [
   '/Game/FactoryGame/Buildable/Factory/PowerPoleMk3/Build_PowerPoleMk3.Build_PowerPoleMk3_C',
   '/Game/FactoryGame/Buildable/Factory/PowerPoleMk1/Build_PowerPoleMk1.Build_PowerPoleMk1_C',
 ];
+const FOUNDATION_PATH =
+  '/Game/FactoryGame/Buildable/Building/Foundation/Build_Foundation_8x1_01.Build_Foundation_8x1_01_C';
 const WIRE_PATH =
   '/Game/FactoryGame/Buildable/Factory/PowerLine/Build_PowerLine.Build_PowerLine_C';
 
 const wanted = new Set([
   ...Object.values(game.machines).map((m) => m.buildPath),
   ...POLE_PATHS,
+  FOUNDATION_PATH,
   WIRE_PATH,
 ]);
 // 采集点（采矿机/抽水机这类靠地形的机器不做布局，有样本就收，没有不报错）
@@ -197,9 +201,9 @@ for (const [slug, m] of Object.entries(game.machines)) {
   normalizeStacks(machines[m.buildPath].objects);
 }
 
-// 电线杆与电线：单杆连接数、引线长度都由建筑本身决定，实体结构必须照抄样本
+// 电线杆、地基地板与电线：单杆连接数、引线长度、地板尺寸都由建筑本身决定，实体结构必须照抄样本
 const buildings = {};
-for (const p of POLE_PATHS) {
+for (const p of [...POLE_PATHS, FOUNDATION_PATH]) {
   const chosen = pickSample(p, stripBase);
   if (!chosen) {
     missing.push(`${p.split('/').pop().split('.')[0]}（没有可写回的样本）`);

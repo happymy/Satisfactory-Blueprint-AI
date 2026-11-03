@@ -8,6 +8,7 @@ import { buildSpec } from '../src/lib/spec.js';
 import { layout, findOverlaps } from '../src/lib/layout.js';
 import { buildMachine, assemble, write, verify, FOUNDATION_CM } from '../src/lib/blueprint.js';
 import { addPower } from '../src/lib/power.js';
+import { addFloor } from '../src/lib/foundation.js';
 
 const target = process.argv[2] ?? 'reinforced-iron-plate';
 const csvFile = process.argv[3] ?? 'doc/factoriolab_list.csv';
@@ -76,10 +77,12 @@ if (power.problems.length) {
   process.exit(1);
 }
 
-const entities = [...machines, ...power.poles, ...power.wires];
-const blueprint = assemble(schema, game, entities, { bounds: power.bounds });
+const floor = addFloor(schema, { bounds: power.bounds, serial: () => (serial += 100) });
+
+const entities = [...machines, ...power.poles, ...power.wires, ...floor.tiles];
+const blueprint = assemble(schema, game, entities, { bounds: floor.bounds });
 const { sbp, cfg } = write(blueprint);
-const verifyProblems = verify(schema, game, sbp, cfg, machines, [...power.poles, ...power.wires]);
+const verifyProblems = verify(schema, game, sbp, cfg, machines, [...power.poles, ...power.wires, ...floor.tiles]);
 
 const outDir = path.join('tmp', 'gen');
 fs.mkdirSync(outDir, { recursive: true });
@@ -93,9 +96,9 @@ for (const s of plan) {
   console.log(`  ${s.item.padEnd(24)} ${s.machineName.padEnd(20)} ${String(s.count).padStart(3)} 台 × ${(s.clock * 100).toFixed(1)}%`);
 }
 console.log(
-  `\n占地 ${cells(power.bounds.maxX - power.bounds.minX)} × ${cells(power.bounds.maxY - power.bounds.minY)} 格（${((power.bounds.maxX - power.bounds.minX) / 100).toFixed(0)} × ${((power.bounds.maxY - power.bounds.minY) / 100).toFixed(0)} m）`,
+  `\n占地 ${cells(floor.bounds.maxX - floor.bounds.minX)} × ${cells(floor.bounds.maxY - floor.bounds.minY)} 格（${((floor.bounds.maxX - floor.bounds.minX) / 100).toFixed(0)} × ${((floor.bounds.maxY - floor.bounds.minY) / 100).toFixed(0)} m）`,
 );
-console.log(`电线杆 ${power.stats.poles} 根 / 电线 ${power.stats.wires} 根`);
+console.log(`电线杆 ${power.stats.poles} 根 / 电线 ${power.stats.wires} 根 / 地基 ${floor.stats.tiles} 块（${floor.stats.columns}×${floor.stats.rows}）`);
 console.log(`尺寸 ${blueprint.header.designerDimension.x}×${blueprint.header.designerDimension.y}×${blueprint.header.designerDimension.z} 格`);
 console.log(`对象 ${blueprint.objects.length} 个 → ${base}.sbp`);
 
