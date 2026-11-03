@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseFactoriolabCsv } from '../src/lib/csv.js';
-import { buildSpec } from '../src/lib/spec.js';
+import { buildSpec, MIN_CLOCK } from '../src/lib/spec.js';
 import { layout, findOverlaps } from '../src/lib/layout.js';
 import { buildMachine, assemble, write, verify, cloneSample, FOUNDATION_CM } from '../src/lib/blueprint.js';
 import { addPower } from '../src/lib/power.js';
@@ -139,7 +139,47 @@ function planBuses(placements) {
 }
 
 const trial = layout(entries, game, { rowWidth: ROW_WIDTH, breakOn: 'item' });
-const trialBuses = planBuses(trial.placements);
+const clock0 = new Map(entries.map((e) => [e, e.clock]));
+
+/**
+ * 按总线实际供料下调时钟：分流树是均分的，一路缺料就整条支路按比例降速。
+ * 上游先算（depth 小的在前），下游再按缩小后的需求算缺多少。
+ */
+function balanceClocks(buses) {
+  const eff = new Map(entries.map((e) => [e, e.clock]));
+  for (const step of planSorted) {
+    for (const bus of buses.filter((b) => b.item === step.item)) {
+      const at = (x) => (x.entry.clock > 0 ? eff.get(x.entry) / x.entry.clock : 0);
+      const supply = bus.producers.reduce((n, o) => n + o.flow * at(o.p), 0);
+      const demand = bus.leaves.reduce((n, l) => n + l.flow * at(l.p), 0);
+      if (demand <= 0) continue;
+      const scale = Math.min(1, supply / demand);
+      if (scale >= 1 - 1e-9) continue;
+      for (const l of bus.leaves) {
+        const next = Math.round(eff.get(l.p.entry) * scale * 1e4) / 1e4;
+        eff.set(l.p.entry, Math.max(MIN_CLOCK, next)); // 游戏时钟下限 1%，再缺料也只能这么低
+      }
+    }
+  }
+  for (const e of entries) e.clock = eff.get(e);
+}
+
+let trialBuses = planBuses(trial.placements);
+balanceClocks(trialBuses);
+trialBuses = planBuses(trial.placements); // 时钟变了，流量跟着变，分配可能微调
+balanceClocks(trialBuses);
+
+const clockChanges = new Map();
+for (const e of entries) {
+  const from = clock0.get(e);
+  if (e.clock < from - 1e-9) {
+    const key = `${e.item}|${from}`;
+    const cur = clockChanges.get(key) ?? { item: e.item, from, to: e.clock, count: 0 };
+    cur.count += 1;
+    cur.to = Math.min(cur.to, e.clock);
+    clockChanges.set(key, cur);
+  }
+}
 
 // 走廊 r（行 r 与 r+1 之间）上半截放行 r 的合流链，下半截放行 r+1 的分流树
 const aisleDepths = new Map();
@@ -317,7 +357,19 @@ fs.writeFileSync(`${base}.sbpcfg`, cfg);
 const cells = (cm) => (cm / FOUNDATION_CM).toFixed(1);
 console.log(`目标 ${target}：${plan.length} 个工段 / ${entries.length} 台机器`);
 for (const s of plan) {
-  console.log(`  ${s.item.padEnd(24)} ${s.machineName.padEnd(20)} ${String(s.count).padStart(3)} 台 × ${(s.clock * 100).toFixed(1)}%`);
+  const mine = entries.filter((e) => e.item === s.item);
+  const clocks = mine.map((e) => e.clock);
+  const lo = Math.min(...clocks);
+  const hi = Math.max(...clocks);
+  const label = lo === hi ? `${(lo * 100).toFixed(1)}%` : `${(lo * 100).toFixed(1)}–${(hi * 100).toFixed(1)}%`;
+  const note = lo < Math.min(...mine.map((e) => clock0.get(e))) - 1e-9 ? '（按供料降速）' : '';
+  console.log(`  ${s.item.padEnd(24)} ${s.machineName.padEnd(20)} ${String(s.count).padStart(3)} 台 × ${label}${note}`);
+}
+const reduced = [...clockChanges.values()];
+if (reduced.length) {
+  console.log(
+    `\n按供料降速：${reduced.map((c) => `${c.item} ${c.count} 台 ${(c.from * 100).toFixed(1)}%→${(c.to * 100).toFixed(1)}%`).join('、')}`,
+  );
 }
 console.log(
   `\n占地 ${cells(floor.bounds.maxX - floor.bounds.minX)} × ${cells(floor.bounds.maxY - floor.bounds.minY)} 格（${((floor.bounds.maxX - floor.bounds.minX) / 100).toFixed(0)} × ${((floor.bounds.maxY - floor.bounds.minY) / 100).toFixed(0)} m）`,
