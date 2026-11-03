@@ -1,0 +1,251 @@
+// 构建期：从真实蓝图里抽出"每类机器 = 实体 + 组件 + 属性 schema"，产出 src/data/schema.json。
+// 生成器运行时不依赖模板蓝图，只依赖这份 schema（ZZ3 证明手写属性节点没用，ZZ7 证明深拷贝节点可用）。
+// 用法: node scripts/extract-schema.mjs "<蓝图目录>"   （默认 %LOCALAPPDATA% 下的蓝图目录）
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const { Parser, SaveCustomVersion } = createRequire(import.meta.url)(
+  '@etothepii/satisfactory-file-parser',
+);
+const toArrayBuffer = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+
+// 解析器对存档版本有两处硬开关：43 起库存槽从 legacyItemStateActor 换成 itemState，
+// 53 起属性标签换成"完整类型名"格式。蓝图头版本必须与所取样本落在同一侧，否则写回时同一字段的节点形态对不上。
+const MIN_V = SaveCustomVersion.RefactoredInventoryItemState;
+const MAX_V = SaveCustomVersion.SerializeDataPackageVersionAndCustomVersions - 1;
+
+const dir =
+  process.argv[2] ??
+  path.join(process.env.LOCALAPPDATA, 'FactoryGame', 'Saved', 'SaveGames', 'blueprints');
+const sav = process.argv[3]; // 可选：存档，用来取"能量碎片"这种只在存档里出现过的真实节点
+const OUT = 'src/data/schema.json';
+const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
+
+const wanted = new Set(Object.values(game.machines).map((m) => m.buildPath));
+// 采集点（采矿机/抽水机这类靠地形的机器不做布局，有样本就收，没有不报错）
+const byClass = new Map();
+const fileTemplates = new Map(); // 文件名 → 该蓝图的 header/config/compression，供最终选 header 用
+
+const walk = (d) =>
+  fs
+    .readdirSync(d, { withFileTypes: true })
+    .flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+
+const files = walk(dir).filter((f) => f.endsWith('.sbp'));
+if (!files.length) {
+  console.error(`错误: ${dir} 下没有 .sbp`);
+  process.exit(1);
+}
+
+for (const file of files) {
+  const cfg = file.replace(/\.sbp$/i, '.sbpcfg');
+  if (!fs.existsSync(cfg)) continue;
+  let bp;
+  try {
+    bp = Parser.ParseBlueprintFiles(
+      path.basename(file, '.sbp'),
+      toArrayBuffer(fs.readFileSync(file)),
+      toArrayBuffer(fs.readFileSync(cfg)),
+      { throwErrors: true },
+    );
+  } catch {
+    continue; // 旧版本/损坏的蓝图跳过；schema 只需要一份合格样本
+  }
+  // 同一份蓝图里的机器共用一份 header/config/compression 模板
+  if (!fileTemplates.has(path.basename(file))) {
+    fileTemplates.set(path.basename(file), {
+      version: bp.header.saveVersion,
+      header: bp.header,
+      config: bp.config,
+      compression: bp.compressionInfo,
+      objects: bp.objects.length,
+    });
+  }
+
+  const actors = bp.objects.filter((o) => o.type === 'SaveEntity' && wanted.has(o.typePath));
+  for (const actor of actors) {
+    const score =
+      (actor.properties?.mCurrentRecipe ? 2 : 0) + (actor.properties?.mPendingPotential ? 1 : 0);
+    const own = bp.objects.filter((o) => o.parentEntityName === actor.instanceName);
+    if (!byClass.has(actor.typePath)) byClass.set(actor.typePath, []);
+    byClass
+      .get(actor.typePath)
+      .push({ score, source: path.basename(file), version: bp.header.saveVersion, actor, components: own });
+  }
+}
+
+// 只保留与解析器版本开关兼容的样本，再从中挑"覆盖机器最多"的那份蓝图当 header 模板
+const incompatible = new Map(); // cls → 有样本但版本不兼容的版本号集合
+for (const [cls, list] of byClass) {
+  const ok = list.filter((c) => c.version >= MIN_V && c.version <= MAX_V);
+  if (ok.length) byClass.set(cls, ok);
+  else {
+    incompatible.set(cls, [...new Set(list.map((c) => c.version))].sort((a, b) => a - b));
+    byClass.delete(cls);
+  }
+}
+const coverage = new Map();
+for (const [cls, list] of byClass) {
+  for (const c of list) coverage.set(c.source, (coverage.get(c.source) ?? new Set()).add(cls));
+}
+// header 模板取"最大"的合规蓝图：真实工厂动辄数千对象，我们自己生成的测试蓝图很小，
+// 按对象数取最大值天然避开"用自己生成的文件当模板"的循环依赖
+const headerSource = [...fileTemplates]
+  .filter(([, t]) => t.version >= MIN_V && t.version <= MAX_V)
+  .sort((a, b) => b[1].objects - a[1].objects)[0]?.[0];
+if (!headerSource) {
+  console.error(`错误: 没有存档版本 ${MIN_V}–${MAX_V} 的样本蓝图，无法确定 header 模板`);
+  process.exit(1);
+}
+const tpl = fileTemplates.get(headerSource);
+const headerTemplate = tpl.header;
+const configTemplate = tpl.config;
+const compressionTemplate = tpl.compression;
+console.log(
+  `header 模板 ← ${headerSource}（存档版本 ${tpl.version}，${tpl.objects} 对象，可为 ${coverage.get(headerSource)?.size ?? 0} 类机器提供样本）`,
+);
+// 库存槽节点的两种历史形态：蓝图文件的 saveVersion 可能与样本蓝图不一致，
+// 写入时按目标版本挑字段，所以两种都补齐（否则会以 undefined 崩在 ObjectReference.write）
+const normalizeStacks = (v) => {
+  if (!v || typeof v !== 'object') return;
+  if (v.itemReference && typeof v.itemReference.pathName === 'string') {
+    v.itemReference.levelName ??= '';
+    v.legacyItemStateActor ??= { levelName: '', pathName: '' };
+  }
+  for (const x of Object.values(v)) normalizeStacks(x);
+};
+
+const machines = {};
+const problems = [];
+const missing = [];
+for (const [slug, m] of Object.entries(game.machines)) {
+  const candidates = (byClass.get(m.buildPath) ?? []).sort(
+    // 优先与 header 模板同存档版本（跨版本蓝图里同名字段的节点形态不同，写回会崩），再按配方/时钟齐全省略
+    (a, b) => (b.version === headerTemplate.saveVersion ? 1 : 0) - (a.version === headerTemplate.saveVersion ? 1 : 0) || b.score - a.score,
+  );
+  if (!candidates.length) {
+    const bad = incompatible.get(m.buildPath);
+    missing.push(bad ? `${slug}（只有存档版本 ${bad.join('/')} 的样本，与模板不兼容）` : slug);
+    continue;
+  }
+  // 清掉指向机器外部的东西（带子/管子的连接、穿墙点），生成时由接线算法重建
+  const strip = (obj) => {
+    const p = obj.properties ?? {};
+    delete p.mConnectedComponent;
+    delete p.mSnappedPassthroughs;
+    // 样本可能带自定义涂装（mCustomizationData.SwatchDesc）→ 删掉，全部用默认色
+    delete p.mCustomizationData;
+    // 颜色槽从样本带过来五花八门（25/9/5…），统一成默认槽
+    if (p.mColorSlot?.value) p.mColorSlot.value.value = 25;
+    // 样本里的残留物品（尤其超频机器的能量碎片）必须清空，否则新机器一放下就带库存
+    if (p.mInventoryStacks?.values) p.mInventoryStacks.values = [];
+    // 建造来源配方决定拆除返还，必须写成本机器的建造配方而不是样本机器留下的那个
+    if (p.mBuiltWithRecipe?.value) p.mBuiltWithRecipe.value.pathName = m.buildRecipe;
+    return obj;
+  };
+  // 样本必须"能原样写回去"才可用：有些蓝图里的机器带了本解析器写不出的属性
+  let chosen = null;
+  for (const c of candidates) {
+    const objects = [strip(structuredClone(c.actor)), ...c.components.map((x) => strip(structuredClone(x)))];
+    try {
+      Parser.WriteBlueprintFiles(
+        {
+          header: structuredClone(headerTemplate),
+          config: structuredClone(configTemplate),
+          compressionInfo: structuredClone(compressionTemplate),
+          objects,
+        },
+        () => {},
+        () => {},
+      );
+      chosen = { ...c, objects };
+      break;
+    } catch {
+      // 换下一个候选
+    }
+  }
+  if (!chosen) {
+    problems.push(`机器 ${slug} 的样本全都无法写回，需要另找样本蓝图`);
+    continue;
+  }
+  machines[m.buildPath] = {
+    name: m.name,
+    buildRecipe: m.buildRecipe,
+    objects: chosen.objects,
+    source: chosen.source,
+  };
+  normalizeStacks(machines[m.buildPath].objects);
+}
+
+// 能量碎片（超频）的库存节点：只在存档里存在真实样本，节点必须照抄，不能手写
+let shardStack = null;
+if (sav && fs.existsSync(sav)) {
+  const buf = fs.readFileSync(sav);
+  const save = Parser.ParseSave(
+    path.basename(sav, '.sav'),
+    toArrayBuffer(buf),
+    { throwErrors: true },
+  );
+  for (const level of Object.values(save.levels ?? {})) {
+    for (const obj of level.objects ?? []) {
+      for (const v of obj.properties?.mInventoryStacks?.values ?? []) {
+        if (v.properties?.Item?.value?.itemReference?.pathName?.includes('Desc_CrystalShard')) {
+          shardStack = structuredClone(v);
+          // 蓝图文件的存档版本比存档旧，写入走的是 legacyItemStateActor 分支；两个字段都补上
+          shardStack.properties.Item.value.legacyItemStateActor = { levelName: '', pathName: '' };
+          normalizeStacks(shardStack);
+          break;
+        }
+      }
+      if (shardStack) break;
+    }
+    if (shardStack) break;
+  }
+  if (!shardStack) console.log(`警告: ${sav} 里没有找到带能量碎片的库存节点`);
+}
+
+// 生成器用的"字段模板"：样本机器没有 mCurrentRecipe/mPendingPotential 时补写用（ZZ7 证明按类内顺序插入有效）
+let nodeTemplates = null;
+for (const m of Object.values(machines)) {
+  const actor = m.objects[0];
+  if (actor.properties?.mCurrentRecipe && actor.properties?.mPendingPotential) {
+    nodeTemplates = {
+      mCurrentRecipe: structuredClone(actor.properties.mCurrentRecipe),
+      mPendingPotential: structuredClone(actor.properties.mPendingPotential),
+      after: 'mOutputInventory', // 真实文件里这两个字段都排在 mOutputInventory 之后
+    };
+    break;
+  }
+}
+
+fs.mkdirSync(path.dirname(OUT), { recursive: true });
+fs.writeFileSync(
+  OUT,
+  JSON.stringify(
+    {
+      header: headerTemplate,
+      config: configTemplate,
+      compression: compressionTemplate,
+      shardStack,
+      nodeTemplates,
+      machines,
+    },
+    null,
+    1,
+  ) + '\n',
+);
+
+console.log(`机器 schema ${Object.keys(machines).length}/${Object.keys(game.machines).length} → ${OUT}`);
+for (const [buildPath, s] of Object.entries(machines)) {
+  console.log(
+    `  ${s.name.padEnd(20)} 组件 ${s.objects.length - 1} 个  （样本 ${s.source}）`,
+  );
+}
+if (missing.length) {
+  console.log(`\n没有样本的机器（布局里用到会直接报错）: ${missing.join(', ')}`);
+}
+if (problems.length) {
+  for (const p of problems) console.log(`  - ${p}`);
+  process.exitCode = 1;
+}
