@@ -47,6 +47,17 @@ let serialNo = 100000;
 const serial = () => serialNo++;
 const PREFIX = 'Persistent_Level:PersistentLevel.';
 const toAB = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+/** 数一遍带组件后缀的引用数量，用来验证改名没有把后缀吃掉。 */
+const countSuffixed = (v) => {
+  if (!v || typeof v !== 'object') return 0;
+  let n = 0;
+  if (typeof v.pathName === 'string' && v.pathName.startsWith(PREFIX)) {
+    const head = v.pathName.slice(PREFIX.length).split('.')[0];
+    if (v.pathName.length > PREFIX.length + head.length) n++;
+  }
+  for (const x of Object.values(v)) n += countSuffixed(x);
+  return n;
+};
 
 const csv = parseFactoriolabCsv(fs.readFileSync(csvFile, 'utf8'));
 const { steps, problems } = buildSpec(csv, game);
@@ -135,6 +146,7 @@ function loadTemplate(file, slug) {
 const blocks = [];
 const skipped = [];
 const extra = [];
+const broken = [];
 for (const step of plan) {
   const files = TEMPLATES[step.machine];
   let left = step.count;
@@ -162,14 +174,35 @@ const sizeOf = (b) =>
   b.plain
     ? { w: 1600, d: 1600 }
     : { w: b.tpl.maxX - b.tpl.minX + 2 * pad, d: b.tpl.maxY - b.tpl.minY + 2 * pad };
-const total = blocks.reduce((n, b) => n + (sizeOf(b).w + gap) * (sizeOf(b).d + gap), 0);
+
+// 按足迹面积把分块切成 N 组（保持依赖顺序，尽量均分）
+function splitGroups(list, n) {
+  if (n <= 1) return [list];
+  const foot = (b) => {
+    const s = sizeOf(b);
+    return (s.w + gap) * (s.d + gap);
+  };
+  const target = list.reduce((n2, b) => n2 + foot(b), 0) / n;
+  const groups = Array.from({ length: n }, () => []);
+  let gi = 0;
+  let acc = 0;
+  for (const b of list) {
+    while (gi < n - 1 && acc >= target * (gi + 1) && groups[gi].length) gi++;
+    groups[gi].push(b);
+    acc += foot(b);
+  }
+  return groups.filter((g) => g.length);
+}
+
+function emit(partName, chunk) {
+const total = chunk.reduce((n, b) => n + (sizeOf(b).w + gap) * (sizeOf(b).d + gap), 0);
 const width = Math.round(Number(argOf('width', String(Math.ceil(Math.sqrt(total) / 100)))) * 100);
 
 const entries = [];
 let cursorX = 0;
 let cursorY = 0;
 let shelfDepth = 0;
-for (const b of blocks) {
+for (const b of chunk) {
   const { w, d } = sizeOf(b);
   if (cursorX > 0 && cursorX + w > width) {
     cursorX = 0;
@@ -205,8 +238,10 @@ for (const b of blocks) {
     const rewrite = (v) => {
       if (typeof v === 'string') {
         if (!v.startsWith(PREFIX)) return v;
+        // 只换实例名那一段，组件后缀（.PowerConnection / .powerInfo / 端口名）必须留着
         const head = v.slice(PREFIX.length).split('.')[0];
-        return map.get(PREFIX + head) ?? v;
+        const renamed = map.get(PREFIX + head);
+        return renamed ? renamed + v.slice(PREFIX.length + head.length) : v;
       }
       if (Array.isArray(v)) return v.map(rewrite);
       if (v && typeof v === 'object') {
@@ -231,6 +266,8 @@ for (const b of blocks) {
       c.instanceName = map.get(o.instanceName);
       if (c.parentEntityName) c.parentEntityName = map.get(c.parentEntityName) ?? c.parentEntityName;
       rewrite(c);
+      // 引用后缀（.PowerConnection/.Input0…）必须原样保留：丢了会连到错组件，游戏直接崩
+      if (countSuffixed(c) !== countSuffixed(o)) broken.push(`${t.file} 的 ${o.instanceName.split('.').pop()} 引用后缀丢失`);
       if (c.transform) {
         c.transform.translation.x += dx;
         c.transform.translation.y += dy;
@@ -269,12 +306,12 @@ const maxZ = Math.max(0, ...entries.flatMap((e) => e.objects.filter((o) => o.tra
 const blueprint = assemble(schema, game, allEntries, { bounds, z: Math.ceil(maxZ / 800) + 1 });
 const { sbp, cfg } = write(blueprint);
 fs.mkdirSync('tmp/gen', { recursive: true });
-const out = `tmp/gen/${name}.sbp`;
+const out = `tmp/gen/${partName}.sbp`;
 fs.writeFileSync(out, sbp);
 fs.writeFileSync(out.replace(/\.sbp$/, '.sbpcfg'), cfg);
 
 // ---- 自检 ----
-const back = Parser.ParseBlueprintFiles(name, toAB(sbp), toAB(cfg), { throwErrors: true });
+const back = Parser.ParseBlueprintFiles(partName, toAB(sbp), toAB(cfg), { throwErrors: true });
 const backNames = new Set(back.objects.map((o) => o.instanceName));
 const refs = new Set();
 const collect = (v) => {
@@ -287,6 +324,15 @@ for (const o of back.objects) {
   collect(o.specialProperties);
 }
 const dangling = [...refs].filter((r) => !backNames.has(PREFIX + r.slice(PREFIX.length).split('.')[0]));
+// 引用必须落在真实存在的组件上（只对上实例名不够：少了 .PowerConnection 之类会崩游戏）
+const compNames = new Set();
+for (const o of back.objects) for (const c of o.components ?? []) compNames.add(c.pathName);
+const badRefs = [...refs].filter((r) => {
+  const head = r.slice(PREFIX.length).split('.')[0];
+  // 带组件后缀的引用必须命中真实组件（只对上实例名不够：少了 .PowerConnection 会崩游戏）
+  if (r.length === PREFIX.length + head.length) return false;
+  return !compNames.has(r);
+});
 const dup = back.objects.length - backNames.size;
 const bad = [];
 // 块之间不许压占（摆放按包围盒排，这里验证一遍）
@@ -302,8 +348,11 @@ for (let i = 0; i < entries.length; i++) {
 if (back.objects.length !== blueprint.objects.length) bad.push(`对象数 ${back.objects.length} ≠ ${blueprint.objects.length}`);
 if (dup) bad.push(`实例名重复 ${dup} 个`);
 if (dangling.length) bad.push(`悬空引用 ${dangling.length} 个（${dangling.slice(0, 2).join(' , ')}）`);
+if (badRefs.length) bad.push(`引用了不存在的组件 ${badRefs.length} 个（${badRefs.slice(0, 2).join(' , ')}）`);
+if (broken.length) bad.push(`引用后缀丢失 ${broken.length} 处（${broken.slice(0, 2).join(' , ')}）`);
 
-console.log(`分块 ${blocks.length} 个 → ${Math.round((bounds.maxX - bounds.minX + 2 * gap) / 100)}×${Math.round((bounds.maxY - bounds.minY + 2 * gap) / 100)} m`);
+console.log(`${partName}: 分块 ${chunk.length} 个 → ${Math.round((bounds.maxX - bounds.minX + 2 * gap) / 100)}×${Math.round((bounds.maxY - bounds.minY + 2 * gap) / 100)} m`);
+console.log(`  工段: ${[...new Set(chunk.map((b) => b.step.item))].join(' ')}`);
 console.log(`模板 ${cache.size} 种 / 对象 ${back.objects.length} / 地板 ${floors.reduce((n, f) => n + f.tiles.length, 0)} 块`);
 if (skipped.length) console.warn(`跳过 ${skipped.length} 个工段（没有可用样本）：\n  ${skipped.join('\n  ')}`);
 if (extra.length) console.warn(`整块超配：${extra.join(' , ')}（多出来的机器会按同一配方跑，产量略高）`);
@@ -313,3 +362,9 @@ if (bad.length) {
 }
 console.log(`对象 ${back.objects.length} → ${out}`);
 console.log('回读自检通过');
+}
+
+const parts = Number(argOf('parts', '1'));
+for (const [i, chunk] of splitGroups(blocks, parts).entries()) {
+  emit(parts > 1 ? `${name}-${i + 1}` : name, chunk);
+}
