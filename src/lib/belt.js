@@ -311,7 +311,77 @@ export function portPath(from, fromPort, to, toPort, via = [], lead = 400) {
 }
 
 /**
- * 几何自检：带子的直线段不能穿过**别的**机器的净空盒（三维：XY 走线上、高度也对得上才算）。
+ * 带子互穿自检：两条带子（不同带子、或同一根带子折回来）的直线段在**同一高度**上靠得太近
+ * （带子宽 100，中心线间距 < 90 就是压在一起）就算重叠。首尾相接的两段不算（那是同一串带子）。
+ */
+export function findBeltOverlaps(belts, { pad = 90, zTol = 120 } = {}) {
+  const segs = [];
+  for (const belt of belts) {
+    const t = belt.objects[0].transform.translation;
+    const pts = belt.objects[0].properties.mSplineData.values.map((v) => ({
+      x: t.x + v.properties.Location.value.x,
+      y: t.y + v.properties.Location.value.y,
+      z: t.z + v.properties.Location.value.z,
+    }));
+    for (let i = 1; i < pts.length; i++) segs.push({ label: `${belt.className}_${belt.instanceName.slice(-6)}`, a: pts[i - 1], b: pts[i] });
+  }
+  const sameSpot = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) < 1 && Math.abs(p.z - q.z) < 1;
+  // 按高度分桶：只比同高度、相邻一档的段
+  const buckets = new Map();
+  for (const s of segs) {
+    const k = Math.round(Math.min(s.a.z, s.b.z) / 100);
+    buckets.set(k, [...(buckets.get(k) ?? []), s]);
+  }
+  const problems = [];
+  for (const [k, list] of buckets) {
+    const near = [...list, ...(buckets.get(k + 1) ?? [])];
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < near.length; j++) {
+        const s = list[i];
+        const t = near[j];
+        if (sameSpot(s.a, t.a) || sameSpot(s.a, t.b) || sameSpot(s.b, t.a) || sameSpot(s.b, t.b)) continue;
+        if (Math.abs((s.a.z + s.b.z) / 2 - (t.a.z + t.b.z) / 2) > zTol) continue;
+        const ls = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y);
+        const lt = Math.hypot(t.b.x - t.a.x, t.b.y - t.a.y);
+        if (ls < 50 || lt < 50) continue; // 拐角削圆留下的碎段（几个 cm），不是真车道
+        // 平行车道要留 90（两条带子并排贴着走）；只是交叉的话必须真的压上才算
+        const cross = Math.abs((s.b.x - s.a.x) * (t.b.y - t.a.y) - (s.b.y - s.a.y) * (t.b.x - t.a.x)) / (ls * lt);
+        const ux = (s.b.x - s.a.x) / ls;
+        const uy = (s.b.y - s.a.y) / ls;
+        const proj = [t.a, t.b].map((p) => (p.x - s.a.x) * ux + (p.y - s.a.y) * uy).sort((a, b) => a - b);
+        const lateral = Math.abs((t.a.x - s.a.x) * uy - (t.a.y - s.a.y) * ux);
+        // 并排算不算冲突：两段要在同一条线上重叠着走（首尾相接、前后错开的不算重叠）
+        const sideBySide = cross < 0.34 && Math.min(ls, proj[1]) - Math.max(0, proj[0]) > 50 && lateral < pad;
+        const d = segDistXY(s.a, s.b, t.a, t.b);
+        if (d < 5 || sideBySide) {
+          const fmt = (p) => `${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)}`;
+          problems.push(
+            `${s.label} ${fmt(s.a)}→${fmt(s.b)} 与 ${t.label} ${fmt(t.a)}→${fmt(t.b)} 只差 ${d.toFixed(0)} cm`,
+          );
+        }
+      }
+    }
+  }
+  return problems;
+}
+
+const segDistXY = (a, b, c, d) => {
+  const cross = (a.x - c.x) * (d.y - c.y) - (a.y - c.y) * (d.x - c.x);
+  const cross2 = (b.x - c.x) * (d.y - c.y) - (b.y - c.y) * (d.x - c.x);
+  const cross3 = (c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x);
+  const cross4 = (d.x - a.x) * (b.y - a.y) - (d.y - a.y) * (b.x - a.x);
+  if (cross * cross2 < 0 && cross3 * cross4 < 0) return 0;
+  const pt = (p, x, y) => {
+    const dx = y.x - x.x;
+    const dy = y.y - x.y;
+    const len2 = dx * dx + dy * dy;
+    const f = len2 < 1e-9 ? 0 : Math.max(0, Math.min(1, ((p.x - x.x) * dx + (p.y - x.y) * dy) / len2));
+    return Math.hypot(p.x - (x.x + dx * f), p.y - (x.y + dy * f));
+  };
+  return Math.min(pt(a, c, d), pt(b, c, d), pt(c, a, b), pt(d, a, b));
+};
+
+/**
  * 端点所在机器自己的盒子不算（带子本来就是从它的端口里出来的）。
  */
 export function findBeltCrossings(belts, machines, game) {

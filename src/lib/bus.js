@@ -100,10 +100,19 @@ function facingStraight(fromPort, toPort) {
 function edgePoints(fromPort, toPort, viaX = null) {
   if (facingStraight(fromPort, toPort)) return rampZ([fromPort.pos, toPort.pos]);
   const span = Math.hypot(toPort.pos.x - fromPort.pos.x, toPort.pos.y - fromPort.pos.y);
-  const lead = Math.min(LEAD, span / 2); // 两端太近时引导点会互相越过，按跨度一半截断
-  const a = leadOf(fromPort, lead);
-  const b = leadOf(toPort, lead);
-  const bend = viaX === null ? { x: b.x, y: a.y, z: a.z } : { x: viaX, y: a.y, z: a.z };
+  // 引导点不能越过要拐的那条线，也不能甩到端口背后：否则带子会折回来压在自己身上。
+  // 两端太近时引导点会互相越过，按跨度一半截断。
+  const reach = (port, other) => {
+    const u = UNIT[port.dir];
+    const d = (other.pos.x - port.pos.x) * u.x + (other.pos.y - port.pos.y) * u.y;
+    return Math.max(0, Math.min(LEAD, span / 2, d));
+  };
+  // 整段走线留在**节点**那一档高度（总线平面），落差只出现在接机器口的那一小段（400）：
+  // 否则整条尾巴会一路斜降到机器高度，正好压在别的总线上。
+  const plane = fromPort.node ? fromPort.pos.z : toPort.node ? toPort.pos.z : fromPort.pos.z;
+  const a = { ...leadOf(fromPort, reach(fromPort, toPort)), z: plane };
+  const b = { ...leadOf(toPort, reach(toPort, fromPort)), z: plane };
+  const bend = viaX === null ? { x: b.x, y: a.y, z: plane } : { x: viaX, y: a.y, z: plane };
   return rampZ(dedupe([fromPort.pos, a, bend, b, toPort.pos]));
 }
 
@@ -125,7 +134,7 @@ export function mergeChain(producers, mergerPorts, { y, z = 100, avoid = [] } = 
   for (let i = 1; i < list.length; i++) {
     // 同一个物品可能分布在多层多排，两台上游的 x 可能完全一样 → 节点会叠在一起，往东挪开
     let x = list[i].port.pos.x;
-    while ([...avoid, ...nodes].some((n) => Math.abs(n.x - x) < 300 && Math.abs(n.y - chainY) < 300)) x += 400;
+    while ([...avoid, ...nodes].some((n) => Math.abs(n.x - x) < 400 && Math.abs(n.y - chainY) < 400)) x += 400;
     const node = makeNode({ kind: 'merger', x, y: chainY, z, ports: mergerPorts });
     nodes.push(node);
     avoid.push(node);
@@ -159,18 +168,22 @@ export function mergeChain(producers, mergerPorts, { y, z = 100, avoid = [] } = 
  * laneY：横向车道的高度。上游只有一台机器时出口就在机器身上，必须先走到本排的合并车道再拐弯，
  * 否则会在本排机器的深度里横穿。
  */
-export function trunkPath(from, to, corridorX, laneY = null) {
+export function trunkPath(from, to, corridorX, laneY = null, z = null) {
   const a = leadOf(from);
   const lane = laneY ?? a.y;
-  const b = leadOf(to);
+  // 整条主干留在**总线**那一档高度（z；不传就用起点），只在最后接入口的那一段下/上到端口高度：
+  // 否则接到机器口时会把整条横带拉到机器所在的高度，跟同层别的总线撞在一起。
+  // 上游只有一台机器时 mergeChain 直接把机器口当出口（z=100），所以高度不能从起点取。
+  const az = z ?? a.z;
+  const b = { ...leadOf(to), z: az };
   return rampZ(
     dedupe([
       from.pos,
-      a,
-      { x: a.x, y: lane, z: a.z },
-      { x: corridorX, y: lane, z: a.z },
-      { x: corridorX, y: b.y, z: b.z },
-      { x: b.x, y: b.y, z: b.z },
+      { ...a, z: az },
+      { x: a.x, y: lane, z: az },
+      { x: corridorX, y: lane, z: az },
+      { x: corridorX, y: b.y, z: az },
+      { x: b.x, y: b.y, z: az },
       b,
       to.pos,
     ]),
@@ -201,7 +214,7 @@ export function splitFan(leaves, splitterPorts, { rootX, leafY: leafYAt = null, 
     let x = kids.length === 2 ? (kids[0].x + kids[1].x) / 2 : kids[1].x;
     const y = rootY + level * levelGap;
     // 同一走廊里有别的总线时（不同树同层），两个节点会落在同一高度挨得太近 → 往东挪
-    while (avoid.some((n) => Math.abs(n.x - x) < 300 && Math.abs(n.y - y) < 300)) x += 400;
+    while (avoid.some((n) => Math.abs(n.x - x) < 400 && Math.abs(n.y - y) < 400)) x += 400;
     const self = makeNode({ kind: 'splitter', x, y, z, ports: splitterPorts });
     nodes.push(self);
     avoid.push(self);
@@ -209,7 +222,8 @@ export function splitFan(leaves, splitterPorts, { rootX, leafY: leafYAt = null, 
     const free = new Set(['south', 'west', 'east']);
     for (const k of kids.sort((a, b) => a.x - b.x)) {
       const dx = k.x - x;
-      const want = dx < -1e-6 ? 'west' : dx > 1e-6 ? 'east' : 'south';
+      // 孩子几乎在正下方（横向偏移不到一层间距）就走 south 口：否则带子先甩出去再折回来
+      const want = Math.abs(dx) < levelGap ? 'south' : dx < 0 ? 'west' : 'east';
       const perp = want === 'south' ? (dx < 0 ? 'west' : 'east') : 'south';
       const other = want === 'south' ? (dx < 0 ? 'east' : 'west') : want === 'west' ? 'east' : 'west';
       const dir = [want, perp, other].find((d) => free.has(d));

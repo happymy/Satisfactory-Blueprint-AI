@@ -9,7 +9,7 @@ import { cloneSample } from './blueprint.js';
 const LIFT_PATH = (n) =>
   `/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk${n}/Build_ConveyorLiftMk${n}.Build_ConveyorLiftMk${n}_C`;
 
-const MOUTH = 300; // 端点 → 嘴的水平距离
+export const MOUTH = 300; // 端点 → 嘴的水平距离
 export const PASSTHROUGH_PATH =
   '/Game/FactoryGame/Buildable/Factory/FoundationPassthrough/Build_FoundationPassthrough_Lift.Build_FoundationPassthrough_Lift_C';
 

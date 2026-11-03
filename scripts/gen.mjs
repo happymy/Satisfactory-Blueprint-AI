@@ -13,10 +13,10 @@ import { layout, findOverlaps } from '../src/lib/layout.js';
 import { buildMachine, assemble, write, verify, cloneSample, FOUNDATION_CM } from '../src/lib/blueprint.js';
 import { addPower } from '../src/lib/power.js';
 import { addFloor } from '../src/lib/foundation.js';
-import { addBelts, findBeltCrossings, machinePorts, rotatePort } from '../src/lib/belt.js';
+import { addBelts, findBeltCrossings, findBeltOverlaps, machinePorts, rotatePort } from '../src/lib/belt.js';
 import { mergeChain, splitFan, trunkPath, dirOf } from '../src/lib/bus.js';
 import { splitTree, treeStats } from '../src/lib/splitter.js';
-import { buildLift, pickLiftLevel, placePassthrough, setLiftPassthroughs } from '../src/lib/lift.js';
+import { buildLift, pickLiftLevel, placePassthrough, setLiftPassthroughs, MOUTH } from '../src/lib/lift.js';
 
 const target = process.argv[2] ?? 'reinforced-iron-plate';
 const csvFile = process.argv[3] ?? 'doc/factoriolab_list.csv';
@@ -47,7 +47,8 @@ if (ROW_WIDTH < 1600) {
   console.error(`蓝图太窄：${sizeCells[0]} 格只给机器区留下 ${ROW_WIDTH} cm（至少 1600）`);
   process.exit(1);
 }
-const TAIL = 900; // 最后一排下方还要放它自己的合流链（链在排下方 600）
+const TAIL = 700; // 最后一排下方还要放它自己的合流链（链在排下方 400，节点半宽 100）
+const LEVEL_GAP = 500; // 分流树每层之间的 y 间距（分/合流器本身 200 深，留 300 走带）
 const FLOW_CAP = 1200; // 6 级传送带运量：一层的产出按这个上限分组
 
 const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
@@ -217,9 +218,9 @@ function planLayer(entries, layerIndex, baseZ = 0) {
   // 先按最紧的走廊排一遍，拿到"每排的分流树要多深"；第一排的树会伸到布局北边（根口还要再往北 500 走线）
   const probe = layout(entries, game, { ...base, originY: 1200, aisle: 600 });
   const depths = treeDepths(probe.placements);
-  const originY = Math.max(1200, 1000 * (depths.get(0) ?? 0) + 1200);
-  // 走廊：上一排的合流链（排下方 600）+ 下一排的分流树（每层 1000，根部再让 400）+ 间隔
-  const aisleAt = (r) => 1000 * (depths.get(r + 1) ?? 0) + 1500;
+  const originY = Math.max(1200, LEVEL_GAP * (depths.get(0) ?? 0) + 1200);
+  // 走廊：上一排的合流链（排下方 400 + 节点半宽）+ 下一排的分流树（每层 500，根部再让 1000）+ 余量
+  const aisleAt = (r) => LEVEL_GAP * (depths.get(r + 1) ?? 0) + 1800;
   const final = layout(entries, game, { ...base, originY, aisle: aisleAt });
   return { placements: final.placements, rows: final.rows, bounds: final.bounds, depths };
 }
@@ -451,9 +452,8 @@ const rowEdge = (layer, row) => {
   if (!r) throw new Error(`找不到第 ${layer} 层第 ${row} 排的机器`);
   return r;
 };
-const mergeYOf = (bus) => rowEdge(bus.producerLayer, bus.producers[0].p.row).maxY + 600;
+const mergeYOf = (bus) => rowEdge(bus.producerLayer, bus.producers[0].p.row).maxY + 400;
 const leafYOf = (bus) => rowEdge(bus.layer, bus.leaves[0].p.row).minY - 100;
-const rootYOf = (bus) => leafYOf(bus) - bus.depth * 1000 - 400;
 
 // 一根升降机独占一个 800 地板格（地板孔只接一上一下两段），所以每根跨层总线各占一个 y
 const liftY = new Map();
@@ -468,39 +468,96 @@ for (const bus of busPlan) {
   }
   liftY.set(bus, 400 + 800 * k);
 }
-const busSpan = (bus) => {
-  const outY = mergeYOf(bus);
-  const rootY = rootYOf(bus);
-  const y = liftY.get(bus);
-  if (y == null) return [[Math.min(outY, rootY), Math.max(outY, rootY)]];
-  return [
-    [Math.min(outY, y), Math.max(outY, y)],
-    [Math.min(y, rootY), Math.max(y, rootY)],
-  ];
+// ---- 车道高度：同一条链的所有横带放在同一高度（否则主干要爬坡），
+// 不同总线在 XY 上会碰到的就往上挪一档（200 cm）。参考 1234 2.sbp：447 个节点、992 根带子
+// 全靠"同一平面 + 抬高错层"塞进 10 m 的排间空隙，这里按同样思路排。
+const PAD = 150; // 同高度两条带子的最小间距（带子本身宽约 100）
+const ptSeg = (p, a, b) => {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 < 1e-9 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+  return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
 };
+const segDist = (a, b, c, d) => {
+  const cross = (a.x - c.x) * (d.y - c.y) - (a.y - c.y) * (d.x - c.x);
+  const cross2 = (b.x - c.x) * (d.y - c.y) - (b.y - c.y) * (d.x - c.x);
+  const cross3 = (c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x);
+  const cross4 = (d.x - a.x) * (b.y - a.y) - (d.y - a.y) * (b.x - a.x);
+  if (cross * cross2 < 0 && cross3 * cross4 < 0) return 0;
+  return Math.min(ptSeg(a, c, d), ptSeg(b, c, d), ptSeg(c, a, b), ptSeg(d, a, b));
+};
+const pathsConflict = (p, q) => {
+  for (const s of p) {
+    for (let i = 1; i < s.length; i++) {
+      for (const t of q) {
+        for (let j = 1; j < t.length; j++) {
+          if (segDist(s[i - 1], s[i], t[j - 1], t[j]) < PAD) return true;
+        }
+      }
+    }
+  }
+  return false;
+};
+
+const outPortOf = (o) => portsOf(o.p.entry.slug).filter((x) => x.dir === 'out')[o.portIndex];
+const inPortOf = (l) => portsOf(l.p.entry.slug).filter((x) => x.dir === 'in')[l.portIndex];
+/** 端口在平面上的位置（第一遍还没有实体；机器不旋转，端口 = 落点 + 偏移）。 */
+const flatPort = (p, port) => ({
+  name: port.name,
+  pos: { x: p.position.x + port.offset.x, y: p.position.y + port.offset.y, z: 0 },
+  dir: dirOf(port.facing),
+});
+
+/** 只算平面形状的一遍（z 用 0 占位），用来决定每条总线占哪一档高度。 */
+const shapeAvoid = []; // 与第二遍同样的插入顺序，节点位置才一致
+function busShapes(bus) {
+  const producers = bus.producers.map((o) => ({ port: flatPort(o.p, outPortOf(o)), flow: o.flow }));
+  const leaves = bus.leaves.map((l) => ({ port: flatPort(l.p, inPortOf(l)), flow: l.flow }));
+  const merge = mergeChain(producers, mergerPorts, { z: 0, y: mergeYOf(bus), avoid: shapeAvoid });
+  const fan = splitFan(leaves, splitterPorts, { z: 0, leafY: leafYOf(bus), levelGap: LEVEL_GAP, avoid: shapeAvoid });
+  const flat = (edges) => edges.map((e) => e.points.map((p) => ({ x: p.x, y: p.y })));
+  const mergePaths = flat(merge.edges);
+  const fanPaths = flat(fan.edges);
+  if (bus.producerLayer === bus.layer) {
+    const trunk = trunkPath(merge.out, fan.root, CORRIDOR_X, mergeYOf(bus));
+    const all = [...mergePaths, ...fanPaths, trunk.map((p) => ({ x: p.x, y: p.y }))];
+    return { p: all, c: all };
+  }
+  // 跨层：两端各接竖井里升降机的嘴（x = SHAFT_X + MOUTH，y = 这根总线独占的地板格）
+  const mouth = { pos: { x: SHAFT_X + MOUTH, y: liftY.get(bus) ?? 0, z: 0 }, dir: 'east' };
+  const toShaft = trunkPath(merge.out, mouth, CORRIDOR_X, mergeYOf(bus));
+  const fromShaft = trunkPath(mouth, fan.root, CORRIDOR_X);
+  return {
+    p: [...mergePaths, toShaft.map((p) => ({ x: p.x, y: p.y }))],
+    c: [fromShaft.map((p) => ({ x: p.x, y: p.y })), ...fanPaths],
+  };
+}
+
+const shapes = busPlan.map((bus) => busShapes(bus));
 const slotOf = new Map(); // bus → { p, c }
 for (const l of layers) {
-  const items = [];
-  for (const bus of busPlan) {
-    const span = busSpan(bus);
-    if (bus.producerLayer === l.index) items.push({ bus, kind: 'p', span: span[0] });
-    if (bus.layer === l.index) items.push({ bus, kind: 'c', span: span.at(-1) });
-  }
-  items.sort((a, b) => a.span[0] - b.span[0]);
-  const ends = [];
-  for (const it of items) {
+  const groups = [];
+  busPlan.forEach((bus, i) => {
+    if (bus.producerLayer === bus.layer) {
+      // 同层：合流链、主干、分流树是一串，必须同一档高度（否则主干要爬坡）
+      if (bus.layer === l.index) groups.push({ bus, kinds: ['p', 'c'], paths: shapes[i].p });
+      return;
+    }
+    if (bus.producerLayer === l.index) groups.push({ bus, kinds: ['p'], paths: shapes[i].p });
+    if (bus.layer === l.index) groups.push({ bus, kinds: ['c'], paths: shapes[i].c });
+  });
+  const placed = [];
+  for (const g of groups) {
     let slot = 0;
-    while (ends[slot] != null && ends[slot] > it.span[0]) slot += 1;
-    ends[slot] = it.span[1];
-    const cur = slotOf.get(it.bus) ?? {};
-    cur[it.kind] = slot;
-    slotOf.set(it.bus, cur);
+    while (placed.some((p) => p.slot === slot && pathsConflict(p.paths, g.paths))) slot += 1;
+    placed.push({ slot, paths: g.paths });
+    const cur = slotOf.get(g.bus) ?? {};
+    for (const k of g.kinds) cur[k] = slot;
+    slotOf.set(g.bus, cur);
   }
 }
-const busZ = (bus, kind) => {
-  const base = layers[kind === 'p' ? bus.producerLayer : bus.layer].baseZ;
-  return base + 100 + 200 * (slotOf.get(bus)?.[kind] ?? 0);
-};
+const busZ = (bus, kind) => layers[kind === 'p' ? bus.producerLayer : bus.layer].baseZ + 100 + 200 * (slotOf.get(bus)?.[kind] ?? 0);
 
 // 每层要放得下最高的那条总线：抬层高，再把这一层及其上面的所有机器一起上移
 const maxBusSlot = new Map();
@@ -579,9 +636,6 @@ const worldPort = (entity, port) => {
     entity,
   };
 };
-const outPortOf = (o) => portsOf(o.p.entry.slug).filter((x) => x.dir === 'out')[o.portIndex];
-const inPortOf = (l) => portsOf(l.p.entry.slug).filter((x) => x.dir === 'in')[l.portIndex];
-
 const links = [];
 const nodes = [];
 const lifts = [];
@@ -598,7 +652,7 @@ for (const bus of busPlan) {
   const leaves = bus.leaves.map((l) => ({ port: worldPort(l.p.machine, inPortOf(l)), flow: l.flow }));
 
   const merge = mergeChain(producers, mergerPorts, { z: zp, y: mergeYOf(bus), avoid: nodeAvoid });
-  const fan = splitFan(leaves, splitterPorts, { z: zc, leafY: leafYOf(bus), avoid: nodeAvoid });
+  const fan = splitFan(leaves, splitterPorts, { z: zc, leafY: leafYOf(bus), levelGap: LEVEL_GAP, avoid: nodeAvoid });
   nodes.push(...merge.nodes, ...fan.nodes);
 
   for (const e of [...merge.edges, ...fan.edges]) {
@@ -618,7 +672,7 @@ for (const bus of busPlan) {
   if (bus.producerLayer === bus.layer) {
     links.push({
       ...tail,
-      points: trunkPath(merge.out, fan.root, CORRIDOR_X, mergeYOf(bus)),
+      points: trunkPath(merge.out, fan.root, CORRIDOR_X, mergeYOf(bus), zp),
       from: endOf(merge.out),
       to: endOf(fan.root),
     });
@@ -658,13 +712,13 @@ for (const bus of busPlan) {
   const last = segments.at(-1);
   links.push({
     ...tail,
-    points: trunkPath(merge.out, first.ports.inp, CORRIDOR_X, mergeYOf(bus)),
+    points: trunkPath(merge.out, first.ports.inp, CORRIDOR_X, mergeYOf(bus), zp),
     from: endOf(merge.out),
     to: { entity: first, port: first.ports.inp.name },
   });
   links.push({
     ...tail,
-    points: trunkPath(last.ports.out, fan.root, CORRIDOR_X),
+    points: trunkPath(last.ports.out, fan.root, CORRIDOR_X, null, zc),
     from: { entity: last, port: last.ports.out.name },
     to: endOf(fan.root),
   });
@@ -708,7 +762,7 @@ for (const n of nodes) {
   for (const m of nodes) {
     if (m === n) continue;
     if (Math.abs(m.z - n.z) > 100) continue;
-    if (Math.abs(m.x - n.x) < 300 && Math.abs(m.y - n.y) < 300) {
+    if (Math.abs(m.x - n.x) < 400 && Math.abs(m.y - n.y) < 400) {
       nodeProblems.push(`节点 ${n.kind}（${n.x},${n.y}）与 ${m.kind}（${m.x},${m.y}）太近`);
     }
   }
@@ -719,8 +773,11 @@ if (nodeProblems.length) {
 }
 
 const crossings = findBeltCrossings(beltResult.belts, machines, game);
-if (beltResult.problems.length || crossings.length) {
-  console.error(`走带有问题：\n  ${[...beltResult.problems, ...crossings.slice(0, 5)].join('\n  ')}`);
+const beltOverlaps = findBeltOverlaps(beltResult.belts);
+if (beltResult.problems.length || crossings.length || beltOverlaps.length) {
+  console.error(
+    `走带有问题：\n  ${[...beltResult.problems, ...crossings.slice(0, 5), ...beltOverlaps.slice(0, 5)].join('\n  ')}`,
+  );
   process.exit(1);
 }
 
