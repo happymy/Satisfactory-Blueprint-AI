@@ -143,12 +143,13 @@ function splitPolyline(points) {
 const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
 const scale = (v, k) => ({ x: v.x * k, y: v.y * k, z: v.z * k });
 const ZERO = { x: 0, y: 0, z: 0 };
-/** 水平单位向量（切线只取水平方向，真实样本的切线 z 恒为 0）。 */
-const flatUnit = (a, b) => {
+/** 单位向量（含 z）：斜带子的切线要跟上升角一致；水平段的 z=0，与已验证的形状完全一致。 */
+const unit3 = (a, b) => {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
-  const l = Math.hypot(dx, dy);
-  return l < 1e-6 ? { x: 0, y: 0, z: 0 } : { x: dx / l, y: dy / l, z: 0 };
+  const dz = b.z - a.z;
+  const l = Math.hypot(dx, dy, dz);
+  return l < 1e-6 ? { x: 0, y: 0, z: 0 } : { x: dx / l, y: dy / l, z: dz / l };
 };
 
 /**
@@ -159,7 +160,7 @@ const flatUnit = (a, b) => {
 export function splinePath(points, { radius = 300 } = {}) {
   const n = points.length;
   const dirs = [];
-  for (let i = 0; i < n - 1; i++) dirs.push(flatUnit(points[i], points[i + 1]));
+  for (let i = 0; i < n - 1; i++) dirs.push(unit3(points[i], points[i + 1]));
 
   const nodes = [];
   nodes.push({

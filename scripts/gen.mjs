@@ -248,7 +248,25 @@ const worldPort = (entity, port) => {
 const links = [];
 const nodes = [];
 const sideSlot = new Map([[1, 0], [-1, 0]]);
+
+// 不同总线错开高度：同一段走廊里的总线若同高，链/树的横向走线会与别的总线的竖直走线平面相交。
+// 按"占用的走廊区间"贪心染色（corridor r = 第 r 行与第 r+1 行之间），每层 200 cm。
+const aisleSpan = (bus) => {
+  const from = Math.min(...bus.producers.map((p) => p.p.row));
+  const to = bus.row - 1;
+  return Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i);
+};
+const busZ = new Map();
 for (const bus of busPlan) {
+  const span = aisleSpan(bus);
+  const taken = new Set(
+    [...busZ].filter(([b]) => aisleSpan(b).some((a) => span.includes(a))).map(([, z]) => z),
+  );
+  busZ.set(bus, 100 + 200 * [0, 1, 2, 3].find((l) => !taken.has(100 + 200 * l)));
+}
+
+for (const bus of busPlan) {
+  const z = busZ.get(bus);
   const producers = bus.producers.map((o) => {
     const entity = o.p.machine;
     return { port: worldPort(entity, portsOf(o.p.entry.slug).filter((x) => x.dir === 'out')[o.portIndex]), flow: o.flow };
@@ -258,9 +276,9 @@ for (const bus of busPlan) {
     return { port: worldPort(entity, portsOf(l.p.entry.slug).filter((x) => x.dir === 'in')[l.portIndex]), flow: l.flow };
   });
 
-  const merge = mergeChain(producers, mergerPorts);
+  const merge = mergeChain(producers, mergerPorts, { z });
   nodes.push(...merge.nodes);
-  const fan = splitFan(leaves, splitterPorts);
+  const fan = splitFan(leaves, splitterPorts, { z });
   nodes.push(...fan.nodes);
 
   // 竖井：合流链出口朝东，所以走布局右侧；出口朝西就左侧
@@ -286,6 +304,23 @@ for (const bus of busPlan) {
 }
 
 const beltResult = addBelts(schema, game, { links, serial: () => (serial += 100) });
+
+// 端口自检：一个口只能接一根带子（分流器/合流器的三个出口必须各用一次）
+const portUse = new Map();
+for (const l of links) {
+  for (const end of [l.from, l.to]) {
+    const key = `${end.entity.instanceName}|${end.port}`;
+    portUse.set(key, [...(portUse.get(key) ?? []), l]);
+  }
+}
+const portConflicts = [...portUse].filter(([, v]) => v.length > 1);
+if (portConflicts.length) {
+  console.error(
+    `端口被两条带子占用 ${portConflicts.length} 处，例如 ${portConflicts[0][0].split('.').pop()} 接了 ${portConflicts[0][1].length} 条`,
+  );
+  process.exit(1);
+}
+
 const overCapacity = links.filter((l) => l.flow > l.speed + 1e-6);
 if (overCapacity.length) {
   console.error(`有 ${overCapacity.length} 条链路超过最高级传送带：${overCapacity[0].flow.toFixed(1)}/min`);

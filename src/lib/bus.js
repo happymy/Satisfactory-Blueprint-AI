@@ -46,12 +46,12 @@ export function nodePort(node, dir) {
   };
 }
 
-const leadOf = (port) => {
+const leadOf = (port, len = LEAD) => {
   const u = UNIT[port?.dir];
   if (!u) throw new Error(`端口朝向无效：${JSON.stringify(port)}`);
   return {
-    x: port.pos.x + u.x * LEAD,
-    y: port.pos.y + u.y * LEAD,
+    x: port.pos.x + u.x * len,
+    y: port.pos.y + u.y * len,
     z: port.pos.z,
   };
 };
@@ -61,12 +61,50 @@ const dedupe = (points) =>
     (p, i) => i === 0 || Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y, p.z - points[i - 1].z) > 1e-6,
   );
 
+/**
+ * 两端高度不同（机器口 z=100、总线 z=100+200×层）时保留原来的落脚点：落差只出现在"接到机器那一段"，
+ * 总线所在的平面不被拉成斜线（否则会从别的总线的车道上斜穿过去）。
+ * 先按 XY 合并重复点：机器口与节点口常常正对着，XY 上只有一个点，合并后就是一条直斜坡。
+ */
+function rampZ(points) {
+  const xy = [];
+  for (const p of points) {
+    const last = xy.at(-1);
+    if (last && Math.hypot(p.x - last.x, p.y - last.y) < 1e-6) {
+      if (p === points.at(-1)) last.z = p.z; // 终点的高度必须留住
+      continue;
+    }
+    xy.push({ ...p });
+  }
+  const zEnd = points.at(-1).z;
+  xy.at(-1).z = zEnd;
+  return xy;
+}
+
+/** 两个端口正对着、且在同一条轴线上时，直接一根斜带（有高度差就是一条直斜坡）。 */
+function facingStraight(fromPort, toPort) {
+  const uf = UNIT[fromPort.dir];
+  const ut = UNIT[toPort.dir];
+  if (!uf || !ut || uf.x * ut.x + uf.y * ut.y > -0.999) return false;
+  const alongX = Math.abs(uf.x) > 0.5;
+  const sameAxis = alongX
+    ? Math.abs(fromPort.pos.y - toPort.pos.y) < 1e-6
+    : Math.abs(fromPort.pos.x - toPort.pos.x) < 1e-6;
+  const ahead = alongX
+    ? (toPort.pos.x - fromPort.pos.x) * uf.x > 0
+    : (toPort.pos.y - fromPort.pos.y) * uf.y > 0;
+  return sameAxis && ahead;
+}
+
 /** 端口 → 引导点 → 一个水平拐点 → 引导点 → 端口（两个 90° 拐，所有段都轴对齐）。 */
 function edgePoints(fromPort, toPort, viaX = null) {
-  const a = leadOf(fromPort);
-  const b = leadOf(toPort);
+  if (facingStraight(fromPort, toPort)) return rampZ([fromPort.pos, toPort.pos]);
+  const span = Math.hypot(toPort.pos.x - fromPort.pos.x, toPort.pos.y - fromPort.pos.y);
+  const lead = Math.min(LEAD, span / 2); // 两端太近时引导点会互相越过，按跨度一半截断
+  const a = leadOf(fromPort, lead);
+  const b = leadOf(toPort, lead);
   const bend = viaX === null ? { x: b.x, y: a.y, z: a.z } : { x: viaX, y: a.y, z: a.z };
-  return dedupe([fromPort.pos, a, bend, b, toPort.pos]);
+  return rampZ(dedupe([fromPort.pos, a, bend, b, toPort.pos]));
 }
 
 /**
@@ -92,7 +130,7 @@ export function mergeChain(producers, mergerPorts, { y, z = 100 } = {}) {
     // 链条：第一个上游要先上到链条高度再往东（它不在合流器正上方），之后一路直线
     const points =
       i === 1
-        ? dedupe([prev.pos, { x: prev.pos.x, y: west.pos.y, z: west.pos.z }, leadOf(west), west.pos])
+        ? rampZ(dedupe([prev.pos, { x: prev.pos.x, y: west.pos.y, z: west.pos.z }, leadOf(west), west.pos]))
         : edgePoints(prev, west);
     edges.push({
       from: prev,
@@ -118,15 +156,17 @@ export function mergeChain(producers, mergerPorts, { y, z = 100 } = {}) {
 export function trunkPath(from, to, corridorX) {
   const a = leadOf(from);
   const b = leadOf(to);
-  return dedupe([
-    from.pos,
-    a,
-    { x: corridorX, y: a.y, z: a.z },
-    { x: corridorX, y: b.y, z: b.z },
-    { x: b.x, y: b.y, z: b.z },
-    b,
-    to.pos,
-  ]);
+  return rampZ(
+    dedupe([
+      from.pos,
+      a,
+      { x: corridorX, y: a.y, z: a.z },
+      { x: corridorX, y: b.y, z: b.z },
+      { x: b.x, y: b.y, z: b.z },
+      b,
+      to.pos,
+    ]),
+  );
 }
 
 /**
@@ -153,10 +193,16 @@ export function splitFan(leaves, splitterPorts, { rootX, levelGap = 1000, z = 10
     const x = kids.length === 2 ? (kids[0].x + kids[1].x) / 2 : kids[1].x;
     const self = makeNode({ kind: 'splitter', x, y: rootY + level * levelGap, z, ports: splitterPorts });
     nodes.push(self);
-    for (const k of kids) {
-      const to = k.leaf ? k.leaf.port : nodePort(k.node, 'north');
+    // 每个出口只能用一次：先按孩子方位选，占了就退到垂直/反向的空口（出口只有 3 个，孩子最多 3 个）
+    const free = new Set(['south', 'west', 'east']);
+    for (const k of kids.sort((a, b) => a.x - b.x)) {
       const dx = k.x - x;
-      const dir = dx < -1e-6 ? 'west' : dx > 1e-6 ? 'east' : 'south';
+      const want = dx < -1e-6 ? 'west' : dx > 1e-6 ? 'east' : 'south';
+      const perp = want === 'south' ? (dx < 0 ? 'west' : 'east') : 'south';
+      const other = want === 'south' ? (dx < 0 ? 'east' : 'west') : want === 'west' ? 'east' : 'west';
+      const dir = [want, perp, other].find((d) => free.has(d));
+      free.delete(dir);
+      const to = k.leaf ? k.leaf.port : nodePort(k.node, 'north');
       const from = nodePort(self, dir);
       edges.push({
         from,
