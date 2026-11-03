@@ -1,8 +1,8 @@
 // M3 打样：一行 9 台铁棒 → 一行 9 台螺丝，中间一条宽走廊，9 根带子各占一条车道。
 // 目的只有一个：在游戏里验证带子能连上机器、物料能流过去。分流/合流和通用走线后面再做。
 import fs from 'node:fs';
-import { buildMachine, assemble, write, verify } from '../src/lib/blueprint.js';
-import { addBelts, manhattan, machinePorts } from '../src/lib/belt.js';
+import { buildMachine, assemble, write, verify, cloneSample } from '../src/lib/blueprint.js';
+import { addBelts, findBeltCrossings, manhattan, machinePorts } from '../src/lib/belt.js';
 
 const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
 const schema = JSON.parse(fs.readFileSync('src/data/schema.json', 'utf8'));
@@ -74,4 +74,54 @@ if (problems.length) {
   console.error(problems.join('\n'));
   process.exit(1);
 }
+console.log('回读自检通过');
+
+// ---- 第二张：1 进 3 出的分流器，验证均分与 z 落差（分流器口在 z=0，机器口在 z=100）----
+const SPLITTER_PATH =
+  '/Game/FactoryGame/Buildable/Factory/CA_Splitter/Build_ConveyorAttachmentSplitter.Build_ConveyorAttachmentSplitter_C';
+const splitterSample = schema.buildings?.[SPLITTER_PATH];
+if (!splitterSample) throw new Error('schema 里没有分流器样本');
+const splitter = {
+  ...cloneSample(splitterSample, { serial: (serial += 100), position: { x: 0, y: 900, z: 0 } }),
+  kind: 'splitter',
+};
+const feed = buildMachine(schema, game, { slug: SPEC.slug, recipe: SPEC.recipe, clock: 1, position: { x: 0, y: 0, z: 0 }, serial: (serial += 100) });
+const eaters = [-1600, 0, 1600].map((x) =>
+  buildMachine(schema, game, { slug: NEXT.slug, recipe: NEXT.recipe, clock: 1, position: { x, y: 1500, z: 0 }, serial: (serial += 100) }),
+);
+const at = (e, p) => ({ x: e.objects[0].transform.translation.x + p.x, y: e.objects[0].transform.translation.y + p.y, z: p.z });
+const sp = ports[SPLITTER_PATH];
+const splitLinks = [
+  {
+    // 送料：铁棒输出口 → 分流器输入口（一口进）
+    points: [at(feed, out.offset), at(splitter, sp.Input1)],
+    flow: 60,
+    from: { entity: feed, port: out.name },
+    to: { entity: splitter, port: 'Input1' },
+  },
+  // 三个出口各接一台螺丝机（Output1 朝 +x，Output2 朝 +y，Output3 朝 -y）
+  { points: [at(splitter, sp.Output1), { x: 1600, y: 900, z: 0 }, at(eaters[2], inp.offset)], from: { entity: splitter, port: 'Output1' }, to: { entity: eaters[2], port: inp.name } },
+  { points: [at(splitter, sp.Output2), at(eaters[1], inp.offset)], from: { entity: splitter, port: 'Output2' }, to: { entity: eaters[1], port: inp.name } },
+  { points: [at(splitter, sp.Output3), { x: -1600, y: 800, z: 0 }, at(eaters[0], inp.offset)], from: { entity: splitter, port: 'Output3' }, to: { entity: eaters[0], port: inp.name } },
+].map((l) => ({ ...l, flow: l.flow ?? 20 }));
+
+const splitBelts = addBelts(schema, game, { links: splitLinks, serial: () => (serial += 100) });
+const splitMachines = [feed, ...eaters];
+const crossings = findBeltCrossings(splitBelts.belts, splitMachines, game);
+if (splitBelts.problems.length || crossings.length) {
+  console.error([...splitBelts.problems, ...crossings.slice(0, 5)].join('\n'));
+  process.exit(1);
+}
+const splitBlue = assemble(schema, game, [...splitMachines, splitter, ...splitBelts.belts], {
+  bounds: { minX: -2600, maxX: 2600, minY: -1000, maxY: 2600 },
+});
+const splitOut = write(splitBlue);
+fs.writeFileSync('tmp/gen/m3-splitter.sbp', splitOut.sbp);
+fs.writeFileSync('tmp/gen/m3-splitter.sbpcfg', splitOut.cfg);
+const splitProblems = verify(schema, game, splitOut.sbp, splitOut.cfg, splitMachines, [splitter, ...splitBelts.belts]);
+if (splitProblems.length) {
+  console.error(splitProblems.join('\n'));
+  process.exit(1);
+}
+console.log(`分流器打样：机器 ${splitMachines.length} 台 / 带子 ${splitBelts.stats.belts} 根 → tmp/gen/m3-splitter.sbp`);
 console.log('回读自检通过');
