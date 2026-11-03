@@ -1,4 +1,4 @@
-// 从 FactorioLab CSV 生成一张蓝图（当前只摆机器，还没有带子/地基）。
+// 从 FactorioLab CSV 生成一张蓝图：机器 → 合流链 → 主干 → 分流树 → 下游，再接电、铺地基。
 // 用法: node scripts/gen.mjs [目标物品] [CSV路径]
 // 默认只取目标物品及其上游依赖，避免一眼生成 500 台机器的整厂。
 import fs from 'node:fs';
@@ -6,16 +6,19 @@ import path from 'node:path';
 import { parseFactoriolabCsv } from '../src/lib/csv.js';
 import { buildSpec } from '../src/lib/spec.js';
 import { layout, findOverlaps } from '../src/lib/layout.js';
-import { buildMachine, assemble, write, verify, FOUNDATION_CM } from '../src/lib/blueprint.js';
+import { buildMachine, assemble, write, verify, cloneSample, FOUNDATION_CM } from '../src/lib/blueprint.js';
 import { addPower } from '../src/lib/power.js';
 import { addFloor } from '../src/lib/foundation.js';
-import { addBelts, corridorRoute, findBeltCrossings, machinePorts } from '../src/lib/belt.js';
+import { addBelts, findBeltCrossings, machinePorts, rotatePort } from '../src/lib/belt.js';
+import { mergeChain, splitFan, trunkPath, dirOf } from '../src/lib/bus.js';
+import { splitTree, treeStats } from '../src/lib/splitter.js';
 
 const target = process.argv[2] ?? 'reinforced-iron-plate';
 const csvFile = process.argv[3] ?? 'doc/factoriolab_list.csv';
 
 const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
 const schema = JSON.parse(fs.readFileSync('src/data/schema.json', 'utf8'));
+const ports = JSON.parse(fs.readFileSync('src/data/ports.json', 'utf8'));
 const csv = parseFactoriolabCsv(fs.readFileSync(csvFile, 'utf8'));
 const { steps, problems } = buildSpec(csv, game);
 if (problems.length) {
@@ -61,81 +64,89 @@ const planSorted = [...plan].sort((a, b) => depthOf(a.item) - depthOf(b.item));
 const entries = planSorted.flatMap((s) =>
   Array.from({ length: s.count }, () => ({ item: s.item, slug: s.machine, recipe: s.recipe, clock: s.clock })),
 );
-const trial = layout(entries, game);
 
-// M3：先只做 1:1 的带子链路（两端都有可用端口），分流/合流后面再做
-const ports = JSON.parse(fs.readFileSync('src/data/ports.json', 'utf8'));
-const portsOf = (buildPath) => machinePorts(ports, buildPath);
-const world = (p, off) => ({ x: p.position.x + off.x, y: p.position.y + off.y, z: p.position.z + off.z });
+const ROW_WIDTH = 30000; // 一个物品一排，排宽放到 300 m（18 台冶炼器也就 22 m）
+const MERGER_PATH =
+  '/Game/FactoryGame/Buildable/Factory/CA_Merger/Build_ConveyorAttachmentMerger.Build_ConveyorAttachmentMerger_C';
+const SPLITTER_PATH =
+  '/Game/FactoryGame/Buildable/Factory/CA_Splitter/Build_ConveyorAttachmentSplitter.Build_ConveyorAttachmentSplitter_C';
+const mergerPorts = machinePorts(ports, MERGER_PATH).map((p) => rotatePort(p, 0));
+const splitterPorts = machinePorts(ports, SPLITTER_PATH).map((p) => rotatePort(p, 90));
 
-// 走廊车道：索引 -1 = 第一行上方，rows.length-1 = 最后一行下方
-const laneFor = (rows, aisleIndex) =>
-  aisleIndex < 0
-    ? rows[0].minY - 300
-    : aisleIndex >= rows.length - 1
-      ? rows.at(-1).maxY + 300
-      : (rows[aisleIndex].maxY + rows[aisleIndex + 1].minY) / 2;
+const portCache = new Map();
+const portsOf = (slug) => {
+  if (!portCache.has(slug)) portCache.set(slug, machinePorts(ports, game.machines[slug].buildPath));
+  return portCache.get(slug);
+};
 
-/** 每台机器最多用一遍端口；1:1 直连，上游不够就断在那里。 */
-function planLinks(placements, rows) {
-  const byItemAt = new Map();
-  for (const p of placements) {
-    if (!byItemAt.has(p.entry.item)) byItemAt.set(p.entry.item, []);
-    byItemAt.get(p.entry.item).push(p);
-  }
-  const usedOut = new Map();
-  const usedIn = new Map();
-  const takePort = (map, p, list) => {
-    const set = map.get(p) ?? new Set();
-    const port = list.find((x) => !set.has(x.name));
-    if (!port) return null;
-    set.add(port.name);
-    map.set(p, set);
-    return port;
+/** 单台机器的进出料速率（每分钟）：配方基准产能 × 时钟。 */
+const rates = (entry) => {
+  const r = game.recipes[entry.recipe];
+  const crafts = (60 / r.time) * entry.clock;
+  return {
+    ins: Object.entries(r.in).map(([item, n]) => ({ item, flow: n * crafts })),
+    outs: Object.entries(r.out).map(([item, n]) => ({ item, flow: n * crafts })),
   };
+};
 
-  const drafts = [];
-  for (const step of planSorted) {
-    const downs = byItemAt.get(step.item) ?? [];
-    for (const input of step.inputs) {
-      const upstream = byItem.get(input.item);
-      if (!upstream || upstream.raw) continue;
-      const outs = portsOf(upstream.machinePath).filter((p) => p.dir === 'out');
-      const ins = portsOf(step.machinePath).filter((p) => p.dir === 'in');
-      if (!outs.length || !ins.length) continue;
-      const ups = byItemAt.get(input.item) ?? [];
-      for (const down of downs) {
-        const up = ups.find((p) => outs.some((o) => !usedOut.get(p)?.has(o.name)));
-        if (!up) break;
-        const outPort = takePort(usedOut, up, outs);
-        const inPort = takePort(usedIn, down, ins);
-        if (!outPort || !inPort) break;
-        drafts.push({
-          up,
-          down,
-          outPort,
-          inPort,
-          aisleFrom: up.row, // 输出口朝 +y：下到本行下方的走廊
-          aisleTo: down.row - 1, // 输入口朝 -y：从目标行上方的走廊进来
-          flow: input.rate / downs.length,
-          start: world(up, outPort.offset),
-          end: world(down, inPort.offset),
-        });
+/**
+ * 总线规划（只定拓扑，不定坐标）：每个物品的每个下游行一条总线。
+ * 上游整台机器只分给一个下游行（按缺口贪心），避免同一台的产出被拆到两处。
+ */
+function planBuses(placements) {
+  const outlets = new Map();
+  const inlets = new Map();
+  const push = (map, key, v) => map.set(key, [...(map.get(key) ?? []), v]);
+  for (const p of placements) {
+    const out = portsOf(p.entry.slug).filter((x) => x.dir === 'out');
+    const inp = portsOf(p.entry.slug).filter((x) => x.dir === 'in');
+    const r = rates(p.entry);
+    r.outs.forEach((o, i) => {
+      if (!out[i]) throw new Error(`${p.entry.slug} 的产物 ${o.item} 没有对应的输出口`);
+      push(outlets, o.item, { p, portIndex: i, flow: o.flow });
+    });
+    r.ins.forEach((o, i) => {
+      if (!inp[i]) throw new Error(`${p.entry.slug} 的原料 ${o.item} 没有对应的输入口`);
+      push(inlets, o.item, { p, portIndex: i, flow: o.flow });
+    });
+  }
+
+  const buses = [];
+  for (const [item, outs] of outlets) {
+    const ins = inlets.get(item);
+    if (!ins?.length) continue; // 产物没人要（终端产品），先不接
+    const groups = [];
+    const byRow = new Map();
+    for (const leaf of ins) byRow.set(leaf.p.row, [...(byRow.get(leaf.p.row) ?? []), leaf]);
+    for (const [row, leaves] of [...byRow].sort((a, b) => a[0] - b[0])) {
+      groups.push({ item, row, leaves, producers: [], demand: leaves.reduce((n, l) => n + l.flow, 0), supply: 0 });
+    }
+    for (const o of [...outs].sort((a, b) => b.flow - a.flow)) {
+      let best = groups[0];
+      for (const g of groups) if (g.demand - g.supply > best.demand - best.supply) best = g;
+      best.producers.push(o);
+      best.supply += o.flow;
+    }
+    for (const g of groups) {
+      if (!g.producers.length) continue;
+      if (g.producers.some((p) => p.p.row >= g.row)) {
+        throw new Error(`${item} 的上游行不早于下游行 ${g.row}，布局顺序有问题`);
       }
+      buses.push({ ...g, depth: treeStats(splitTree(g.leaves)).depth });
     }
   }
-  return drafts;
+  return buses;
 }
 
-// 走廊宽度按"最挤的那条走廊"里同时存在的带子数定（每条带子 200 cm 一条车道）
-const trialLinks = planLinks(trial.placements, trial.rows);
-const aisleUse = new Map();
-for (const d of trialLinks) {
-  for (const a of new Set([d.aisleFrom, d.aisleTo])) aisleUse.set(a, (aisleUse.get(a) ?? 0) + 1);
-}
-const aisle = Math.max(600, ...[...aisleUse.values()].map((n) => n * 200 + 400));
+const trial = layout(entries, game, { rowWidth: ROW_WIDTH, breakOn: 'item' });
+const trialBuses = planBuses(trial.placements);
 
-const { placements, rows, bounds } = layout(entries, game, { aisle });
+// 走廊 r（行 r 与 r+1 之间）上半截放行 r 的合流链，下半截放行 r+1 的分流树
+const aisleDepths = new Map();
+for (const b of trialBuses) aisleDepths.set(b.row, Math.max(aisleDepths.get(b.row) ?? 0, b.depth));
+const aisleAt = (r) => 700 + (aisleDepths.get(r + 1) ?? 0) * 1000 + 1200;
+
+const { placements, rows, bounds } = layout(entries, game, { rowWidth: ROW_WIDTH, aisle: aisleAt, breakOn: 'item' });
 const overlaps = findOverlaps(placements);
 if (overlaps.length) {
   console.error(`布局自检失败：${overlaps.length} 对机器重叠，例如 ${overlaps[0].map((e) => e.slug).join(' × ')}`);
@@ -143,17 +154,20 @@ if (overlaps.length) {
 }
 
 let serial = 100000000;
-const built = placements.map((p) => ({
-  ...p,
-  machine: buildMachine(schema, game, {
-    slug: p.entry.slug,
-    recipe: p.entry.recipe,
-    clock: p.entry.clock,
-    position: p.position,
-    serial: (serial += 100),
+const built = placements.map((p) =>
+  Object.assign(p, {
+    machine: buildMachine(schema, game, {
+      slug: p.entry.slug,
+      recipe: p.entry.recipe,
+      clock: p.entry.clock,
+      position: p.position,
+      serial: (serial += 100),
+    }),
   }),
-}));
+);
 const machines = built.map((b) => b.machine);
+const busPlan = planBuses(placements);
+
 const power = addPower(schema, {
   machines,
   placements,
@@ -165,48 +179,107 @@ if (power.problems.length) {
   process.exit(1);
 }
 
-// 每条链路在走廊里占一条车道、在竖向通道里占一个槽位，互不重叠
-const drafts = planLinks(placements, rows);
-const aisleCount = new Map();
-for (const d of drafts) {
-  for (const a of new Set([d.aisleFrom, d.aisleTo])) aisleCount.set(a, (aisleCount.get(a) ?? 0) + 1);
-}
-const aisleSlot = new Map();
-const sideSlot = new Map([[1, 0], [-1, 0]]);
-const links = drafts.map((d) => {
-  const laneOffset = (aisleIndex) => {
-    const slot = aisleSlot.get(aisleIndex) ?? 0;
-    aisleSlot.set(aisleIndex, slot + 1);
-    return slot * 200 - ((aisleCount.get(aisleIndex) - 1) * 200) / 2;
-  };
-  const fromLaneY = laneFor(rows, d.aisleFrom) + laneOffset(d.aisleFrom);
-  const toLaneY =
-    d.aisleTo === d.aisleFrom ? fromLaneY : laneFor(rows, d.aisleTo) + laneOffset(d.aisleTo);
+// ---- 总线落地：合流链 → 主干（侧向竖井）→ 分流树 ----
+const nodeCache = new Map();
+const nodeEntity = (node) => {
+  if (nodeCache.has(node)) return nodeCache.get(node);
+  const isMerger = node.kind === 'merger';
+  const e = cloneSample(schema.buildings[isMerger ? MERGER_PATH : SPLITTER_PATH], {
+    serial: (serial += 100),
+    position: { x: node.x, y: node.y, z: node.z },
+    yaw: isMerger ? 0 : 90,
+  });
+  e.kind = node.kind;
+  e.slug = node.kind;
+  nodeCache.set(node, e);
+  return e;
+};
 
-  const rightX = bounds.maxX + 400;
-  const leftX = bounds.minX - 400;
-  const costRight = Math.abs(d.start.x - rightX) + Math.abs(d.end.x - rightX);
-  const costLeft = Math.abs(d.start.x - leftX) + Math.abs(d.end.x - leftX);
-  const side = costRight <= costLeft ? 1 : -1;
-  const corridorX = (side === 1 ? rightX : leftX) + side * sideSlot.get(side) * 200;
+const worldPort = (entity, port) => {
+  const t = entity.objects[0].transform.translation;
+  return {
+    name: port.name,
+    pos: { x: t.x + port.offset.x, y: t.y + port.offset.y, z: t.z + port.offset.z },
+    dir: dirOf(port.facing),
+    entity,
+  };
+};
+
+const links = [];
+const nodes = [];
+const sideSlot = new Map([[1, 0], [-1, 0]]);
+for (const bus of busPlan) {
+  const producers = bus.producers.map((o) => {
+    const entity = o.p.machine;
+    return { port: worldPort(entity, portsOf(o.p.entry.slug).filter((x) => x.dir === 'out')[o.portIndex]), flow: o.flow };
+  });
+  const leaves = bus.leaves.map((l) => {
+    const entity = l.p.machine;
+    return { port: worldPort(entity, portsOf(l.p.entry.slug).filter((x) => x.dir === 'in')[l.portIndex]), flow: l.flow };
+  });
+
+  const merge = mergeChain(producers, mergerPorts);
+  nodes.push(...merge.nodes);
+  const fan = splitFan(leaves, splitterPorts);
+  nodes.push(...fan.nodes);
+
+  // 竖井：合流链出口朝东，所以走布局右侧；出口朝西就左侧
+  const side = merge.out.dir === 'west' ? -1 : 1;
+  const corridorX = (side === 1 ? bounds.maxX + 800 : bounds.minX - 800) + side * sideSlot.get(side) * 400;
   sideSlot.set(side, sideSlot.get(side) + 1);
 
-  return {
-    points: corridorRoute(d.start, d.end, { fromLaneY, toLaneY, corridorX }),
-    flow: d.flow,
-    from: { entity: built[placements.indexOf(d.up)].machine, port: d.outPort.name },
-    to: { entity: built[placements.indexOf(d.down)].machine, port: d.inPort.name },
-  };
-});
-const corridorPad = Math.max(sideSlot.get(1), sideSlot.get(-1)) * 200 + 400;
+  const all = [...merge.edges, ...fan.edges];
+  for (const e of all) {
+    links.push({
+      points: e.points,
+      flow: e.flow,
+      from: { entity: e.from.node ? nodeEntity(e.from.node) : e.from.entity, port: e.from.name },
+      to: { entity: e.to.node ? nodeEntity(e.to.node) : e.to.entity, port: e.to.name },
+    });
+  }
+  links.push({
+    points: trunkPath(merge.out, fan.root, corridorX),
+    flow: bus.supply,
+    from: { entity: merge.out.node ? nodeEntity(merge.out.node) : merge.out.entity, port: merge.out.name },
+    to: { entity: nodeEntity(fan.root.node), port: fan.root.name },
+  });
+}
 
 const beltResult = addBelts(schema, game, { links, serial: () => (serial += 100) });
+const overCapacity = links.filter((l) => l.flow > l.speed + 1e-6);
+if (overCapacity.length) {
+  console.error(`有 ${overCapacity.length} 条链路超过最高级传送带：${overCapacity[0].flow.toFixed(1)}/min`);
+  process.exit(1);
+}
+
+// 节点自检：不许落在机器占地里，节点之间也不许挤在一起
+const nodeProblems = [];
+for (const n of nodes) {
+  for (const b of built) {
+    const a = b.aabb;
+    if (n.x > a.minX - 100 && n.x < a.maxX + 100 && n.y > a.minY - 100 && n.y < a.maxY + 100) {
+      nodeProblems.push(`${n.kind}（${n.x},${n.y}）压在 ${b.entry.slug} 上`);
+    }
+  }
+  for (const m of nodes) {
+    if (m === n) continue;
+    if (Math.abs(m.x - n.x) < 300 && Math.abs(m.y - n.y) < 300) {
+      nodeProblems.push(`节点 ${n.kind}（${n.x},${n.y}）与 ${m.kind}（${m.x},${m.y}）太近`);
+    }
+  }
+}
+if (nodeProblems.length) {
+  console.error(`物流节点有问题：\n  ${nodeProblems.slice(0, 5).join('\n  ')}`);
+  process.exit(1);
+}
+
 const crossings = findBeltCrossings(beltResult.belts, machines, game);
 if (beltResult.problems.length || crossings.length) {
   console.error(`走带有问题：\n  ${[...beltResult.problems, ...crossings.slice(0, 5)].join('\n  ')}`);
   process.exit(1);
 }
 
+const corridorPad = Math.max(sideSlot.get(1), sideSlot.get(-1)) * 400 + 800;
 const floor = addFloor(schema, {
   bounds: {
     minX: bounds.minX - corridorPad,
@@ -217,12 +290,20 @@ const floor = addFloor(schema, {
   serial: () => (serial += 100),
 });
 
-const entities = [...machines, ...power.poles, ...power.wires, ...beltResult.belts, ...floor.tiles];
+const entities = [
+  ...machines,
+  ...power.poles,
+  ...power.wires,
+  ...nodes.map(nodeEntity),
+  ...beltResult.belts,
+  ...floor.tiles,
+];
 const blueprint = assemble(schema, game, entities, { bounds: floor.bounds });
 const { sbp, cfg } = write(blueprint);
 const verifyProblems = verify(schema, game, sbp, cfg, machines, [
   ...power.poles,
   ...power.wires,
+  ...nodes.map(nodeEntity),
   ...beltResult.belts,
   ...floor.tiles,
 ]);
@@ -242,7 +323,12 @@ console.log(
   `\n占地 ${cells(floor.bounds.maxX - floor.bounds.minX)} × ${cells(floor.bounds.maxY - floor.bounds.minY)} 格（${((floor.bounds.maxX - floor.bounds.minX) / 100).toFixed(0)} × ${((floor.bounds.maxY - floor.bounds.minY) / 100).toFixed(0)} m）`,
 );
 console.log(`电线杆 ${power.stats.poles} 根 / 电线 ${power.stats.wires} 根 / 地基 ${floor.stats.tiles} 块（${floor.stats.columns}×${floor.stats.rows}）`);
-console.log(`机器 ${rows.length} 行 / 走廊宽 ${(aisle / 100).toFixed(1)} m（最挤 ${Math.max(...aisleUse.values())} 根带子）`);
+console.log(`机器 ${rows.length} 行 / 总线 ${busPlan.length} 条（合流器 ${nodes.filter((n) => n.kind === 'merger').length} 台 / 分流器 ${nodes.filter((n) => n.kind === 'splitter').length} 台）`);
+for (const b of busPlan) {
+  console.log(
+    `  ${b.item.padEnd(22)} 上游 ${String(b.producers.length).padStart(2)} 台 → 下游 ${String(b.leaves.length).padStart(2)} 口（第 ${b.row} 行，${b.supply.toFixed(0)}/${b.demand.toFixed(1)} 每分钟，树深 ${b.depth}）`,
+  );
+}
 console.log(
   `传送带 ${beltResult.stats.belts} 根（${Object.entries(beltResult.stats.levels).map(([k, v]) => `Mk${k}×${v}`).join(' ')}）/ 总长 ${(beltResult.stats.length / 100).toFixed(0)} m / ${links.length} 条链路`,
 );

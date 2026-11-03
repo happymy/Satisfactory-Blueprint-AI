@@ -14,7 +14,7 @@ const snapUp = (v) => Math.ceil(v / GRID - 1e-9) * GRID;
  * @param {{rowWidth?: number, aisle?: number, gap?: number}} opts 单位 cm
  * @returns {{placements: {entry: object, position: {x: number, y: number, z: number}, aabb: object}[], bounds: {minX, minY, maxX, maxY}}}
  */
-export function layout(entries, game, { rowWidth = 6000, aisle = 600, gap = 200 } = {}) {
+export function layout(entries, game, { rowWidth = 6000, aisle = 600, gap = 200, breakOn = null } = {}) {
   const placements = [];
   const rows = [];
   const aisleAt = typeof aisle === 'function' ? aisle : () => aisle;
@@ -23,6 +23,14 @@ export function layout(entries, game, { rowWidth = 6000, aisle = 600, gap = 200 
   let rowDepth = 0;
   let maxX = 0;
   let row = 0;
+  let group = null;
+
+  const newRow = () => {
+    cursorX = 0;
+    cursorY = snapUp(cursorY + rowDepth + aisleAt(row));
+    rowDepth = 0;
+    row += 1;
+  };
 
   for (const entry of entries) {
     const c = game.machines[entry.slug]?.clearance;
@@ -33,12 +41,11 @@ export function layout(entries, game, { rowWidth = 6000, aisle = 600, gap = 200 
     const w = max.x - min.x;
     const d = max.y - min.y;
 
-    if (cursorX > 0 && cursorX + w > rowWidth) {
-      cursorX = 0;
-      cursorY = snapUp(cursorY + rowDepth + aisleAt(row));
-      rowDepth = 0;
-      row += 1;
-    }
+    // 换物品就换行：一个物品一排，物流才好在排与排之间走
+    if (breakOn && group !== null && entry[breakOn] !== group && cursorX > 0) newRow();
+    group = entry[breakOn] ?? group;
+
+    if (cursorX > 0 && cursorX + w > rowWidth) newRow();
 
     // 让 AABB 的左下角正好落在游标上
     const position = { x: cursorX - min.x, y: cursorY - min.y, z: 0 };

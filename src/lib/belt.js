@@ -264,12 +264,14 @@ export function machinePorts(ports, buildPath) {
   return Object.entries(list)
     .filter(([name]) => !/pipe|hyper/i.test(name))
     .map(([name, offset]) => {
-      // 端口朝向 = 局部坐标里"从建筑原点指向端口"的方向（机器与分流器的口都在轴向上）
-      const len = Math.hypot(offset.x, offset.y);
+      // 端口朝向：机器/分流器的带子口都在 ±x / ±y 面上，取偏移里更长的轴（端口可能不在正中）
+      const ax = Math.abs(offset.x) >= Math.abs(offset.y);
       return {
         name,
         offset,
-        facing: len < 1e-6 ? { x: 0, y: 0 } : { x: offset.x / len, y: offset.y / len },
+        facing: ax
+          ? { x: Math.sign(offset.x), y: 0 }
+          : { x: 0, y: Math.sign(offset.y) },
         dir: /out/i.test(name) ? 'out' : 'in',
       };
     });
