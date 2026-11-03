@@ -1,0 +1,315 @@
+// 平面大蓝图：一个产品一个分块，分块之间**不连**任何东西（传送带/管道/电线都不接）。
+//
+// 分块直接复用游戏里已有的小蓝图（冶炼器x5、构造器x3、组装器x3…），整块搬进来：
+// 改名（实例名全局唯一）+ 平移，块内自带的东西原样保留；模板里没铺地板的块补一层地板。
+// 块的顺序 = 配方依赖顺序（上游在前），按行摆放。
+// 用法: node scripts/gen-flat.mjs <CSV路径> [--name flat] [--width 400] [--gap 12] [--dir 蓝图目录]
+import fs from 'node:fs';
+import path from 'node:path';
+import { Parser } from '@etothepii/satisfactory-file-parser';
+import { parseFactoriolabCsv } from '../src/lib/csv.js';
+import { buildSpec } from '../src/lib/spec.js';
+import { buildMachine, assemble, write } from '../src/lib/blueprint.js';
+import { addFloor } from '../src/lib/foundation.js';
+
+const argOf = (name, fallback = null) => {
+  const at = process.argv.indexOf(`--${name}`);
+  return at > 0 ? process.argv[at + 1] : fallback;
+};
+
+const csvFile = process.argv[2];
+if (!csvFile) {
+  console.error('用法: node scripts/gen-flat.mjs <CSV路径> [--name flat] [--width 400] [--gap 12] [--dir 蓝图目录]');
+  process.exit(1);
+}
+const name = argOf('name', 'flat');
+const gap = Math.round(Number(argOf('gap', '12')) * 100);
+const dir = argOf('dir', 'C:\\Users\\GAME\\AppData\\Local\\FactoryGame\\Saved\\SaveGames\\blueprints\\satble test2');
+
+const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
+const schema = JSON.parse(fs.readFileSync('src/data/schema.json', 'utf8'));
+
+// 机器类型 → 可复用的现成小蓝图（每块几台由蓝图里实际有几台决定）
+const TEMPLATES = {
+  smelter: ['1 冶炼器x5.sbp', '1 冶炼器x3.sbp', '1 冶炼器.sbp'],
+  foundry: ['2 铸造器x3.sbp', '2 铸造器.sbp'],
+  'constructor-id': ['3 构造器x3.sbp', '3 构造器.sbp'],
+  assembler: ['4 组装器x3.sbp', '4 组装器.sbp'],
+  manufacturer: ['5 制造器.sbp'],
+  refinery: ['6 精炼厂 x3.sbp', '6 精炼厂.sbp'],
+  blender: ['7 搅拌器.sbp'],
+  packager: ['8 灌装机.sbp'],
+  'particle-accelerator': ['粒子加速站 可垂直堆叠 5级传送带.sbp'],
+  converter: ['激发态光子物质.sbp'],
+};
+
+let serialNo = 100000;
+const serial = () => serialNo++;
+const PREFIX = 'Persistent_Level:PersistentLevel.';
+const toAB = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+
+const csv = parseFactoriolabCsv(fs.readFileSync(csvFile, 'utf8'));
+const { steps, problems } = buildSpec(csv, game);
+if (problems.length) {
+  console.error(`生产计划有问题：\n  ${problems.join('\n  ')}`);
+  process.exit(1);
+}
+
+const byItem = new Map(steps.map((s) => [s.item, s]));
+const depth = new Map();
+const depthOf = (item) => {
+  if (depth.has(item)) return depth.get(item);
+  const s = byItem.get(item);
+  if (!s || s.raw) return 0;
+  depth.set(item, 0);
+  const d = 1 + Math.max(0, ...s.inputs.map((i) => depthOf(i.item)));
+  depth.set(item, d);
+  return d;
+};
+// 采矿/抽水要落在矿脉和液面上，不进蓝图
+const plan = steps.filter((s) => !s.raw).sort((a, b) => depthOf(a.item) - depthOf(b.item) || a.item.localeCompare(b.item));
+
+const machineClass = (slug) => game.machines[slug].buildPath.split('.').pop();
+// typePath → 净空盒，用来算模板的真实占地（机器原点只是中心，实体比它大）
+const clearanceOf = new Map();
+for (const m of Object.values(game.machines)) {
+  if (m.buildPath && m.clearance) clearanceOf.set(m.buildPath, m.clearance);
+}
+const cache = new Map();
+function loadTemplate(file, slug) {
+  const key = `${file}|${slug}`;
+  if (cache.has(key)) return cache.get(key);
+  const full = path.join(dir, file);
+  if (!fs.existsSync(full)) throw new Error(`找不到模板蓝图 ${full}`);
+  const cfg = full.replace(/\.sbp$/i, '.sbpcfg');
+  const bp = Parser.ParseBlueprintFiles(
+    path.basename(full, '.sbp'),
+    toAB(fs.readFileSync(full)),
+    toAB(fs.readFileSync(cfg)),
+    { throwErrors: true },
+  );
+  const cls = machineClass(slug);
+  const actors = bp.objects.filter((o) => o.transform);
+  const count = actors.filter((o) => (o.typePath ?? '').endsWith(`.${cls}`)).length;
+  // 包围盒：带子按样条点算（否则长带子被算短），机器按净空盒算（否则相邻块会压在一起）
+  const xs = [];
+  const ys = [];
+  for (const o of bp.objects) {
+    const t = o.transform?.translation;
+    if (!t) continue;
+    const pts = o.properties?.mSplineData?.values;
+    if (pts?.length) {
+      for (const v of pts) {
+        const l = v.properties.Location.value;
+        xs.push(t.x + l.x);
+        ys.push(t.y + l.y);
+      }
+      continue;
+    }
+    const c = clearanceOf.get(o.typePath);
+    // 地基原点也在中心、边长 800，会探出机器包围盒 400
+    const isFloor = (o.typePath ?? '').includes('/Foundation/');
+    const hx = c ? Math.max(Math.abs(c.min.x), Math.abs(c.max.x)) * 100 : isFloor ? 400 : 100;
+    const hy = c ? Math.max(Math.abs(c.min.y), Math.abs(c.max.y)) * 100 : isFloor ? 400 : 100;
+    xs.push(t.x - hx, t.x + hx);
+    ys.push(t.y - hy, t.y + hy);
+  }
+  const hasFloor = bp.objects.some((o) => (o.typePath ?? '').includes('/Foundation/'));
+  const tpl = {
+    file,
+    objects: bp.objects,
+    count,
+    minX: Math.min(...xs),
+    minY: Math.min(...ys),
+    maxX: Math.max(...xs),
+    maxY: Math.max(...ys),
+    hasFloor,
+    maxZ: Math.max(...bp.objects.filter((o) => o.transform).map((o) => o.transform.translation.z)),
+  };
+  if (!count) throw new Error(`${file} 里没有 ${cls}`);
+  cache.set(key, tpl);
+  return tpl;
+}
+
+// 每种机器按"块内台数"贪心：优先用刚好装得下的最大块，余数用小块，实在不够就整块超配
+const blocks = [];
+const skipped = [];
+const extra = [];
+for (const step of plan) {
+  const files = TEMPLATES[step.machine];
+  let left = step.count;
+  if (!files) {
+    // 既没有现成蓝图、schema 里也没有样本（核电站/量子编码器）：这一块做不出来，跳过并报出来
+    if (!schema.machines[game.machines[step.machine].buildPath]) {
+      skipped.push(`${step.item}（${step.machine} ×${step.count}）`);
+      continue;
+    }
+    blocks.push({ step, plain: true, n: step.count });
+    continue;
+  }
+  const tpls = files.map((f) => loadTemplate(f, step.machine)).sort((a, b) => b.count - a.count);
+  while (left > 0) {
+    const pick = tpls.find((t) => t.count <= left) ?? tpls.at(-1);
+    blocks.push({ step, tpl: pick });
+    left -= pick.count;
+    if (left < 0) extra.push(`${step.item} +${-left}`);
+  }
+}
+
+// ---- 摆放：按依赖顺序一行一行排 ----
+const pad = 300; // 块四周预留（带子样条可能略微探出包围盒）
+const sizeOf = (b) =>
+  b.plain
+    ? { w: 1600, d: 1600 }
+    : { w: b.tpl.maxX - b.tpl.minX + 2 * pad, d: b.tpl.maxY - b.tpl.minY + 2 * pad };
+const total = blocks.reduce((n, b) => n + (sizeOf(b).w + gap) * (sizeOf(b).d + gap), 0);
+const width = Math.round(Number(argOf('width', String(Math.ceil(Math.sqrt(total) / 100)))) * 100);
+
+const entries = [];
+let cursorX = 0;
+let cursorY = 0;
+let shelfDepth = 0;
+for (const b of blocks) {
+  const { w, d } = sizeOf(b);
+  if (cursorX > 0 && cursorX + w > width) {
+    cursorX = 0;
+    cursorY += shelfDepth + gap;
+    shelfDepth = 0;
+  }
+  const bx = cursorX + pad;
+  const by = cursorY + pad;
+  if (b.plain) {
+    // 没有现成蓝图：按 schema 直接摆机台（同样不接任何东西）
+    const objs = [];
+    for (let i = 0; i < b.n; i++) {
+      const m = buildMachine(schema, game, {
+        slug: b.step.machine,
+        recipe: b.step.recipe,
+        clock: b.step.clock,
+        position: { x: bx + (i % 3) * 1400, y: by + Math.floor(i / 3) * 1400, z: 0 },
+        serial: serial(),
+      });
+      objs.push(...m.objects);
+    }
+    entries.push({ objects: objs, bounds: { minX: bx, minY: by, maxX: bx + w, maxY: by + d } });
+  } else {
+    const t = b.tpl;
+    const dx = bx - t.minX;
+    const dy = by - t.minY;
+    const map = new Map();
+    for (const o of t.objects) {
+      const old = o.instanceName;
+      const cls = old.slice(old.lastIndexOf('.') + 1).replace(/_\d+$/, '');
+      map.set(old, `${PREFIX}${cls}_${serial()}`);
+    }
+    const rewrite = (v) => {
+      if (typeof v === 'string') {
+        if (!v.startsWith(PREFIX)) return v;
+        const head = v.slice(PREFIX.length).split('.')[0];
+        return map.get(PREFIX + head) ?? v;
+      }
+      if (Array.isArray(v)) return v.map(rewrite);
+      if (v && typeof v === 'object') {
+        for (const k of Object.keys(v)) v[k] = rewrite(v[k]);
+        return v;
+      }
+      return v;
+    };
+    // 模板存的是旧版背包条目（legacyItemStateActor），按新版序列化会崩；统一转成新版空状态
+    const normalizeItemState = (v) => {
+      if (!v || typeof v !== 'object') return;
+      if (v.itemReference && v.legacyItemStateActor !== undefined) {
+        v.itemState = { hasValidStruct: false };
+        delete v.legacyItemStateActor;
+      }
+      for (const x of Object.values(v)) normalizeItemState(x);
+    };
+    const objs = t.objects.map((o) => {
+      const c = structuredClone(o);
+      normalizeItemState(c.properties);
+      normalizeItemState(c.specialProperties);
+      c.instanceName = map.get(o.instanceName);
+      if (c.parentEntityName) c.parentEntityName = map.get(c.parentEntityName) ?? c.parentEntityName;
+      rewrite(c);
+      if (c.transform) {
+        c.transform.translation.x += dx;
+        c.transform.translation.y += dy;
+      }
+      return c;
+    });
+    // 块内机器统一写成本工段的配方与时钟（模板里存的是它当初存档的配方）
+    const rec = game.recipes[b.step.recipe];
+    for (const o of objs) {
+      if (!o.transform || !(o.typePath ?? '').endsWith(`.${machineClass(b.step.machine)}`)) continue;
+      if (o.properties.mCurrentRecipe) o.properties.mCurrentRecipe.value = { levelName: '', pathName: rec.path };
+      if (o.properties.mPendingPotential) o.properties.mPendingPotential.value = b.step.clock;
+    }
+    entries.push({ objects: objs, bounds: { minX: bx, minY: by, maxX: bx + w, maxY: by + d }, tpl: t });
+  }
+  cursorX += w + gap;
+  shelfDepth = Math.max(shelfDepth, d);
+}
+
+const bounds = {
+  minX: Math.min(...entries.map((e) => e.bounds.minX)),
+  minY: Math.min(...entries.map((e) => e.bounds.minY)),
+  maxX: Math.max(...entries.map((e) => e.bounds.maxX)),
+  maxY: Math.max(...entries.map((e) => e.bounds.maxY)),
+};
+
+// 模板自己没铺地板的块补一层（有地板的块保持原样，免得盖两层）
+const floors = [];
+for (const e of entries) {
+  if (e.tpl?.hasFloor) continue;
+  floors.push(addFloor(schema, { bounds: e.bounds, base: 0, serial }));
+}
+const allEntries = [...entries, ...floors.flatMap((f) => f.tiles)];
+
+const maxZ = Math.max(0, ...entries.flatMap((e) => e.objects.filter((o) => o.transform).map((o) => o.transform.translation.z)));
+const blueprint = assemble(schema, game, allEntries, { bounds, z: Math.ceil(maxZ / 800) + 1 });
+const { sbp, cfg } = write(blueprint);
+fs.mkdirSync('tmp/gen', { recursive: true });
+const out = `tmp/gen/${name}.sbp`;
+fs.writeFileSync(out, sbp);
+fs.writeFileSync(out.replace(/\.sbp$/, '.sbpcfg'), cfg);
+
+// ---- 自检 ----
+const back = Parser.ParseBlueprintFiles(name, toAB(sbp), toAB(cfg), { throwErrors: true });
+const backNames = new Set(back.objects.map((o) => o.instanceName));
+const refs = new Set();
+const collect = (v) => {
+  if (!v || typeof v !== 'object') return;
+  if (typeof v.pathName === 'string' && v.pathName.startsWith(PREFIX)) refs.add(v.pathName);
+  for (const x of Object.values(v)) collect(x);
+};
+for (const o of back.objects) {
+  collect(o.properties);
+  collect(o.specialProperties);
+}
+const dangling = [...refs].filter((r) => !backNames.has(PREFIX + r.slice(PREFIX.length).split('.')[0]));
+const dup = back.objects.length - backNames.size;
+const bad = [];
+// 块之间不许压占（摆放按包围盒排，这里验证一遍）
+for (let i = 0; i < entries.length; i++) {
+  for (let j = i + 1; j < entries.length; j++) {
+    const a = entries[i].bounds;
+    const b = entries[j].bounds;
+    if (a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY) {
+      bad.push(`分块 ${i}（${entries[i].step.item}）与 ${j}（${entries[j].step.item}）压占`);
+    }
+  }
+}
+if (back.objects.length !== blueprint.objects.length) bad.push(`对象数 ${back.objects.length} ≠ ${blueprint.objects.length}`);
+if (dup) bad.push(`实例名重复 ${dup} 个`);
+if (dangling.length) bad.push(`悬空引用 ${dangling.length} 个（${dangling.slice(0, 2).join(' , ')}）`);
+
+console.log(`分块 ${blocks.length} 个 → ${Math.round((bounds.maxX - bounds.minX + 2 * gap) / 100)}×${Math.round((bounds.maxY - bounds.minY + 2 * gap) / 100)} m`);
+console.log(`模板 ${cache.size} 种 / 对象 ${back.objects.length} / 地板 ${floors.reduce((n, f) => n + f.tiles.length, 0)} 块`);
+if (skipped.length) console.warn(`跳过 ${skipped.length} 个工段（没有可用样本）：\n  ${skipped.join('\n  ')}`);
+if (extra.length) console.warn(`整块超配：${extra.join(' , ')}（多出来的机器会按同一配方跑，产量略高）`);
+if (bad.length) {
+  console.error(`自检失败：\n  ${bad.join('\n  ')}`);
+  process.exit(1);
+}
+console.log(`对象 ${back.objects.length} → ${out}`);
+console.log('回读自检通过');
