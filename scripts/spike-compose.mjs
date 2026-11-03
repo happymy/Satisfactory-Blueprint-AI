@@ -26,6 +26,8 @@ const bp = Parser.ParseBlueprintFiles(
 
 const source = bp.objects.find((o) => o.typePath.includes('Build_SmelterMk1'));
 if (!source) throw new Error('样本里找不到 SmelterMk1，换一个样本');
+// 只克隆"已经配好配方"的机器，并且只改已有属性的值——绝不在克隆体上凭空新增字段
+if (!source.properties.mCurrentRecipe) throw new Error('源机器没有 mCurrentRecipe，请换一个已配置配方的样本');
 
 const maxId = Math.max(
   ...bp.objects.map((o) => Number(o.instanceName.match(/_(\d+)$/)?.[1] ?? 0)),
@@ -48,25 +50,18 @@ const actor = clones[0];
 actor.transform.translation.x += 1600; // 往 +X 挪 4 格地基
 // 新实体不接线：清掉所有对外连接引用
 for (const o of clones) delete o.properties?.mConnectedComponent;
-actor.properties.mCurrentRecipe = {
-  type: 'ObjectProperty',
-  name: 'mCurrentRecipe',
-  propertyTagType: { name: 'ObjectProperty', children: [] },
-  value: { levelName: '', pathName: recipePath },
-};
-actor.properties.mPendingPotential = {
-  type: 'FloatProperty',
-  name: 'mPendingPotential',
-  propertyTagType: { name: 'FloatProperty', children: [] },
-  value: 0.5,
-};
+// 克隆体已带 mCurrentRecipe / mPendingPotential，这里只改值
+actor.properties.mCurrentRecipe.value.pathName = recipePath;
+if (actor.properties.mPendingPotential) actor.properties.mPendingPotential.value = 0.5;
 
 // 插在源实体之后，保持 actor 先于组件的顺序
 const insertAt = bp.objects.indexOf(sourceBlock[sourceBlock.length - 1]) + 1;
 bp.objects.splice(insertAt, 0, ...clones);
 
 console.log(`复制 ${source.instanceName} → ${newName}`);
-console.log(`组件 ${clones.length - 1} 个，位置 x+1600，配方 ${recipePath.split('/').pop()}，时钟 50%`);
+console.log(
+  `组件 ${clones.length - 1} 个，位置 x+1600，配方 ${recipePath.split('/').pop()}，时钟 ${actor.properties.mPendingPotential ? '50%' : '（源机器无此字段，未改）'}`,
+);
 
 let headerOut;
 const chunks = [];
