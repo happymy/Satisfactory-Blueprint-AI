@@ -123,7 +123,10 @@ export function mergeChain(producers, mergerPorts, { y, z = 100 } = {}) {
   if (list.length === 1) return { nodes, edges, out: list[0].port, y: chainY };
 
   for (let i = 1; i < list.length; i++) {
-    const node = makeNode({ kind: 'merger', x: list[i].port.pos.x, y: chainY, z, ports: mergerPorts });
+    // 同一个物品可能分布在多层多排，两台上游的 x 可能完全一样 → 节点会叠在一起，往东挪开
+    let x = list[i].port.pos.x;
+    while (nodes.some((n) => Math.abs(n.x - x) < 300)) x += 400;
+    const node = makeNode({ kind: 'merger', x, y: chainY, z, ports: mergerPorts });
     nodes.push(node);
     const west = nodePort(node, 'west');
     const prev = i === 1 ? list[0].port : nodePort(nodes[i - 2], 'east');
@@ -215,6 +218,8 @@ export function splitFan(leaves, splitterPorts, { rootX, levelGap = 1000, z = 10
   };
 
   const out = place(tree, 0);
+  // 只有一台下游：不用分流器，主干直接接机器口
+  if (out.leaf) return { nodes: [], edges: [], root: out.leaf.port, depth: 0, rootY };
   // 根节点的输入朝北，由主干从侧向通道送进来
   return { nodes, edges, root: nodePort(out.node, 'north'), depth: stats.depth, rootY };
 }

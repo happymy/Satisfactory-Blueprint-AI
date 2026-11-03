@@ -11,22 +11,26 @@ const snapUp = (v) => Math.ceil(v / GRID - 1e-9) * GRID;
 /**
  * @param {{slug: string, clock: number, recipe: string}[]} entries 每台一份（同一工段复制 count 份）
  * @param {{machines: object}} game
- * @param {{rowWidth?: number, aisle?: number, gap?: number}} opts 单位 cm
+ * @param {{rowWidth?: number, aisle?: number, gap?: number, originX?: number, layer?: number, baseZ?: number}} opts 单位 cm
  * @returns {{placements: {entry: object, position: {x: number, y: number, z: number}, aabb: object}[], bounds: {minX, minY, maxX, maxY}}}
  */
-export function layout(entries, game, { rowWidth = 6000, aisle = 600, gap = 200, breakOn = null } = {}) {
+export function layout(
+  entries,
+  game,
+  { rowWidth = 6000, aisle = 600, gap = 200, breakOn = null, originX = 0, layer = 0, baseZ = 0 } = {},
+) {
   const placements = [];
   const rows = [];
   const aisleAt = typeof aisle === 'function' ? aisle : () => aisle;
-  let cursorX = 0;
+  let cursorX = originX;
   let cursorY = 0;
   let rowDepth = 0;
-  let maxX = 0;
+  let maxX = originX;
   let row = 0;
   let group = null;
 
   const newRow = () => {
-    cursorX = 0;
+    cursorX = originX;
     cursorY = snapUp(cursorY + rowDepth + aisleAt(row));
     rowDepth = 0;
     row += 1;
@@ -42,22 +46,22 @@ export function layout(entries, game, { rowWidth = 6000, aisle = 600, gap = 200,
     const d = max.y - min.y;
 
     // 换物品就换行：一个物品一排，物流才好在排与排之间走
-    if (breakOn && group !== null && entry[breakOn] !== group && cursorX > 0) newRow();
+    if (breakOn && group !== null && entry[breakOn] !== group && cursorX > originX) newRow();
     group = entry[breakOn] ?? group;
 
-    if (cursorX > 0 && cursorX + w > rowWidth) newRow();
+    if (cursorX > originX && cursorX + w > originX + rowWidth) newRow();
 
     // 让 AABB 的左下角正好落在游标上
-    const position = { x: cursorX - min.x, y: cursorY - min.y, z: 0 };
+    const position = { x: cursorX - min.x, y: cursorY - min.y, z: baseZ };
     const aabb = {
       minX: cursorX,
       minY: cursorY,
       maxX: cursorX + w,
       maxY: cursorY + d,
-      minZ: min.z,
-      maxZ: max.z,
+      minZ: baseZ + min.z,
+      maxZ: baseZ + max.z,
     };
-    placements.push({ entry, position, aabb, row });
+    placements.push({ entry, position, aabb, row, layer, baseZ });
     rows[row] ??= { row, minY: Infinity, maxY: -Infinity };
     rows[row].minY = Math.min(rows[row].minY, aabb.minY);
     rows[row].maxY = Math.max(rows[row].maxY, aabb.maxY);
@@ -70,7 +74,7 @@ export function layout(entries, game, { rowWidth = 6000, aisle = 600, gap = 200,
   return {
     placements,
     rows,
-    bounds: { minX: 0, minY: 0, maxX, maxY: cursorY + rowDepth },
+    bounds: { minX: originX, minY: 0, maxX, maxY: cursorY + rowDepth },
   };
 }
 

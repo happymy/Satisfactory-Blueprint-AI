@@ -87,7 +87,7 @@ export function buildMachine(schema, game, { slug, recipe, clock, position, seri
 }
 
 /** 拼 header：建造材料、配方引用、尺寸。有布局包围盒就按包围盒算，否则按机器原点跨度加两格余量。 */
-export function assemble(schema, game, entries, { z = 12, bounds } = {}) {
+export function assemble(schema, game, entries, { z = 12, bounds, size = null } = {}) {
   const objects = entries.flatMap((e) => e.objects);
   // 配方引用直接取自每个实体的 mBuiltWithRecipe：机器、电线杆、电线都走同一套
   const recipePaths = new Set(
@@ -108,11 +108,13 @@ export function assemble(schema, game, entries, { z = 12, bounds } = {}) {
   const ys = objects.filter((o) => o.transform).map((o) => o.transform.translation.y);
   const spanX = bounds ? bounds.maxX - bounds.minX : Math.max(...xs) - Math.min(...xs) + 2 * FOUNDATION_CM;
   const spanY = bounds ? bounds.maxY - bounds.minY : Math.max(...ys) - Math.min(...ys) + 2 * FOUNDATION_CM;
-  header.designerDimension = {
-    x: Math.max(4, Math.ceil(spanX / FOUNDATION_CM) + 2),
-    y: Math.max(4, Math.ceil(spanY / FOUNDATION_CM) + 2),
-    z,
-  };
+  header.designerDimension = size
+    ? { x: size.x, y: size.y, z: size.z }
+    : {
+        x: Math.max(4, Math.ceil(spanX / FOUNDATION_CM) + 2),
+        y: Math.max(4, Math.ceil(spanY / FOUNDATION_CM) + 2),
+        z,
+      };
 
   return {
     header,

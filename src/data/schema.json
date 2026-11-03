@@ -3837,7 +3837,7 @@
     {
      "typePath": "/Game/FactoryGame/Buildable/Factory/OilRefinery/Build_OilRefinery.Build_OilRefinery_C",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451",
      "properties": {
       "mInputInventory": {
        "type": "ObjectProperty",
@@ -3848,7 +3848,7 @@
        },
        "value": {
         "levelName": "Persistent_Level",
-        "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.InputInventory"
+        "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.InputInventory"
        }
       },
       "mOutputInventory": {
@@ -3860,17 +3860,8 @@
        },
        "value": {
         "levelName": "Persistent_Level",
-        "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.OutputInventory"
+        "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.OutputInventory"
        }
-      },
-      "mPendingPotential": {
-       "type": "FloatProperty",
-       "name": "mPendingPotential",
-       "propertyTagType": {
-        "name": "FloatProperty",
-        "children": []
-       },
-       "value": 2.5
       },
       "mCurrentRecipe": {
        "type": "ObjectProperty",
@@ -3881,7 +3872,7 @@
        },
        "value": {
         "levelName": "",
-        "pathName": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_Plastic.Recipe_Plastic_C"
+        "pathName": "/Game/FactoryGame/Recipes/OilRefinery/Recipe_LiquidFuel.Recipe_LiquidFuel_C"
        }
       },
       "mPowerInfo": {
@@ -3893,7 +3884,7 @@
        },
        "value": {
         "levelName": "Persistent_Level",
-        "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.powerInfo"
+        "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.powerInfo"
        }
       },
       "mTimeSinceStartStopProducing": {
@@ -3914,7 +3905,7 @@
        },
        "value": {
         "levelName": "Persistent_Level",
-        "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.InventoryPotential"
+        "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.InventoryPotential"
        }
       },
       "mBuiltWithRecipe": {
@@ -3952,9 +3943,9 @@
        "w": 1
       },
       "translation": {
-       "x": 0,
-       "y": 8000,
-       "z": 0
+       "x": -1900,
+       "y": 1200,
+       "z": 100
       },
       "scale3d": {
        "x": 1,
@@ -3965,50 +3956,50 @@
      "components": [
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.PipeInputFactory"
+       "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.PipeInputFactory"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.InventoryPotential"
+       "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.InventoryPotential"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.powerInfo"
+       "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.powerInfo"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.InputInventory"
+       "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.InputInventory"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.OutputInventory"
+       "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.OutputInventory"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.Input0"
+       "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.Input0"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.Output1"
+       "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.Output1"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.PipeOutputFactory"
+       "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.PipeOutputFactory"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.FGFactoryLegs"
+       "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.FGFactoryLegs"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.PowerConnection"
+       "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.PowerConnection"
       }
      ]
     },
     {
      "typePath": "/Script/FactoryGame.FGPipeConnectionFactory",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.PipeInputFactory",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.PipeInputFactory",
      "properties": {},
      "specialProperties": {
       "type": "EmptySpecialProperties"
@@ -4021,24 +4012,14 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGPipeConnectionFactory",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.PipeOutputFactory",
-     "properties": {
-      "mInventoryAccessIndex": {
-       "type": "IntProperty",
-       "name": "mInventoryAccessIndex",
-       "propertyTagType": {
-        "name": "IntProperty",
-        "children": []
-       },
-       "value": 1
-      }
-     },
+     "instanceName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.PipeOutputFactory",
+     "properties": {},
      "specialProperties": {
       "type": "EmptySpecialProperties"
      },
@@ -4050,13 +4031,13 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGFactoryLegsComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.FGFactoryLegs",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.FGFactoryLegs",
      "properties": {
       "mCachedFeetOffset": {
        "type": "ArrayProperty",
@@ -4120,7 +4101,7 @@
             "name": "FloatProperty",
             "children": []
            },
-           "value": -0.006138325203210115
+           "value": -100
           }
          }
         },
@@ -4146,7 +4127,7 @@
             "name": "FloatProperty",
             "children": []
            },
-           "value": -0.014024019241333008
+           "value": -99.99993896484375
           }
          }
         },
@@ -4172,7 +4153,7 @@
             "name": "FloatProperty",
             "children": []
            },
-           "value": -0.012293577194213867
+           "value": -100.00000762939453
           }
          }
         },
@@ -4198,7 +4179,7 @@
             "name": "FloatProperty",
             "children": []
            },
-           "value": -0.07098997384309769
+           "value": -99.9999771118164
           }
          }
         },
@@ -4224,7 +4205,7 @@
             "name": "FloatProperty",
             "children": []
            },
-           "value": 0
+           "value": -99.99984741210938
           }
          }
         },
@@ -4250,7 +4231,7 @@
             "name": "FloatProperty",
             "children": []
            },
-           "value": -0.006147623527795076
+           "value": -100.00004577636719
           }
          }
         }
@@ -4268,13 +4249,13 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGPowerConnectionComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.PowerConnection",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.PowerConnection",
      "properties": {
       "mWires": {
        "type": "ArrayProperty",
@@ -4302,13 +4283,13 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.Output1",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.Output1",
      "properties": {
       "mConnectionInventory": {
        "type": "ObjectProperty",
@@ -4319,7 +4300,7 @@
        },
        "value": {
         "levelName": "Persistent_Level",
-        "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.OutputInventory"
+        "pathName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.OutputInventory"
        }
       },
       "mInventoryAccessIndex": {
@@ -4329,7 +4310,7 @@
         "name": "IntProperty",
         "children": []
        },
-       "value": 0
+       "value": 1
       }
      },
      "specialProperties": {
@@ -4343,13 +4324,13 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.Input0",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.Input0",
      "properties": {},
      "specialProperties": {
       "type": "EmptySpecialProperties"
@@ -4362,13 +4343,13 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGInventoryComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.InputInventory",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.InputInventory",
      "properties": {
       "mInventoryStacks": {
        "type": "ArrayProperty",
@@ -4463,13 +4444,13 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGInventoryComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.OutputInventory",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.OutputInventory",
      "properties": {
       "mInventoryStacks": {
        "type": "ArrayProperty",
@@ -4525,8 +4506,8 @@
         ]
        },
        "values": [
-        0,
         50000,
+        0,
         0
        ]
       },
@@ -4545,11 +4526,11 @@
        "values": [
         {
          "levelName": "",
-         "pathName": "/Game/FactoryGame/Resource/Parts/Plastic/Desc_Plastic.Desc_Plastic_C"
+         "pathName": "/Game/FactoryGame/Resource/Parts/Fuel/Desc_LiquidFuel.Desc_LiquidFuel_C"
         },
         {
          "levelName": "",
-         "pathName": "/Game/FactoryGame/Resource/Parts/HeavyOilResidue/Desc_HeavyOilResidue.Desc_HeavyOilResidue_C"
+         "pathName": "/Game/FactoryGame/Resource/Parts/PolymerResin/Desc_PolymerResin.Desc_PolymerResin_C"
         },
         {
          "levelName": "",
@@ -4569,13 +4550,13 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGPowerInfoComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.powerInfo",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.powerInfo",
      "properties": {
       "mTargetConsumption": {
        "type": "FloatProperty",
@@ -4598,13 +4579,13 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGInventoryComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700.InventoryPotential",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451.InventoryPotential",
      "properties": {
       "mInventoryStacks": {
        "type": "ArrayProperty",
@@ -4681,15 +4662,15 @@
        "values": [
         {
          "levelName": "",
-         "pathName": ""
+         "pathName": "/Game/FactoryGame/Resource/Environment/Crystal/Desc_CrystalShard.Desc_CrystalShard_C"
         },
         {
          "levelName": "",
-         "pathName": ""
+         "pathName": "/Game/FactoryGame/Resource/Environment/Crystal/Desc_CrystalShard.Desc_CrystalShard_C"
         },
         {
          "levelName": "",
-         "pathName": ""
+         "pathName": "/Game/FactoryGame/Resource/Environment/Crystal/Desc_CrystalShard.Desc_CrystalShard_C"
         },
         {
          "levelName": "",
@@ -4709,11 +4690,11 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_100000700",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_OilRefinery_C_2146814451",
      "type": "SaveComponent"
     }
    ],
-   "source": "M2 10台 带电.sbp"
+   "source": "罐装燃油  可垂直堆叠 三级传送带 二级管道 V1.2.sbp"
   },
   "/Game/FactoryGame/Buildable/Factory/Blender/Build_Blender.Build_Blender_C": {
    "name": "Blender",
@@ -8478,7 +8459,7 @@
     {
      "typePath": "/Game/FactoryGame/Buildable/Factory/Converter/Build_Converter.Build_Converter_C",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667",
      "properties": {
       "mInputInventory": {
        "type": "ObjectProperty",
@@ -8489,7 +8470,7 @@
        },
        "value": {
         "levelName": "Persistent_Level",
-        "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.InputInventory"
+        "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.InputInventory"
        }
       },
       "mOutputInventory": {
@@ -8501,7 +8482,7 @@
        },
        "value": {
         "levelName": "Persistent_Level",
-        "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.OutputInventory"
+        "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.OutputInventory"
        }
       },
       "mCurrentRecipe": {
@@ -8513,7 +8494,7 @@
        },
        "value": {
         "levelName": "",
-        "pathName": "/Game/FactoryGame/Recipes/Converter/ResourceConversion/Recipe_Coal_Iron.Recipe_Coal_Iron_C"
+        "pathName": "/Game/FactoryGame/Recipes/Converter/Recipe_TimeCrystal.Recipe_TimeCrystal_C"
        }
       },
       "mPowerInfo": {
@@ -8525,7 +8506,7 @@
        },
        "value": {
         "levelName": "Persistent_Level",
-        "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.powerInfo"
+        "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.powerInfo"
        }
       },
       "mTimeSinceStartStopProducing": {
@@ -8544,7 +8525,7 @@
         "name": "FloatProperty",
         "children": []
        },
-       "value": 1.5
+       "value": 0.5
       },
       "mInventoryPotential": {
        "type": "ObjectProperty",
@@ -8555,7 +8536,7 @@
        },
        "value": {
         "levelName": "Persistent_Level",
-        "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.InventoryPotential"
+        "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.InventoryPotential"
        }
       },
       "mBuiltWithRecipe": {
@@ -8589,13 +8570,13 @@
       "rotation": {
        "x": 0,
        "y": 0,
-       "z": 0,
-       "w": 1
+       "z": 0.7071067690849304,
+       "w": 0.7071067690849304
       },
       "translation": {
-       "x": 8000,
-       "y": 8000,
-       "z": 0
+       "x": -1400,
+       "y": -1600,
+       "z": 600.0133666992188
       },
       "scale3d": {
        "x": 1,
@@ -8606,50 +8587,50 @@
      "components": [
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.FGPipeConnectionFactory"
+       "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.FGPipeConnectionFactory"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.InventoryPotential"
+       "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.InventoryPotential"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.powerInfo"
+       "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.powerInfo"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.InputInventory"
+       "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.InputInventory"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.OutputInventory"
+       "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.OutputInventory"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.Input0"
+       "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.Input0"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.Output0"
+       "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.Output0"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.Input1"
+       "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.Input1"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.PowerInput"
+       "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.PowerInput"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.FGFactoryLegs"
+       "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.FGFactoryLegs"
       }
      ]
     },
     {
      "typePath": "/Script/FactoryGame.FGFactoryLegsComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.FGFactoryLegs",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.FGFactoryLegs",
      "properties": {
       "mCachedFeetOffset": {
        "type": "ArrayProperty",
@@ -8965,13 +8946,13 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGPipeConnectionFactory",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.FGPipeConnectionFactory",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.FGPipeConnectionFactory",
      "properties": {
       "mInventoryAccessIndex": {
        "type": "IntProperty",
@@ -8994,47 +8975,13 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGPowerConnectionComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.PowerInput",
-     "properties": {
-      "mWires": {
-       "type": "ArrayProperty",
-       "name": "mWires",
-       "propertyTagType": {
-        "name": "ArrayProperty",
-        "children": [
-         {
-          "name": "ObjectProperty",
-          "children": []
-         }
-        ]
-       },
-       "values": []
-      }
-     },
-     "specialProperties": {
-      "type": "EmptySpecialProperties"
-     },
-     "trailingData": [
-      0,
-      0,
-      0,
-      0
-     ],
-     "saveCustomVersion": 0,
-     "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900",
-     "type": "SaveComponent"
-    },
-    {
-     "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
-     "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.Input1",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.PowerInput",
      "properties": {},
      "specialProperties": {
       "type": "EmptySpecialProperties"
@@ -9047,13 +8994,32 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.Output0",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.Input1",
+     "properties": {},
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667",
+     "type": "SaveComponent"
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.Output0",
      "properties": {
       "mConnectionInventory": {
        "type": "ObjectProperty",
@@ -9064,7 +9030,7 @@
        },
        "value": {
         "levelName": "Persistent_Level",
-        "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.OutputInventory"
+        "pathName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.OutputInventory"
        }
       },
       "mInventoryAccessIndex": {
@@ -9088,13 +9054,13 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.Input0",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.Input0",
      "properties": {
       "mInventoryAccessIndex": {
        "type": "IntProperty",
@@ -9117,13 +9083,13 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGInventoryComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.InputInventory",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.InputInventory",
      "properties": {
       "mInventoryStacks": {
        "type": "ArrayProperty",
@@ -9218,13 +9184,13 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGInventoryComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.OutputInventory",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.OutputInventory",
      "properties": {
       "mInventoryStacks": {
        "type": "ArrayProperty",
@@ -9324,13 +9290,13 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGPowerInfoComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.powerInfo",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.powerInfo",
      "properties": {
       "mTargetConsumption": {
        "type": "FloatProperty",
@@ -9353,13 +9319,13 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGInventoryComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900.InventoryPotential",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667.InventoryPotential",
      "properties": {
       "mInventoryStacks": {
        "type": "ArrayProperty",
@@ -9464,11 +9430,11 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_Converter_C_100000900",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_Converter_C_2147430667",
      "type": "SaveComponent"
     }
    ],
-   "source": "M2 10台 带电.sbp"
+   "source": "时间水晶黑盒 5级传送带 带蓄电池.sbp"
   },
   "/Game/FactoryGame/Buildable/Factory/QuantumEncoder/Build_QuantumEncoder.Build_QuantumEncoder_C": {
    "name": "Quantum Encoder",
@@ -9477,7 +9443,8 @@
     {
      "typePath": "/Game/FactoryGame/Buildable/Factory/QuantumEncoder/Build_QuantumEncoder.Build_QuantumEncoder_C",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118",
+     "flags": 8,
      "properties": {
       "mInputInventory": {
        "type": "ObjectProperty",
@@ -9488,7 +9455,7 @@
        },
        "value": {
         "levelName": "Persistent_Level",
-        "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.InputInventory"
+        "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.InputInventory"
        }
       },
       "mOutputInventory": {
@@ -9500,7 +9467,7 @@
        },
        "value": {
         "levelName": "Persistent_Level",
-        "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.OutputInventory"
+        "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.OutputInventory"
        }
       },
       "mCurrentRecipe": {
@@ -9524,7 +9491,7 @@
        },
        "value": {
         "levelName": "Persistent_Level",
-        "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.powerInfo"
+        "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.powerInfo"
        }
       },
       "mTimeSinceStartStopProducing": {
@@ -9543,7 +9510,7 @@
         "name": "FloatProperty",
         "children": []
        },
-       "value": 1
+       "value": 1.5
       },
       "mInventoryPotential": {
        "type": "ObjectProperty",
@@ -9554,7 +9521,7 @@
        },
        "value": {
         "levelName": "Persistent_Level",
-        "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.InventoryPotential"
+        "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.InventoryPotential"
        }
       },
       "mColorSlot": {
@@ -9600,13 +9567,13 @@
       "rotation": {
        "x": 0,
        "y": 0,
-       "z": 0,
-       "w": 1
+       "z": -0.7071067690849304,
+       "w": 0.7071067690849304
       },
       "translation": {
-       "x": 0,
-       "y": 12000,
-       "z": 0
+       "x": -2100,
+       "y": 1100,
+       "z": 0.0001220703125
       },
       "scale3d": {
        "x": 1,
@@ -9617,58 +9584,59 @@
      "components": [
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.Input1"
+       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.Input1"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.InventoryPotential"
+       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.InventoryPotential"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.powerInfo"
+       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.powerInfo"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.InputInventory"
+       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.InputInventory"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.OutputInventory"
+       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.OutputInventory"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.Input3"
+       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.Input3"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.PowerInput"
+       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.PowerInput"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.FGFactoryLegs"
+       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.FGFactoryLegs"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.PipeOutput1"
+       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.PipeOutput1"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.PipeInput1"
+       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.PipeInput1"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.Output0"
+       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.Output0"
       },
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.Input2"
+       "pathName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.Input2"
       }
      ]
     },
     {
      "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.Input1",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.Input1",
+     "flags": 2097152,
      "properties": {},
      "specialProperties": {
       "type": "EmptySpecialProperties"
@@ -9681,13 +9649,14 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.Input3",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.Input3",
+     "flags": 2097152,
      "properties": {},
      "specialProperties": {
       "type": "EmptySpecialProperties"
@@ -9700,13 +9669,14 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGPipeConnectionFactory",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.PipeOutput1",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.PipeOutput1",
+     "flags": 2097152,
      "properties": {},
      "specialProperties": {
       "type": "EmptySpecialProperties"
@@ -9719,13 +9689,14 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGPipeConnectionFactory",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.PipeInput1",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.PipeInput1",
+     "flags": 2097152,
      "properties": {},
      "specialProperties": {
       "type": "EmptySpecialProperties"
@@ -9738,13 +9709,14 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.Input2",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.Input2",
+     "flags": 2097152,
      "properties": {},
      "specialProperties": {
       "type": "EmptySpecialProperties"
@@ -9757,13 +9729,14 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.Output0",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.Output0",
+     "flags": 2097152,
      "properties": {},
      "specialProperties": {
       "type": "EmptySpecialProperties"
@@ -9776,13 +9749,14 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGFactoryLegsComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.FGFactoryLegs",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.FGFactoryLegs",
+     "flags": 2097152,
      "properties": {
       "mCachedFeetOffset": {
        "type": "ArrayProperty",
@@ -10254,13 +10228,14 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGPowerConnectionComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.PowerInput",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.PowerInput",
+     "flags": 2097152,
      "properties": {
       "mWires": {
        "type": "ArrayProperty",
@@ -10288,13 +10263,14 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGInventoryComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.InputInventory",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.InputInventory",
+     "flags": 262152,
      "properties": {
       "mInventoryStacks": {
        "type": "ArrayProperty",
@@ -10399,13 +10375,14 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGInventoryComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.OutputInventory",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.OutputInventory",
+     "flags": 262152,
      "properties": {
       "mInventoryStacks": {
        "type": "ArrayProperty",
@@ -10505,13 +10482,14 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGPowerInfoComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.powerInfo",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.powerInfo",
+     "flags": 262152,
      "properties": {
       "mTargetConsumption": {
        "type": "FloatProperty",
@@ -10534,13 +10512,14 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118",
      "type": "SaveComponent"
     },
     {
      "typePath": "/Script/FactoryGame.FGInventoryComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000.InventoryPotential",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118.InventoryPotential",
+     "flags": 262152,
      "properties": {
       "mInventoryStacks": {
        "type": "ArrayProperty",
@@ -10645,11 +10624,11 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_100001000",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_QuantumEncoder_C_2146530118",
      "type": "SaveComponent"
     }
    ],
-   "source": "M2 10台 带电.sbp"
+   "source": "全材料超市6层-v1.0.0.sbp"
   }
  },
  "buildings": {
@@ -10709,8 +10688,8 @@
        "w": 1
       },
       "translation": {
-       "x": 2550,
-       "y": 1900,
+       "x": 2655,
+       "y": 1300,
        "z": 0
       },
       "scale3d": {
@@ -10761,7 +10740,7 @@
      "type": "SaveComponent"
     }
    ],
-   "source": "gen 强化铁板 53台 带电 带地基.sbp"
+   "source": "gen 强化铁板 53台 树形总线.sbp"
   },
   "/Game/FactoryGame/Buildable/Factory/PowerPoleMk1/Build_PowerPoleMk1.Build_PowerPoleMk1_C": {
    "name": "PowerPoleMk1",
@@ -11703,6 +11682,1219 @@
    ],
    "source": "1 冶炼器x5 L3.sbp"
   },
+  "/Game/FactoryGame/Buildable/Factory/ConveyorBeltMk2/Build_ConveyorBeltMk2.Build_ConveyorBeltMk2_C": {
+   "name": "ConveyorBeltMk2",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorBeltMk2.Recipe_ConveyorBeltMk2_C",
+   "objects": [
+    {
+     "typePath": "/Game/FactoryGame/Buildable/Factory/ConveyorBeltMk2/Build_ConveyorBeltMk2.Build_ConveyorBeltMk2_C",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk1_C_100021000",
+     "properties": {
+      "mSplineData": {
+       "type": "ArrayProperty",
+       "name": "mSplineData",
+       "propertyTagType": {
+        "name": "ArrayProperty",
+        "children": [
+         {
+          "name": "StructProperty",
+          "children": [
+           {
+            "name": "SplinePointData",
+            "children": []
+           }
+          ]
+         }
+        ]
+       },
+       "structTag": {
+        "propertyName": "mSplineData",
+        "binarySize": 588,
+        "propertyTagType": {
+         "name": "StructProperty",
+         "children": [
+          {
+           "name": "SplinePointData",
+           "children": []
+          }
+         ]
+        },
+        "propertyType": "StructProperty",
+        "index": 0,
+        "subtype": "SplinePointData",
+        "structGuid": [
+         0,
+         0,
+         0,
+         0
+        ]
+       },
+       "values": []
+      },
+      "mBuiltWithRecipe": {
+       "type": "ObjectProperty",
+       "name": "mBuiltWithRecipe",
+       "propertyTagType": {
+        "name": "ObjectProperty",
+        "children": []
+       },
+       "value": {
+        "levelName": "",
+        "pathName": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorBeltMk2.Recipe_ConveyorBeltMk2_C"
+       }
+      }
+     },
+     "specialProperties": {
+      "type": "ConveyorSpecialProperties"
+     },
+     "trailingData": [],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "",
+     "type": "SaveEntity",
+     "needTransform": true,
+     "wasPlacedInLevel": false,
+     "parentObject": {
+      "levelName": "Persistent_Level",
+      "pathName": "Persistent_Level:PersistentLevel.BuildableSubsystem"
+     },
+     "transform": {
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "translation": {
+       "x": 1150,
+       "y": 1300,
+       "z": 100
+      },
+      "scale3d": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "components": [
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk1_C_100021000.ConveyorAny1"
+      },
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk1_C_100021000.ConveyorAny0"
+      }
+     ]
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk1_C_100021000.ConveyorAny0",
+     "properties": {
+      "mDirection": {
+       "type": "EnumProperty",
+       "name": "mDirection",
+       "propertyTagType": {
+        "name": "EnumProperty",
+        "children": []
+       },
+       "value": {
+        "name": "EFactoryConnectionDirection",
+        "value": "EFactoryConnectionDirection::FCD_INPUT"
+       }
+      }
+     },
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk1_C_100021000",
+     "type": "SaveComponent"
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk1_C_100021000.ConveyorAny1",
+     "properties": {
+      "mDirection": {
+       "type": "EnumProperty",
+       "name": "mDirection",
+       "propertyTagType": {
+        "name": "EnumProperty",
+        "children": []
+       },
+       "value": {
+        "name": "EFactoryConnectionDirection",
+        "value": "EFactoryConnectionDirection::FCD_OUTPUT"
+       }
+      }
+     },
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk1_C_100021000",
+     "type": "SaveComponent"
+    }
+   ],
+   "source": "gen 强化铁板 53台 树形总线.sbp"
+  },
+  "/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk1/Build_ConveyorLiftMk1.Build_ConveyorLiftMk1_C": {
+   "name": "ConveyorLiftMk1",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorLiftMk1.Recipe_ConveyorLiftMk1_C",
+   "objects": [
+    {
+     "typePath": "/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk1/Build_ConveyorLiftMk1.Build_ConveyorLiftMk1_C",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk1_C_2146705174",
+     "properties": {
+      "mTopTransform": {
+       "type": "StructProperty",
+       "name": "mTopTransform",
+       "propertyTagType": {
+        "name": "StructProperty",
+        "children": [
+         {
+          "name": "Transform",
+          "children": []
+         }
+        ]
+       },
+       "value": {
+        "type": "Transform",
+        "properties": {
+         "Translation": {
+          "type": "StructProperty",
+          "name": "Translation",
+          "propertyTagType": {
+           "name": "StructProperty",
+           "children": [
+            {
+             "name": "Vector",
+             "children": []
+            }
+           ]
+          },
+          "value": {
+           "x": 0,
+           "y": 0,
+           "z": -749.9873046875
+          }
+         }
+        }
+       }
+      },
+      "mIsReversed": {
+       "type": "BoolProperty",
+       "name": "mIsReversed",
+       "propertyTagType": {
+        "name": "BoolProperty",
+        "children": []
+       },
+       "value": true
+      },
+      "mBuiltWithRecipe": {
+       "type": "ObjectProperty",
+       "name": "mBuiltWithRecipe",
+       "propertyTagType": {
+        "name": "ObjectProperty",
+        "children": []
+       },
+       "value": {
+        "levelName": "",
+        "pathName": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorLiftMk1.Recipe_ConveyorLiftMk1_C"
+       }
+      }
+     },
+     "specialProperties": {
+      "type": "ConveyorSpecialProperties"
+     },
+     "trailingData": [],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "",
+     "type": "SaveEntity",
+     "needTransform": true,
+     "wasPlacedInLevel": false,
+     "parentObject": {
+      "levelName": "Persistent_Level",
+      "pathName": "Persistent_Level:PersistentLevel.BuildableSubsystem"
+     },
+     "transform": {
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0.7071067690849304,
+       "w": 0.7071067690849304
+      },
+      "translation": {
+       "x": 2000,
+       "y": -2300,
+       "z": 1350
+      },
+      "scale3d": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "components": [
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk1_C_2146705174.ConveyorAny1"
+      },
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk1_C_2146705174.ConveyorAny0"
+      }
+     ]
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk1_C_2146705174.ConveyorAny1",
+     "properties": {
+      "mDirection": {
+       "type": "EnumProperty",
+       "name": "mDirection",
+       "propertyTagType": {
+        "name": "EnumProperty",
+        "children": []
+       },
+       "value": {
+        "name": "EFactoryConnectionDirection",
+        "value": "EFactoryConnectionDirection::FCD_OUTPUT"
+       }
+      }
+     },
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk1_C_2146705174",
+     "type": "SaveComponent"
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk1_C_2146705174.ConveyorAny0",
+     "properties": {
+      "mDirection": {
+       "type": "EnumProperty",
+       "name": "mDirection",
+       "propertyTagType": {
+        "name": "EnumProperty",
+        "children": []
+       },
+       "value": {
+        "name": "EFactoryConnectionDirection",
+        "value": "EFactoryConnectionDirection::FCD_INPUT"
+       }
+      }
+     },
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk1_C_2146705174",
+     "type": "SaveComponent"
+    }
+   ],
+   "source": "1-4阶段黑盒超市 有位面储存 已封装.sbp"
+  },
+  "/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk2/Build_ConveyorLiftMk2.Build_ConveyorLiftMk2_C": {
+   "name": "ConveyorLiftMk2",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorLiftMk2.Recipe_ConveyorLiftMk2_C",
+   "objects": [
+    {
+     "typePath": "/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk2/Build_ConveyorLiftMk2.Build_ConveyorLiftMk2_C",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk2_C_2146530062",
+     "flags": 8,
+     "properties": {
+      "mTopTransform": {
+       "type": "StructProperty",
+       "name": "mTopTransform",
+       "propertyTagType": {
+        "name": "StructProperty",
+        "children": [
+         {
+          "name": "Transform",
+          "children": []
+         }
+        ]
+       },
+       "value": {
+        "type": "Transform",
+        "properties": {
+         "Rotation": {
+          "type": "StructProperty",
+          "name": "Rotation",
+          "propertyTagType": {
+           "name": "StructProperty",
+           "children": [
+            {
+             "name": "Quat",
+             "children": []
+            }
+           ]
+          },
+          "value": {
+           "x": 0,
+           "y": 0,
+           "z": 0,
+           "w": 1.0000000000000009
+          }
+         },
+         "Translation": {
+          "type": "StructProperty",
+          "name": "Translation",
+          "propertyTagType": {
+           "name": "StructProperty",
+           "children": [
+            {
+             "name": "Vector",
+             "children": []
+            }
+           ]
+          },
+          "value": {
+           "x": 0,
+           "y": 0,
+           "z": -200
+          }
+         }
+        }
+       }
+      },
+      "mColorSlot": {
+       "type": "ByteProperty",
+       "name": "mColorSlot",
+       "propertyTagType": {
+        "name": "ByteProperty",
+        "children": []
+       },
+       "value": {
+        "type": "None",
+        "value": 25
+       }
+      },
+      "mBuiltWithRecipe": {
+       "type": "ObjectProperty",
+       "name": "mBuiltWithRecipe",
+       "propertyTagType": {
+        "name": "ObjectProperty",
+        "children": []
+       },
+       "value": {
+        "levelName": "",
+        "pathName": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorLiftMk2.Recipe_ConveyorLiftMk2_C"
+       }
+      }
+     },
+     "specialProperties": {
+      "type": "ConveyorSpecialProperties"
+     },
+     "trailingData": [],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "",
+     "type": "SaveEntity",
+     "needTransform": true,
+     "wasPlacedInLevel": false,
+     "parentObject": {
+      "levelName": "Persistent_Level",
+      "pathName": "Persistent_Level:PersistentLevel.BuildableSubsystem"
+     },
+     "transform": {
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "translation": {
+       "x": 3500,
+       "y": 1100,
+       "z": 900
+      },
+      "scale3d": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "components": [
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk2_C_2146530062.ConveyorAny1"
+      },
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk2_C_2146530062.ConveyorAny0"
+      }
+     ]
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk2_C_2146530062.ConveyorAny0",
+     "flags": 262152,
+     "properties": {},
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk2_C_2146530062",
+     "type": "SaveComponent"
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk2_C_2146530062.ConveyorAny1",
+     "flags": 262152,
+     "properties": {},
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk2_C_2146530062",
+     "type": "SaveComponent"
+    }
+   ],
+   "source": "全材料超市6层-v1.0.0.sbp"
+  },
+  "/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk3/Build_ConveyorLiftMk3.Build_ConveyorLiftMk3_C": {
+   "name": "ConveyorLiftMk3",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorLiftMk3.Recipe_ConveyorLiftMk3_C",
+   "objects": [
+    {
+     "typePath": "/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk3/Build_ConveyorLiftMk3.Build_ConveyorLiftMk3_C",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk3_C_2146785504",
+     "properties": {
+      "mTopTransform": {
+       "type": "StructProperty",
+       "name": "mTopTransform",
+       "propertyTagType": {
+        "name": "StructProperty",
+        "children": [
+         {
+          "name": "Transform",
+          "children": []
+         }
+        ]
+       },
+       "value": {
+        "type": "Transform",
+        "properties": {
+         "Translation": {
+          "type": "StructProperty",
+          "name": "Translation",
+          "propertyTagType": {
+           "name": "StructProperty",
+           "children": [
+            {
+             "name": "Vector",
+             "children": []
+            }
+           ]
+          },
+          "value": {
+           "x": 0,
+           "y": 0,
+           "z": -800
+          }
+         }
+        }
+       }
+      },
+      "mBuiltWithRecipe": {
+       "type": "ObjectProperty",
+       "name": "mBuiltWithRecipe",
+       "propertyTagType": {
+        "name": "ObjectProperty",
+        "children": []
+       },
+       "value": {
+        "levelName": "",
+        "pathName": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorLiftMk3.Recipe_ConveyorLiftMk3_C"
+       }
+      }
+     },
+     "specialProperties": {
+      "type": "ConveyorSpecialProperties"
+     },
+     "trailingData": [],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "",
+     "type": "SaveEntity",
+     "needTransform": true,
+     "wasPlacedInLevel": false,
+     "parentObject": {
+      "levelName": "Persistent_Level",
+      "pathName": "Persistent_Level:PersistentLevel.BuildableSubsystem"
+     },
+     "transform": {
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "translation": {
+       "x": -1400,
+       "y": 1097.26171875,
+       "z": 900
+      },
+      "scale3d": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "components": [
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk3_C_2146785504.ConveyorAny1"
+      },
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk3_C_2146785504.ConveyorAny0"
+      }
+     ]
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk3_C_2146785504.ConveyorAny0",
+     "properties": {
+      "mDirection": {
+       "type": "EnumProperty",
+       "name": "mDirection",
+       "propertyTagType": {
+        "name": "EnumProperty",
+        "children": []
+       },
+       "value": {
+        "name": "EFactoryConnectionDirection",
+        "value": "EFactoryConnectionDirection::FCD_INPUT"
+       }
+      }
+     },
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk3_C_2146785504",
+     "type": "SaveComponent"
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk3_C_2146785504.ConveyorAny1",
+     "properties": {
+      "mDirection": {
+       "type": "EnumProperty",
+       "name": "mDirection",
+       "propertyTagType": {
+        "name": "EnumProperty",
+        "children": []
+       },
+       "value": {
+        "name": "EFactoryConnectionDirection",
+        "value": "EFactoryConnectionDirection::FCD_OUTPUT"
+       }
+      }
+     },
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk3_C_2146785504",
+     "type": "SaveComponent"
+    }
+   ],
+   "source": "1 冶炼器x5 L3.sbp"
+  },
+  "/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk4/Build_ConveyorLiftMk4.Build_ConveyorLiftMk4_C": {
+   "name": "ConveyorLiftMk4",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorLiftMk4.Recipe_ConveyorLiftMk4_C",
+   "objects": [
+    {
+     "typePath": "/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk4/Build_ConveyorLiftMk4.Build_ConveyorLiftMk4_C",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk4_C_2146740244",
+     "properties": {
+      "mTopTransform": {
+       "type": "StructProperty",
+       "name": "mTopTransform",
+       "propertyTagType": {
+        "name": "StructProperty",
+        "children": [
+         {
+          "name": "Transform",
+          "children": []
+         }
+        ]
+       },
+       "value": {
+        "type": "Transform",
+        "properties": {
+         "Translation": {
+          "type": "StructProperty",
+          "name": "Translation",
+          "propertyTagType": {
+           "name": "StructProperty",
+           "children": [
+            {
+             "name": "Vector",
+             "children": []
+            }
+           ]
+          },
+          "value": {
+           "x": 0,
+           "y": 0,
+           "z": 2000
+          }
+         }
+        }
+       }
+      },
+      "mBuiltWithRecipe": {
+       "type": "ObjectProperty",
+       "name": "mBuiltWithRecipe",
+       "propertyTagType": {
+        "name": "ObjectProperty",
+        "children": []
+       },
+       "value": {
+        "levelName": "",
+        "pathName": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorLiftMk4.Recipe_ConveyorLiftMk4_C"
+       }
+      }
+     },
+     "specialProperties": {
+      "type": "ConveyorSpecialProperties"
+     },
+     "trailingData": [],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "",
+     "type": "SaveEntity",
+     "needTransform": true,
+     "wasPlacedInLevel": false,
+     "parentObject": {
+      "levelName": "Persistent_Level",
+      "pathName": "Persistent_Level:PersistentLevel.BuildableSubsystem"
+     },
+     "transform": {
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": -1,
+       "w": 6.123234262925839e-17
+      },
+      "translation": {
+       "x": 1200,
+       "y": -900,
+       "z": 100
+      },
+      "scale3d": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "components": [
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk4_C_2146740244.ConveyorAny1"
+      },
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk4_C_2146740244.ConveyorAny0"
+      }
+     ]
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk4_C_2146740244.ConveyorAny0",
+     "properties": {
+      "mDirection": {
+       "type": "EnumProperty",
+       "name": "mDirection",
+       "propertyTagType": {
+        "name": "EnumProperty",
+        "children": []
+       },
+       "value": {
+        "name": "EFactoryConnectionDirection",
+        "value": "EFactoryConnectionDirection::FCD_INPUT"
+       }
+      }
+     },
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk4_C_2146740244",
+     "type": "SaveComponent"
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk4_C_2146740244.ConveyorAny1",
+     "properties": {
+      "mDirection": {
+       "type": "EnumProperty",
+       "name": "mDirection",
+       "propertyTagType": {
+        "name": "EnumProperty",
+        "children": []
+       },
+       "value": {
+        "name": "EFactoryConnectionDirection",
+        "value": "EFactoryConnectionDirection::FCD_OUTPUT"
+       }
+      }
+     },
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk4_C_2146740244",
+     "type": "SaveComponent"
+    }
+   ],
+   "source": "6 精炼厂 x3 L4 G2.sbp"
+  },
+  "/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk5/Build_ConveyorLiftMk5.Build_ConveyorLiftMk5_C": {
+   "name": "ConveyorLiftMk5",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorLiftMk5.Recipe_ConveyorLiftMk5_C",
+   "objects": [
+    {
+     "typePath": "/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk5/Build_ConveyorLiftMk5.Build_ConveyorLiftMk5_C",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk5_C_2147398517",
+     "properties": {
+      "mTopTransform": {
+       "type": "StructProperty",
+       "name": "mTopTransform",
+       "propertyTagType": {
+        "name": "StructProperty",
+        "children": [
+         {
+          "name": "Transform",
+          "children": []
+         }
+        ]
+       },
+       "value": {
+        "type": "Transform",
+        "properties": {
+         "Rotation": {
+          "type": "StructProperty",
+          "name": "Rotation",
+          "propertyTagType": {
+           "name": "StructProperty",
+           "children": [
+            {
+             "name": "Quat",
+             "children": []
+            }
+           ]
+          },
+          "value": {
+           "x": 0,
+           "y": 0,
+           "z": 0.7071067811865476,
+           "w": 0.7071067811865477
+          }
+         },
+         "Translation": {
+          "type": "StructProperty",
+          "name": "Translation",
+          "propertyTagType": {
+           "name": "StructProperty",
+           "children": [
+            {
+             "name": "Vector",
+             "children": []
+            }
+           ]
+          },
+          "value": {
+           "x": 0,
+           "y": 0,
+           "z": -350
+          }
+         }
+        }
+       }
+      },
+      "mBuiltWithRecipe": {
+       "type": "ObjectProperty",
+       "name": "mBuiltWithRecipe",
+       "propertyTagType": {
+        "name": "ObjectProperty",
+        "children": []
+       },
+       "value": {
+        "levelName": "",
+        "pathName": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorLiftMk5.Recipe_ConveyorLiftMk5_C"
+       }
+      }
+     },
+     "specialProperties": {
+      "type": "ConveyorSpecialProperties"
+     },
+     "trailingData": [],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "",
+     "type": "SaveEntity",
+     "needTransform": true,
+     "wasPlacedInLevel": false,
+     "parentObject": {
+      "levelName": "Persistent_Level",
+      "pathName": "Persistent_Level:PersistentLevel.BuildableSubsystem"
+     },
+     "transform": {
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 1,
+       "w": 6.123234262925839e-17
+      },
+      "translation": {
+       "x": -700,
+       "y": 2200,
+       "z": 550
+      },
+      "scale3d": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "components": [
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk5_C_2147398517.ConveyorAny1"
+      },
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk5_C_2147398517.ConveyorAny0"
+      }
+     ]
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk5_C_2147398517.ConveyorAny0",
+     "properties": {
+      "mDirection": {
+       "type": "EnumProperty",
+       "name": "mDirection",
+       "propertyTagType": {
+        "name": "EnumProperty",
+        "children": []
+       },
+       "value": {
+        "name": "EFactoryConnectionDirection",
+        "value": "EFactoryConnectionDirection::FCD_INPUT"
+       }
+      }
+     },
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk5_C_2147398517",
+     "type": "SaveComponent"
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk5_C_2147398517.ConveyorAny1",
+     "properties": {
+      "mDirection": {
+       "type": "EnumProperty",
+       "name": "mDirection",
+       "propertyTagType": {
+        "name": "EnumProperty",
+        "children": []
+       },
+       "value": {
+        "name": "EFactoryConnectionDirection",
+        "value": "EFactoryConnectionDirection::FCD_OUTPUT"
+       }
+      }
+     },
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk5_C_2147398517",
+     "type": "SaveComponent"
+    }
+   ],
+   "source": "混料站.sbp"
+  },
+  "/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk6/Build_ConveyorLiftMk6.Build_ConveyorLiftMk6_C": {
+   "name": "ConveyorLiftMk6",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorLiftMk6.Recipe_ConveyorLiftMk6_C",
+   "objects": [
+    {
+     "typePath": "/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk6/Build_ConveyorLiftMk6.Build_ConveyorLiftMk6_C",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk6_C_2147387124",
+     "flags": 8,
+     "properties": {
+      "mTopTransform": {
+       "type": "StructProperty",
+       "name": "mTopTransform",
+       "propertyTagType": {
+        "name": "StructProperty",
+        "children": [
+         {
+          "name": "Transform",
+          "children": []
+         }
+        ]
+       },
+       "value": {
+        "type": "Transform",
+        "properties": {
+         "Rotation": {
+          "type": "StructProperty",
+          "name": "Rotation",
+          "propertyTagType": {
+           "name": "StructProperty",
+           "children": [
+            {
+             "name": "Quat",
+             "children": []
+            }
+           ]
+          },
+          "value": {
+           "x": 0,
+           "y": 0,
+           "z": 0,
+           "w": 1.0000000000000002
+          }
+         },
+         "Translation": {
+          "type": "StructProperty",
+          "name": "Translation",
+          "propertyTagType": {
+           "name": "StructProperty",
+           "children": [
+            {
+             "name": "Vector",
+             "children": []
+            }
+           ]
+          },
+          "value": {
+           "x": 0,
+           "y": 0,
+           "z": -800
+          }
+         }
+        }
+       }
+      },
+      "mBuiltWithRecipe": {
+       "type": "ObjectProperty",
+       "name": "mBuiltWithRecipe",
+       "propertyTagType": {
+        "name": "ObjectProperty",
+        "children": []
+       },
+       "value": {
+        "levelName": "",
+        "pathName": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorLiftMk6.Recipe_ConveyorLiftMk6_C"
+       }
+      }
+     },
+     "specialProperties": {
+      "type": "ConveyorSpecialProperties"
+     },
+     "trailingData": [],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "",
+     "type": "SaveEntity",
+     "needTransform": true,
+     "wasPlacedInLevel": false,
+     "parentObject": {
+      "levelName": "Persistent_Level",
+      "pathName": "Persistent_Level:PersistentLevel.BuildableSubsystem"
+     },
+     "transform": {
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": -0.7071069478988647,
+       "w": 0.7071066498756409
+      },
+      "translation": {
+       "x": -1300.0001220703125,
+       "y": 1400,
+       "z": 1000.0084228515625
+      },
+      "scale3d": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "components": [
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk6_C_2147387124.ConveyorAny1"
+      },
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk6_C_2147387124.ConveyorAny0"
+      }
+     ]
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk6_C_2147387124.ConveyorAny0",
+     "flags": 262152,
+     "properties": {},
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk6_C_2147387124",
+     "type": "SaveComponent"
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk6_C_2147387124.ConveyorAny1",
+     "flags": 262152,
+     "properties": {},
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_ConveyorLiftMk6_C_2147387124",
+     "type": "SaveComponent"
+    }
+   ],
+   "source": "test.sbp"
+  },
   "/Game/FactoryGame/Buildable/Factory/CA_Splitter/Build_ConveyorAttachmentSplitter.Build_ConveyorAttachmentSplitter_C": {
    "name": "ConveyorAttachmentSplitter",
    "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorAttachmentSplitter.Recipe_ConveyorAttachmentSplitter_C",
@@ -12475,179 +13667,6 @@
     }
    ],
    "source": "1-4阶段黑盒超市 有位面储存 已封装.sbp"
-  },
-  "/Game/FactoryGame/Buildable/Factory/ConveyorBeltMk2/Build_ConveyorBeltMk2.Build_ConveyorBeltMk2_C": {
-   "name": "ConveyorBeltMk2",
-   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorBeltMk2.Recipe_ConveyorBeltMk2_C",
-   "objects": [
-    {
-     "typePath": "/Game/FactoryGame/Buildable/Factory/ConveyorBeltMk2/Build_ConveyorBeltMk2.Build_ConveyorBeltMk2_C",
-     "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk1_C_2146705079",
-     "properties": {
-      "mSplineData": {
-       "type": "ArrayProperty",
-       "name": "mSplineData",
-       "propertyTagType": {
-        "name": "ArrayProperty",
-        "children": [
-         {
-          "name": "StructProperty",
-          "children": [
-           {
-            "name": "SplinePointData",
-            "children": []
-           }
-          ]
-         }
-        ]
-       },
-       "structTag": {
-        "propertyName": "mSplineData",
-        "binarySize": 588,
-        "propertyTagType": {
-         "name": "StructProperty",
-         "children": [
-          {
-           "name": "SplinePointData",
-           "children": []
-          }
-         ]
-        },
-        "propertyType": "StructProperty",
-        "index": 0,
-        "subtype": "SplinePointData",
-        "structGuid": [
-         0,
-         0,
-         0,
-         0
-        ]
-       },
-       "values": []
-      },
-      "mBuiltWithRecipe": {
-       "type": "ObjectProperty",
-       "name": "mBuiltWithRecipe",
-       "propertyTagType": {
-        "name": "ObjectProperty",
-        "children": []
-       },
-       "value": {
-        "levelName": "",
-        "pathName": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorBeltMk2.Recipe_ConveyorBeltMk2_C"
-       }
-      }
-     },
-     "specialProperties": {
-      "type": "ConveyorSpecialProperties"
-     },
-     "trailingData": [],
-     "saveCustomVersion": 0,
-     "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "",
-     "type": "SaveEntity",
-     "needTransform": true,
-     "wasPlacedInLevel": false,
-     "parentObject": {
-      "levelName": "Persistent_Level",
-      "pathName": "Persistent_Level:PersistentLevel.BuildableSubsystem"
-     },
-     "transform": {
-      "rotation": {
-       "x": 0,
-       "y": 0,
-       "z": 0,
-       "w": 1
-      },
-      "translation": {
-       "x": -2300,
-       "y": -500,
-       "z": 1099.9970703125
-      },
-      "scale3d": {
-       "x": 1,
-       "y": 1,
-       "z": 1
-      }
-     },
-     "components": [
-      {
-       "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk1_C_2146705079.ConveyorAny1"
-      },
-      {
-       "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk1_C_2146705079.ConveyorAny0"
-      }
-     ]
-    },
-    {
-     "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
-     "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk1_C_2146705079.ConveyorAny0",
-     "properties": {
-      "mDirection": {
-       "type": "EnumProperty",
-       "name": "mDirection",
-       "propertyTagType": {
-        "name": "EnumProperty",
-        "children": []
-       },
-       "value": {
-        "name": "EFactoryConnectionDirection",
-        "value": "EFactoryConnectionDirection::FCD_INPUT"
-       }
-      }
-     },
-     "specialProperties": {
-      "type": "EmptySpecialProperties"
-     },
-     "trailingData": [
-      0,
-      0,
-      0,
-      0
-     ],
-     "saveCustomVersion": 0,
-     "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk1_C_2146705079",
-     "type": "SaveComponent"
-    },
-    {
-     "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
-     "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk1_C_2146705079.ConveyorAny1",
-     "properties": {
-      "mDirection": {
-       "type": "EnumProperty",
-       "name": "mDirection",
-       "propertyTagType": {
-        "name": "EnumProperty",
-        "children": []
-       },
-       "value": {
-        "name": "EFactoryConnectionDirection",
-        "value": "EFactoryConnectionDirection::FCD_OUTPUT"
-       }
-      }
-     },
-     "specialProperties": {
-      "type": "EmptySpecialProperties"
-     },
-     "trailingData": [
-      0,
-      0,
-      0,
-      0
-     ],
-     "saveCustomVersion": 0,
-     "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk1_C_2146705079",
-     "type": "SaveComponent"
-    }
-   ],
-   "source": "1-4阶段黑盒超市 有位面储存 已封装.sbp（骨架克隆）"
   }
  },
  "wire": {

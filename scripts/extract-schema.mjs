@@ -40,10 +40,16 @@ const SPLITTER_PATH =
 const MERGER_PATH =
   '/Game/FactoryGame/Buildable/Factory/CA_Merger/Build_ConveyorAttachmentMerger.Build_ConveyorAttachmentMerger_C';
 
+// 垂直传送带升降机：分层蓝图里跨层搬运（两端 ConveyorAny0=进 / ConveyorAny1=出，高度由 mTopTransform 决定）
+export const liftPath = (n) =>
+  `/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk${n}/Build_ConveyorLiftMk${n}.Build_ConveyorLiftMk${n}_C`;
+const LIFT_PATHS = [1, 2, 3, 4, 5, 6].map(liftPath);
+
 const wanted = new Set([
   ...Object.values(game.machines).map((m) => m.buildPath),
   ...POLE_PATHS,
   ...BELT_PATHS,
+  ...LIFT_PATHS,
   SPLITTER_PATH,
   MERGER_PATH,
   FOUNDATION_PATH,
@@ -214,7 +220,7 @@ for (const [slug, m] of Object.entries(game.machines)) {
 // 电线杆、地基地板、传送带：连接数、引线长度、地板尺寸、带子骨架都由建筑本身决定，实体结构必须照抄样本
 const buildings = {};
 const BELT_RECIPES = new Map(Object.values(game.belts).map((b) => [b.buildPath, b.buildRecipe]));
-for (const p of [...POLE_PATHS, ...BELT_PATHS, SPLITTER_PATH, MERGER_PATH, FOUNDATION_PATH]) {
+for (const p of [...POLE_PATHS, ...BELT_PATHS, ...LIFT_PATHS, SPLITTER_PATH, MERGER_PATH, FOUNDATION_PATH]) {
   const beltRecipe = BELT_RECIPES.get(p);
   const strip = (obj) => {
     stripBase(obj);
@@ -269,6 +275,27 @@ for (const p of BELT_PATHS) {
     objects,
     source: `${buildings[beltSkeletonSource].source}（骨架克隆）`,
   };
+}
+
+// 升降机同理：各级只差 typePath 与建造配方，缺的等级用已有骨架克隆（高度上限是游戏数据，不在文件里）
+const liftSkeletonSource = LIFT_PATHS.find((p) => buildings[p]);
+if (liftSkeletonSource) {
+  for (const p of LIFT_PATHS) {
+    if (buildings[p]) continue;
+    const n = Number(p.match(/Mk(\d+)/)?.[1]);
+    const recipe = `/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorLiftMk${n}.Recipe_ConveyorLiftMk${n}_C`;
+    const objects = structuredClone(buildings[liftSkeletonSource].objects);
+    objects[0].typePath = p;
+    if (objects[0].properties?.mBuiltWithRecipe?.value) {
+      objects[0].properties.mBuiltWithRecipe.value.pathName = recipe;
+    }
+    buildings[p] = {
+      name: `ConveyorLiftMk${n}`,
+      buildRecipe: recipe,
+      objects,
+      source: `${buildings[liftSkeletonSource].source}（骨架克隆）`,
+    };
+  }
 }
 
 const wireSample = pickSample(WIRE_PATH, stripBase);

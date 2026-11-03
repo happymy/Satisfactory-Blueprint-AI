@@ -73,23 +73,29 @@ export function addPower(schema, { machines, placements, bounds, aisle = 600, se
     wires.push({ objects: [w] });
   };
 
-  // 机器按行分组（layout 已经给了行号），每组杆立在行末走廊里
+  // 机器按"层 + 行"分组（layout 已经给了层号/行号），每组杆立在行末走廊里
   const rows = new Map();
+  const zOf = (p) => p.baseZ ?? 0;
   placements.forEach((p, i) => {
-    if (!rows.has(p.row)) rows.set(p.row, []);
-    rows.get(p.row).push({ p, machine: machines[i] });
+    const key = `${p.layer ?? 0}|${p.row}`;
+    if (!rows.has(key)) rows.set(key, []);
+    rows.get(key).push({ p, machine: machines[i] });
   });
 
-  for (const row of [...rows.keys()].sort((a, b) => a - b)) {
-    const items = rows.get(row).sort((a, b) => a.p.aabb.minX - b.p.aabb.minX);
+  for (const key of [...rows.keys()].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))) {
+    const items = rows.get(key).sort((a, b) => a.p.aabb.minX - b.p.aabb.minX);
     const poleY = Math.max(...items.map((x) => x.p.aabb.maxY)) + aisle / 2;
+    const poleZ = zOf(items[0].p);
     let group = [];
 
     const flush = () => {
       if (!group.length) return;
       const centerX =
         (Math.min(...group.map((x) => x.p.aabb.minX)) + Math.max(...group.map((x) => x.p.aabb.maxX))) / 2;
-      const entity = { ...cloneSample(pole, { serial: serial(), position: { x: centerX, y: poleY, z: 0 } }), kind: 'pole' };
+      const entity = {
+        ...cloneSample(pole, { serial: serial(), position: { x: centerX, y: poleY, z: poleZ } }),
+        kind: 'pole',
+      };
       poles.push(entity);
       poleEntities.push(entity);
       for (const x of group) connect(entity, x.machine);
@@ -103,7 +109,7 @@ export function addPower(schema, { machines, placements, bounds, aisle = 600, se
       const tooFar = probe.some((x) => {
         const mx = (x.p.aabb.minX + x.p.aabb.maxX) / 2;
         const my = (x.p.aabb.minY + x.p.aabb.maxY) / 2;
-        return Math.hypot(centerX - mx, poleY - my) > WIRE_RANGE;
+        return Math.hypot(centerX - mx, poleY - my, poleZ - zOf(x.p)) > WIRE_RANGE;
       });
       if (group.length && (tooFar || probe.length > MAX_MACHINES_PER_POLE)) {
         flush();
@@ -126,13 +132,14 @@ export function addPower(schema, { machines, placements, bounds, aisle = 600, se
       for (const b of pending) {
         const pa = pos(a);
         const pb = pos(b);
-        const d = Math.hypot(pa.x - pb.x, pa.y - pb.y);
+        const d = Math.hypot(pa.x - pb.x, pa.y - pb.y, pa.z - pb.z);
         if (!best || d < best.d) best = { a, b, d };
       }
     }
     if (best.d > WIRE_RANGE) {
       // 中间没有可用的杆：沿线补杆，否则这一片就断网
       const pa = pos(best.a);
+      const pb = pos(best.b);
       const steps = Math.ceil(best.d / WIRE_RANGE);
       let prev = best.a;
       for (let i = 1; i <= steps; i++) {
@@ -140,7 +147,13 @@ export function addPower(schema, { machines, placements, bounds, aisle = 600, se
         const node =
           i === steps
             ? best.b
-            : { ...cloneSample(pole, { serial: serial(), position: { x: pa.x + (best.b.objects[0].transform.translation.x - pa.x) * t, y: pa.y + (best.b.objects[0].transform.translation.y - pa.y) * t, z: 0 } }), kind: 'pole' };
+            : {
+                ...cloneSample(pole, {
+                  serial: serial(),
+                  position: { x: pa.x + (pb.x - pa.x) * t, y: pa.y + (pb.y - pa.y) * t, z: pa.z + (pb.z - pa.z) * t },
+                }),
+                kind: 'pole',
+              };
         if (node !== best.b) {
           poles.push(node);
           linked.push(node);

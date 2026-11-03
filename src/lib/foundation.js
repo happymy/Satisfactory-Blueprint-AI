@@ -11,9 +11,10 @@ export const TILE = 800; // 8 m，一块地基的边长
 const TOP_OFFSET = 50; // 顶面相对原点的偏移
 
 /**
- * @param {{bounds: {minX:number,minY:number,maxX:number,maxY:number}, serial: () => number}} opts
+ * 一层地板。base = 该层机器站立的 z（第 0 层是 0，往上每层加层高）。
+ * @param {{bounds: {minX:number,minY:number,maxX:number,maxY:number}, base?: number, serial: () => number}} opts
  */
-export function addFloor(schema, { bounds, serial }) {
+export function addFloor(schema, { bounds, base = 0, serial }) {
   const sample = schema.buildings?.[FOUNDATION_PATH];
   if (!sample) throw new Error('schema 里没有地基样本，先跑 npm run extract');
 
@@ -27,7 +28,7 @@ export function addFloor(schema, { bounds, serial }) {
   for (let x = startX; x < endX; x += TILE) {
     for (let y = startY; y < endY; y += TILE) {
       const entity = {
-        ...cloneSample(sample, { serial: serial(), position: { x: x + TILE / 2, y: y + TILE / 2, z: -TOP_OFFSET } }),
+        ...cloneSample(sample, { serial: serial(), position: { x: x + TILE / 2, y: y + TILE / 2, z: base - TOP_OFFSET } }),
         kind: 'foundation',
       };
       tiles.push(entity);
