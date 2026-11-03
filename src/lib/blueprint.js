@@ -19,13 +19,14 @@ const toArrayBuffer = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteL
  * 实例名形如 Persistent_Level:PersistentLevel.Build_X_C_123，组件名是"它 + .组件名"；
  * 整体替换这个前缀即可，内部引用（ObjectProperty）也跟着一起换。
  */
-export function cloneSample(sample, { serial, position }) {
+export function cloneSample(sample, { serial, position, yaw = 0 }) {
   const oldName = sample.objects[0].instanceName;
   const className = oldName.slice(oldName.lastIndexOf('.') + 1).replace(/_\d+$/, '');
   const instanceName = `Persistent_Level:PersistentLevel.${className}_${serial}`;
   const objects = JSON.parse(JSON.stringify(sample.objects).split(oldName).join(instanceName));
+  const half = (yaw * Math.PI) / 360; // yaw 是角度，四元数取半角
   objects[0].transform = {
-    rotation: { x: 0, y: 0, z: 0, w: 1 },
+    rotation: { x: 0, y: 0, z: Math.sin(half), w: Math.cos(half) },
     translation: { x: position.x, y: position.y, z: position.z ?? 0 },
     scale3d: { x: 1, y: 1, z: 1 },
   };
@@ -36,7 +37,7 @@ export function cloneSample(sample, { serial, position }) {
  * 造一台机器：深拷贝 schema 里的"实体 + 全部组件"，换实例名、落坐标、写配方/时钟/碎片。
  * @returns {{objects: object[], shards: number, instanceName: string, className: string}}
  */
-export function buildMachine(schema, game, { slug, recipe, clock, position, serial }) {
+export function buildMachine(schema, game, { slug, recipe, clock, position, serial, yaw = 0 }) {
   const machine = game.machines[slug];
   const rec = game.recipes[recipe];
   if (!machine) throw new Error(`未知机器 ${slug}`);
@@ -45,7 +46,7 @@ export function buildMachine(schema, game, { slug, recipe, clock, position, seri
   const template = schema.machines[machine.buildPath];
   if (!template) throw new Error(`schema 里没有 ${slug} 的样本，无法生成`);
 
-  const { objects, instanceName, className } = cloneSample(template, { serial, position });
+  const { objects, instanceName, className } = cloneSample(template, { serial, position, yaw });
   const actor = objects[0];
 
   const ensure = (name, value) => {

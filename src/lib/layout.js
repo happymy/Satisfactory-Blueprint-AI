@@ -5,6 +5,8 @@
 // 水平方向按 AABB 左边界对齐，所以不同宽度的机器混排也不会重叠。
 
 const M = 100; // m → cm
+const GRID = 400; // 所有落点都吸到这根网格线上，蓝图里看起来才整齐
+const snapUp = (v) => Math.ceil(v / GRID - 1e-9) * GRID;
 
 /**
  * @param {{slug: string, clock: number, recipe: string}[]} entries 每台一份（同一工段复制 count 份）
@@ -33,7 +35,7 @@ export function layout(entries, game, { rowWidth = 6000, aisle = 600, gap = 200 
 
     if (cursorX > 0 && cursorX + w > rowWidth) {
       cursorX = 0;
-      cursorY += rowDepth + aisleAt(row);
+      cursorY = snapUp(cursorY + rowDepth + aisleAt(row));
       rowDepth = 0;
       row += 1;
     }
@@ -53,7 +55,7 @@ export function layout(entries, game, { rowWidth = 6000, aisle = 600, gap = 200 
     rows[row].minY = Math.min(rows[row].minY, aabb.minY);
     rows[row].maxY = Math.max(rows[row].maxY, aabb.maxY);
 
-    cursorX += w + gap;
+    cursorX = snapUp(cursorX + w + gap);
     rowDepth = Math.max(rowDepth, d);
     maxX = Math.max(maxX, aabb.maxX);
   }

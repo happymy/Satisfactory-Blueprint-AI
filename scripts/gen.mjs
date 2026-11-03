@@ -127,13 +127,13 @@ function planLinks(placements, rows) {
   return drafts;
 }
 
-// 走廊宽度按"最挤的那条走廊"里同时存在的带子数定（每条带子 140 cm 一条车道）
+// 走廊宽度按"最挤的那条走廊"里同时存在的带子数定（每条带子 200 cm 一条车道）
 const trialLinks = planLinks(trial.placements, trial.rows);
 const aisleUse = new Map();
 for (const d of trialLinks) {
   for (const a of new Set([d.aisleFrom, d.aisleTo])) aisleUse.set(a, (aisleUse.get(a) ?? 0) + 1);
 }
-const aisle = Math.max(600, ...[...aisleUse.values()].map((n) => n * 140 + 400));
+const aisle = Math.max(600, ...[...aisleUse.values()].map((n) => n * 200 + 400));
 
 const { placements, rows, bounds } = layout(entries, game, { aisle });
 const overlaps = findOverlaps(placements);
@@ -177,7 +177,7 @@ const links = drafts.map((d) => {
   const laneOffset = (aisleIndex) => {
     const slot = aisleSlot.get(aisleIndex) ?? 0;
     aisleSlot.set(aisleIndex, slot + 1);
-    return slot * 140 - ((aisleCount.get(aisleIndex) - 1) * 140) / 2;
+    return slot * 200 - ((aisleCount.get(aisleIndex) - 1) * 200) / 2;
   };
   const fromLaneY = laneFor(rows, d.aisleFrom) + laneOffset(d.aisleFrom);
   const toLaneY =
@@ -188,7 +188,7 @@ const links = drafts.map((d) => {
   const costRight = Math.abs(d.start.x - rightX) + Math.abs(d.end.x - rightX);
   const costLeft = Math.abs(d.start.x - leftX) + Math.abs(d.end.x - leftX);
   const side = costRight <= costLeft ? 1 : -1;
-  const corridorX = (side === 1 ? rightX : leftX) + side * sideSlot.get(side) * 140;
+  const corridorX = (side === 1 ? rightX : leftX) + side * sideSlot.get(side) * 200;
   sideSlot.set(side, sideSlot.get(side) + 1);
 
   return {
@@ -198,7 +198,7 @@ const links = drafts.map((d) => {
     to: { entity: built[placements.indexOf(d.down)].machine, port: d.inPort.name },
   };
 });
-const corridorPad = Math.max(sideSlot.get(1), sideSlot.get(-1)) * 140 + 400;
+const corridorPad = Math.max(sideSlot.get(1), sideSlot.get(-1)) * 200 + 400;
 
 const beltResult = addBelts(schema, game, { links, serial: () => (serial += 100) });
 const crossings = findBeltCrossings(beltResult.belts, machines, game);

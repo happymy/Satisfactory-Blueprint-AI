@@ -79,7 +79,7 @@ export function addBelts(schema, game, { links, serial }) {
     }
 
     const chain = splitPolyline(points).map((pts) =>
-      buildBelt(schema, sample, { points: pts, serial: serial() }),
+      buildBelt(schema, sample, { path: splinePath(pts), serial: serial() }),
     );
     // 段与段首尾相接
     for (let i = 0; i < chain.length - 1; i++) {
@@ -106,7 +106,6 @@ export function addBelts(schema, game, { links, serial }) {
 
 /** 折线按单根带子的长度上限切开（只在超长处切，拐点尽量留在同一根带子里）。 */
 function splitPolyline(points) {
-  const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
   const lerp = (a, b, t) => ({
     x: a.x + (b.x - a.x) * t,
     y: a.y + (b.y - a.y) * t,
@@ -141,11 +140,74 @@ function splitPolyline(points) {
   return parts;
 }
 
-function buildBelt(schema, sample, { points, serial }) {
-  const origin = points[0];
+const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+const scale = (v, k) => ({ x: v.x * k, y: v.y * k, z: v.z * k });
+const ZERO = { x: 0, y: 0, z: 0 };
+/** 水平单位向量（切线只取水平方向，真实样本的切线 z 恒为 0）。 */
+const flatUnit = (a, b) => {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const l = Math.hypot(dx, dy);
+  return l < 1e-6 ? { x: 0, y: 0, z: 0 } : { x: dx / l, y: dy / l, z: 0 };
+};
+
+/**
+ * 折线 → 样条点：每个拐点削成圆弧（沿两边各退 r 插入两个切点），
+ * 切点切线沿各自那段的方向、模长 0.55r（圆角贝塞尔的标准系数），
+ * 直段两端仍取「自己那段位移的一半」。
+ */
+export function splinePath(points, { radius = 300 } = {}) {
+  const n = points.length;
+  const dirs = [];
+  for (let i = 0; i < n - 1; i++) dirs.push(flatUnit(points[i], points[i + 1]));
+
+  const nodes = [];
+  nodes.push({
+    p: points[0],
+    arrive: ZERO,
+    leave: scale(dirs[0], dist(points[0], points[1]) / 2),
+  });
+  for (let i = 1; i < n - 1; i++) {
+    const uIn = dirs[i - 1];
+    const uOut = dirs[i];
+    const straight = uIn.x * uOut.x + uIn.y * uOut.y > 0.9999;
+    if (straight) {
+      nodes.push({
+        p: points[i],
+        arrive: scale(uIn, dist(points[i - 1], points[i]) / 2),
+        leave: scale(uOut, dist(points[i], points[i + 1]) / 2),
+      });
+      continue;
+    }
+    const r = Math.min(radius, dist(points[i - 1], points[i]) * 0.4, dist(points[i], points[i + 1]) * 0.4);
+    if (r < 1) {
+      nodes.push({
+        p: points[i],
+        arrive: scale(uIn, dist(points[i - 1], points[i]) / 2),
+        leave: scale(uOut, dist(points[i], points[i + 1]) / 2),
+      });
+      continue;
+    }
+    const a = { x: points[i].x - uIn.x * r, y: points[i].y - uIn.y * r, z: points[i].z };
+    const b = { x: points[i].x + uOut.x * r, y: points[i].y + uOut.y * r, z: points[i].z };
+    nodes.push({ p: a, arrive: scale(uIn, dist(nodes.at(-1).p, a) / 2), leave: scale(uIn, r * 0.55) });
+    nodes.push({ p: b, arrive: scale(uOut, r * 0.55), leave: scale(uOut, dist(b, points[i + 1]) / 2) });
+  }
+  const last = n - 1;
+  if (last >= 1) {
+    nodes.push({
+      p: points[last],
+      arrive: scale(dirs[last - 1], dist(nodes.at(-1).p, points[last]) / 2),
+      leave: ZERO,
+    });
+  }
+  return nodes;
+}
+
+function buildBelt(schema, sample, { path, serial }) {
+  const origin = path[0].p;
   const { objects, instanceName, className } = cloneSample(sample, { serial, position: origin });
   const actor = objects[0];
-  const local = points.map((p) => ({ x: p.x - origin.x, y: p.y - origin.y, z: p.z - origin.z }));
 
   const point = (location, leave, arrive) => {
     const node = structuredClone(schema.splinePoint);
@@ -154,20 +216,11 @@ function buildBelt(schema, sample, { points, serial }) {
     node.properties.ArriveTangent.value = arrive;
     return node;
   };
-  // 切线 = 自己那段位移的一半，方向只取水平分量（真实样本的切线 z 恒为 0）
-  const tangent = (from, to) => {
-    const d = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
-    const len = Math.hypot(d.x, d.y, d.z);
-    const flat = Math.hypot(d.x, d.y);
-    if (flat < 1e-6) return { x: 0, y: 0, z: 0 };
-    return { x: (d.x / flat) * (len / 2), y: (d.y / flat) * (len / 2), z: 0 };
-  };
-  const zero = { x: 0, y: 0, z: 0 };
-  actor.properties.mSplineData.values = local.map((p, i) =>
+  actor.properties.mSplineData.values = path.map((node) =>
     point(
-      p,
-      i < local.length - 1 ? tangent(p, local[i + 1]) : zero,
-      i > 0 ? tangent(local[i - 1], p) : zero,
+      { x: node.p.x - origin.x, y: node.p.y - origin.y, z: node.p.z - origin.z },
+      node.leave,
+      node.arrive,
     ),
   );
 
@@ -177,7 +230,7 @@ function buildBelt(schema, sample, { points, serial }) {
     instanceName,
     className,
     level,
-    length: local.slice(1).reduce((n, p, i) => n + Math.hypot(p.x - local[i].x, p.y - local[i].y), 0),
+    length: path.slice(1).reduce((n, node, i) => n + dist(path[i].p, node.p), 0),
     comp: (name) => `${instanceName}.${name}`,
   };
 }
@@ -210,11 +263,48 @@ export function machinePorts(ports, buildPath) {
   const list = ports[buildPath] ?? {};
   return Object.entries(list)
     .filter(([name]) => !/pipe|hyper/i.test(name))
-    .map(([name, offset]) => ({
-      name,
-      offset,
-      dir: /out/i.test(name) ? 'out' : 'in',
-    }));
+    .map(([name, offset]) => {
+      // 端口朝向 = 局部坐标里"从建筑原点指向端口"的方向（机器与分流器的口都在轴向上）
+      const len = Math.hypot(offset.x, offset.y);
+      return {
+        name,
+        offset,
+        facing: len < 1e-6 ? { x: 0, y: 0 } : { x: offset.x / len, y: offset.y / len },
+        dir: /out/i.test(name) ? 'out' : 'in',
+      };
+    });
+}
+
+/**
+ * 端口外的一个引导点：带子必须**沿端口朝向**进出，否则游戏会把分/合流器拧转 90°
+ * （实测：带子从 -y 斜插进 -x 朝向的入口，分流器整体转了 90°、所有带子错位）。
+ */
+export function portLead(port, worldPosition, lead = 400) {
+  return {
+    x: worldPosition.x + port.facing.x * lead,
+    y: worldPosition.y + port.facing.y * lead,
+    z: worldPosition.z,
+  };
+}
+
+/** 绕 z 轴转角度（与游戏 yaw 同向），用于分流器朝向和它的端口。 */
+export function rotateXY({ x, y, z }, deg) {
+  const t = (deg * Math.PI) / 180;
+  return { x: x * Math.cos(t) - y * Math.sin(t), y: x * Math.sin(t) + y * Math.cos(t), z };
+}
+
+/** 端口跟着建筑一起转：offset 与 facing 都要转，否则带子会插错方向。 */
+export function rotatePort(port, deg) {
+  return { ...port, offset: rotateXY(port.offset, deg), facing: rotateXY(port.facing, deg) };
+}
+
+/**
+ * 端口 → 引导点 → 中间拐点 → 引导点 → 端口。
+ * 引导点长度按两端距离的一半截断：正对着接的时候两侧引导点会互相越过，带子就折回去了。
+ */
+export function portPath(from, fromPort, to, toPort, via = [], lead = 400) {
+  const l = Math.min(lead, Math.hypot(to.x - from.x, to.y - from.y) / 2);
+  return dedupe([from, portLead(fromPort, from, l), ...via, portLead(toPort, to, l), to]);
 }
 
 /**
