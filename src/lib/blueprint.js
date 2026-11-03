@@ -81,8 +81,8 @@ export function buildMachine(schema, game, { slug, recipe, clock, position, seri
   return { objects, shards, instanceName, className, slug, recipe, clock };
 }
 
-/** 拼 header：建造材料、配方引用、尺寸。尺寸按实际占地算（四周各留一格）。 */
-export function assemble(schema, game, machines, { z = 12 } = {}) {
+/** 拼 header：建造材料、配方引用、尺寸。有布局包围盒就按包围盒算，否则按机器原点跨度加两格余量。 */
+export function assemble(schema, game, machines, { z = 12, bounds } = {}) {
   const objects = machines.flatMap((m) => m.objects);
   const recipePaths = new Set();
   const costs = new Map();
@@ -98,11 +98,11 @@ export function assemble(schema, game, machines, { z = 12 } = {}) {
 
   const xs = objects.filter((o) => o.transform).map((o) => o.transform.translation.x);
   const ys = objects.filter((o) => o.transform).map((o) => o.transform.translation.y);
-  const spanX = Math.max(...xs) - Math.min(...xs) + 2 * CELL;
-  const spanY = Math.max(...ys) - Math.min(...ys) + 2 * CELL;
+  const spanX = bounds ? bounds.maxX - bounds.minX : Math.max(...xs) - Math.min(...xs) + 2 * FOUNDATION_CM;
+  const spanY = bounds ? bounds.maxY - bounds.minY : Math.max(...ys) - Math.min(...ys) + 2 * FOUNDATION_CM;
   header.designerDimension = {
-    x: Math.max(4, Math.ceil(spanX / FOUNDATION_CM)),
-    y: Math.max(4, Math.ceil(spanY / FOUNDATION_CM)),
+    x: Math.max(4, Math.ceil(spanX / FOUNDATION_CM) + 2),
+    y: Math.max(4, Math.ceil(spanY / FOUNDATION_CM) + 2),
     z,
   };
 
@@ -151,7 +151,8 @@ export function verify(schema, game, sbp, cfg, machines) {
     if (actor.properties.mCurrentRecipe?.value?.pathName !== game.recipes[m.recipe].path) {
       problems.push(`${m.slug} 配方不符`);
     }
-    if (actor.properties.mPendingPotential?.value !== m.clock) {
+    // mPendingPotential 是 FloatProperty（float32），回读必然有精度损失
+    if (Math.abs((actor.properties.mPendingPotential?.value ?? -1) - m.clock) > 1e-5) {
       problems.push(`${m.slug} 时钟不符（${actor.properties.mPendingPotential?.value} ≠ ${m.clock})`);
     }
     const inv = backByName.get(actor.properties.mInventoryPotential?.value?.pathName);

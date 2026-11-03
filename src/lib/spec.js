@@ -40,7 +40,8 @@ export function buildSpec(csv, game) {
     // 默认不超频：台数向上取整，时钟落在 (0,100%]，不需要能量碎片。
     // 计算器给的台数可能更少（它把超频也算进最优解），只记录下来供报告对比，不照抄——省碎片。
     const machineCount = Math.max(1, Math.ceil(rate / base - 1e-9));
-    const clock = Math.min(1, rate / (machineCount * base));
+    // 时钟取到 0.01%（游戏里能精确设到这个量级），并且不低于 1% 的下限
+    const clock = Math.min(1, Math.max(MIN_CLOCK, Math.round((rate / (machineCount * base)) * 1e4) / 1e4));
     const calculatorCount = s.machineCount;
     const calculatorClock = calculatorCount ? rate / (calculatorCount * base) : null;
     // 采矿/抽水/油井这类"配方"没有输入，产能由矿脉纯度和超频决定，不是定值

@@ -8,6 +8,7 @@
     "spike:edit": "node scripts/spike-edit.mjs",
     "extract": "node scripts/extract.mjs",
     "check:csv": "node scripts/check-csv.mjs",
+    "gen": "node scripts/gen.mjs",
     "spike:compose": "node scripts/spike-compose.mjs"
   },
   "dependencies": {
