@@ -32,6 +32,21 @@ export function manhattan(start, end, laneY) {
   return dedupe(points);
 }
 
+/**
+ * 走廊 + 侧向竖向通道的走线：出端口 → 下方走廊 → 侧向通道 → 目标行上方走廊 → 进端口。
+ * 侧向通道在布局外面，所以竖向穿行不会碰任何机器。
+ */
+export function corridorRoute(start, end, { fromLaneY, toLaneY, corridorX }) {
+  return dedupe([
+    start,
+    { x: start.x, y: fromLaneY, z: start.z },
+    { x: corridorX, y: fromLaneY, z: start.z },
+    { x: corridorX, y: toLaneY, z: end.z },
+    { x: end.x, y: toLaneY, z: end.z },
+    end,
+  ]);
+}
+
 const dedupe = (points) =>
   points.filter(
     (p, i) =>
@@ -149,4 +164,46 @@ export function machinePorts(ports, buildPath) {
       offset,
       dir: /out/i.test(name) ? 'out' : 'in',
     }));
+}
+
+/**
+ * 几何自检：带子的直线段不能穿过**别的**机器的净空盒。
+ * 端点所在机器自己的盒子不算（带子本来就是从它的端口里出来的）。
+ */
+export function findBeltCrossings(belts, machines, game) {
+  const boxes = machines.map((m) => {
+    const c = game.machines[m.slug]?.clearance;
+    const t = m.objects[0].transform.translation;
+    return {
+      label: m.slug,
+      minX: t.x + c.min.x * 100,
+      maxX: t.x + c.max.x * 100,
+      minY: t.y + c.min.y * 100,
+      maxY: t.y + c.max.y * 100,
+    };
+  });
+  const inside = (p, b) => p.x > b.minX && p.x < b.maxX && p.y > b.minY && p.y < b.maxY;
+  const problems = [];
+  for (const belt of belts) {
+    const t = belt.objects[0].transform.translation;
+    const points = belt.objects[0].properties.mSplineData.values.map((v) => ({
+      x: t.x + v.properties.Location.value.x,
+      y: t.y + v.properties.Location.value.y,
+    }));
+    for (let i = 0; i < points.length - 1; i++) {
+      const a = points[i];
+      const b = points[i + 1];
+      for (const box of boxes) {
+        if (inside(a, box) || inside(b, box)) continue;
+        for (let k = 0; k <= 50; k++) {
+          const p = { x: a.x + ((b.x - a.x) * k) / 50, y: a.y + ((b.y - a.y) * k) / 50 };
+          if (inside(p, box)) {
+            problems.push(`${belt.className}_${belt.instanceName.slice(-6)} 穿过 ${box.label}（${a.x.toFixed(0)},${a.y.toFixed(0)} → ${b.x.toFixed(0)},${b.y.toFixed(0)}）`);
+            break;
+          }
+        }
+      }
+    }
+  }
+  return problems;
 }

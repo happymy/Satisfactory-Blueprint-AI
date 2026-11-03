@@ -14,6 +14,8 @@ const M = 100; // m → cm
  */
 export function layout(entries, game, { rowWidth = 6000, aisle = 600, gap = 200 } = {}) {
   const placements = [];
+  const rows = [];
+  const aisleAt = typeof aisle === 'function' ? aisle : () => aisle;
   let cursorX = 0;
   let cursorY = 0;
   let rowDepth = 0;
@@ -31,7 +33,7 @@ export function layout(entries, game, { rowWidth = 6000, aisle = 600, gap = 200 
 
     if (cursorX > 0 && cursorX + w > rowWidth) {
       cursorX = 0;
-      cursorY += rowDepth + aisle;
+      cursorY += rowDepth + aisleAt(row);
       rowDepth = 0;
       row += 1;
     }
@@ -47,6 +49,9 @@ export function layout(entries, game, { rowWidth = 6000, aisle = 600, gap = 200 
       maxZ: max.z,
     };
     placements.push({ entry, position, aabb, row });
+    rows[row] ??= { row, minY: Infinity, maxY: -Infinity };
+    rows[row].minY = Math.min(rows[row].minY, aabb.minY);
+    rows[row].maxY = Math.max(rows[row].maxY, aabb.maxY);
 
     cursorX += w + gap;
     rowDepth = Math.max(rowDepth, d);
@@ -55,6 +60,7 @@ export function layout(entries, game, { rowWidth = 6000, aisle = 600, gap = 200 
 
   return {
     placements,
+    rows,
     bounds: { minX: 0, minY: 0, maxX, maxY: cursorY + rowDepth },
   };
 }
