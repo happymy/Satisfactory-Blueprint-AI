@@ -32,10 +32,13 @@ const FOUNDATION_PATH =
   '/Game/FactoryGame/Buildable/Building/Foundation/Build_Foundation_8x1_01.Build_Foundation_8x1_01_C';
 const WIRE_PATH =
   '/Game/FactoryGame/Buildable/Factory/PowerLine/Build_PowerLine.Build_PowerLine_C';
+// 传送带 6 级：样条点与两端连接组件都由生成器重建，样本只提供实体/组件骨架
+const BELT_PATHS = Object.values(game.belts).map((b) => b.buildPath);
 
 const wanted = new Set([
   ...Object.values(game.machines).map((m) => m.buildPath),
   ...POLE_PATHS,
+  ...BELT_PATHS,
   FOUNDATION_PATH,
   WIRE_PATH,
 ]);
@@ -201,12 +204,23 @@ for (const [slug, m] of Object.entries(game.machines)) {
   normalizeStacks(machines[m.buildPath].objects);
 }
 
-// 电线杆、地基地板与电线：单杆连接数、引线长度、地板尺寸都由建筑本身决定，实体结构必须照抄样本
+// 电线杆、地基地板、传送带：连接数、引线长度、地板尺寸、带子骨架都由建筑本身决定，实体结构必须照抄样本
 const buildings = {};
-for (const p of [...POLE_PATHS, FOUNDATION_PATH]) {
-  const chosen = pickSample(p, stripBase);
+const BELT_RECIPES = new Map(Object.values(game.belts).map((b) => [b.buildPath, b.buildRecipe]));
+for (const p of [...POLE_PATHS, ...BELT_PATHS, FOUNDATION_PATH]) {
+  const beltRecipe = BELT_RECIPES.get(p);
+  const strip = (obj) => {
+    stripBase(obj);
+    // 样条点由生成器按走线重建
+    if (obj.properties?.mSplineData?.values) obj.properties.mSplineData.values = [];
+    if (beltRecipe && obj.properties?.mBuiltWithRecipe?.value) {
+      obj.properties.mBuiltWithRecipe.value.pathName = beltRecipe;
+    }
+    return obj;
+  };
+  const chosen = pickSample(p, strip);
   if (!chosen) {
-    missing.push(`${p.split('/').pop().split('.')[0]}（没有可写回的样本）`);
+    if (!BELT_PATHS.includes(p)) missing.push(`${p.split('/').pop().split('.')[0]}（没有可写回的样本）`);
     continue;
   }
   buildings[p] = {
@@ -217,6 +231,39 @@ for (const p of [...POLE_PATHS, FOUNDATION_PATH]) {
   };
   normalizeStacks(buildings[p].objects);
 }
+// 传送带样条点与"连接组件引用"节点模板：stripBase 会删掉 mConnectedComponent，
+// 生成器按这两份模板重建带子两端的连接关系
+let splinePoint = null;
+let connectionRef = null;
+for (const p of BELT_PATHS) {
+  for (const c of byClass.get(p) ?? []) {
+    splinePoint ??= structuredClone(c.actor.properties?.mSplineData?.values?.[0] ?? null);
+    const comp = c.components.find((x) => x.properties?.mConnectedComponent);
+    connectionRef ??= structuredClone(comp?.properties.mConnectedComponent ?? null);
+    if (splinePoint && connectionRef) break;
+  }
+  if (splinePoint && connectionRef) break;
+}
+if (!splinePoint || !connectionRef) missing.push('传送带样条点/连接引用模板');
+
+// 没有样本的传送带等级：各级带子的实体骨架完全相同，只差 typePath 与建造配方，用 Mk3 克隆
+const beltSkeletonSource = BELT_PATHS.find((p) => buildings[p]);
+for (const p of BELT_PATHS) {
+  if (buildings[p]) continue;
+  const recipe = BELT_RECIPES.get(p);
+  const objects = structuredClone(buildings[beltSkeletonSource].objects);
+  objects[0].typePath = p;
+  if (objects[0].properties?.mBuiltWithRecipe?.value) {
+    objects[0].properties.mBuiltWithRecipe.value.pathName = recipe;
+  }
+  buildings[p] = {
+    name: p.split('/').pop().split('.')[0].replace(/^Build_/, ''),
+    buildRecipe: recipe,
+    objects,
+    source: `${buildings[beltSkeletonSource].source}（骨架克隆）`,
+  };
+}
+
 const wireSample = pickSample(WIRE_PATH, stripBase);
 let wire = null;
 if (wireSample) {
@@ -292,6 +339,8 @@ fs.writeFileSync(
       shardStack,
       nodeTemplates,
       wireRef,
+      splinePoint,
+      connectionRef,
       machines,
       buildings,
       wire,

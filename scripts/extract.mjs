@@ -160,6 +160,39 @@ for (const [slug, m] of Object.entries(machines)) {
   if (!m.clearance) problems.push(`机器 ${slug}（${m.name}）没有 mClearanceData，布局无法保证不重叠`);
 }
 
+// ---- 传送带 ----
+// 等级速度只写在 mDescription（"Transports up to 270 resources per minute."），没有结构化字段
+const belts = {};
+for (const c of buildables) {
+  if (!/^Build_ConveyorBeltMk\d+_C$/.test(c.ClassName)) continue;
+  // 数字与 resources 之间是不换行空格（U+00A0），只能用 \s
+  const speed = Number(/up to (\d+)\s+resources per minute/.exec(c.mDescription ?? '')?.[1]);
+  if (!speed) {
+    problems.push(`传送带 ${c.ClassName} 的描述里没有速度`);
+    continue;
+  }
+  const build = objectPath(manifest, c.ClassName);
+  if (build.error) {
+    problems.push(`传送带 ${c.ClassName}: ${build.error}`);
+    continue;
+  }
+  const recipeClass = (buildGunRecipes.get(c.mDisplayName) ?? [])[0] ?? null;
+  const buildCost = [];
+  for (const m of (recipeClass?.mIngredients ?? '').matchAll(/ItemClass="[^"]*?'([^']+\.[^']+_C)'",Amount=(\d+)/g)) {
+    buildCost.push({ item: m[1], count: Number(m[2]) });
+  }
+  belts[`mk${c.ClassName.match(/Mk(\d+)/)[1]}`] = {
+    name: c.mDisplayName,
+    speed,
+    buildPath: build.path,
+    buildRecipe:
+      recipeClass?.FullName?.replace(/^BlueprintGeneratedClass\s+/, '') ??
+      (recipeClass ? objectPath(manifest, recipeClass.ClassName).path : null),
+    buildCost,
+  };
+}
+if (Object.keys(belts).length !== 6) problems.push(`传送带只抽到 ${Object.keys(belts).length}/6 级`);
+
 // ---- 配方 ----
 // 备选配方在游戏里显示名带 "Alternate: " 前缀；游戏里还有 Screws/Non-Fissile 等大小写与复数差异
 const allRecipes = classesOf('FGRecipe');
@@ -235,6 +268,7 @@ fs.writeFileSync(
     {
       version: data.version.Satisfactory,
       machines,
+      belts,
       recipes,
     },
     null,

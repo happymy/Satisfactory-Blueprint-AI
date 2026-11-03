@@ -730,6 +730,84 @@
    }
   }
  },
+ "belts": {
+  "mk1": {
+   "name": "Conveyor Belt Mk.1",
+   "speed": 60,
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/ConveyorBeltMk1/Build_ConveyorBeltMk1.Build_ConveyorBeltMk1_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorBeltMk1.Recipe_ConveyorBeltMk1_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/IronPlate/Desc_IronPlate.Desc_IronPlate_C",
+     "count": 1
+    }
+   ]
+  },
+  "mk5": {
+   "name": "Conveyor Belt Mk.5",
+   "speed": 780,
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/ConveyorBeltMk5/Build_ConveyorBeltMk5.Build_ConveyorBeltMk5_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorBeltMk5.Recipe_ConveyorBeltMk5_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/AluminumPlate/Desc_AluminumPlate.Desc_AluminumPlate_C",
+     "count": 1
+    }
+   ]
+  },
+  "mk6": {
+   "name": "Conveyor Belt Mk.6",
+   "speed": 1200,
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/ConveyorBeltMk6/Build_ConveyorBeltMk6.Build_ConveyorBeltMk6_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorBeltMk6.Recipe_ConveyorBeltMk6_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/FicsiteMesh/Desc_FicsiteMesh.Desc_FicsiteMesh_C",
+     "count": 1
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/TimeCrystal/Desc_TimeCrystal.Desc_TimeCrystal_C",
+     "count": 1
+    }
+   ]
+  },
+  "mk4": {
+   "name": "Conveyor Belt Mk.4",
+   "speed": 480,
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/ConveyorBeltMk4/Build_ConveyorBeltMk4.Build_ConveyorBeltMk4_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorBeltMk4.Recipe_ConveyorBeltMk4_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/SteelPlateReinforced/Desc_SteelPlateReinforced.Desc_SteelPlateReinforced_C",
+     "count": 1
+    }
+   ]
+  },
+  "mk3": {
+   "name": "Conveyor Belt Mk.3",
+   "speed": 270,
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/ConveyorBeltMk3/Build_ConveyorBeltMk3.Build_ConveyorBeltMk3_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorBeltMk3.Recipe_ConveyorBeltMk3_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/SteelPlate/Desc_SteelPlate.Desc_SteelPlate_C",
+     "count": 1
+    }
+   ]
+  },
+  "mk2": {
+   "name": "Conveyor Belt Mk.2",
+   "speed": 120,
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/ConveyorBeltMk2/Build_ConveyorBeltMk2.Build_ConveyorBeltMk2_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConveyorBeltMk2.Recipe_ConveyorBeltMk2_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/IronPlateReinforced/Desc_IronPlateReinforced.Desc_IronPlateReinforced_C",
+     "count": 1
+    }
+   ]
+  }
+ },
  "recipes": {
   "iron-ore": {
    "name": "Iron Ore",
