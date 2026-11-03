@@ -73,7 +73,50 @@ const indexByName = (list, nameKey = 'mDisplayName') => {
 const problems = [];
 
 // ---- 机器 ----
+// mClearanceData 是 en-US.json 里的字符串：(ClearanceBox=(Min=(X=..,Y=..,Z=..),Max=(..)),RelativeTransform=(Translation=(..))|ExcludeForSnapping=True|Type=CT_Soft)
+// 布局只需要"占多大地方"：所有盒子的并集（含软净空，略保守，宁大不小）
+const parseClearance = (str) => {
+  if (!str) return null;
+  const box = { min: { x: Infinity, y: Infinity, z: Infinity }, max: { x: -Infinity, y: -Infinity, z: -Infinity } };
+  const num = (s, k) => Number(s.match(new RegExp(`${k}=(-?[\\d.]+)`))?.[1]);
+  const grow = (min, max) => {
+    for (const a of ['x', 'y', 'z']) {
+      box.min[a] = Math.min(box.min[a], min[a]);
+      box.max[a] = Math.max(box.max[a], max[a]);
+    }
+  };
+  for (const chunk of str.split('ClearanceBox=').slice(1)) {
+    const mn = chunk.match(/Min=\(([^)]*)\)/)?.[1];
+    const mx = chunk.match(/Max=\(([^)]*)\)/)?.[1];
+    if (!mn || !mx) continue;
+    const min = { x: num(mn, 'X'), y: num(mn, 'Y'), z: num(mn, 'Z') };
+    const max = { x: num(mx, 'X'), y: num(mx, 'Y'), z: num(mx, 'Z') };
+    // 该盒子自己的 RelativeTransform 在本块的 Min/Max 之后、下个盒子之前
+    const rel = chunk.match(/RelativeTransform=\(Translation=\(([^)]*)\)\)/)?.[1];
+    if (rel) {
+      min.x += num(rel, 'X') || 0;
+      min.y += num(rel, 'Y') || 0;
+      min.z += num(rel, 'Z') || 0;
+      max.x += num(rel, 'X') || 0;
+      max.y += num(rel, 'Y') || 0;
+      max.z += num(rel, 'Z') || 0;
+    }
+    grow(min, max);
+  }
+  if (!Number.isFinite(box.min.x)) return null;
+  const m = (v) => Math.round(v / 100 * 100) / 100; // cm → m，保留两位
+  return {
+    footprint: { w: m(box.max.x - box.min.x), d: m(box.max.y - box.min.y), h: m(box.max.z - box.min.z) },
+    min: { x: m(box.min.x), y: m(box.min.y), z: m(box.min.z) },
+    max: { x: m(box.max.x), y: m(box.max.y), z: m(box.max.z) },
+  };
+};
+
 const machines = {};
+// 建造配方：mProducedIn 指向建造枪、显示名与建筑同名（蓝图 header 的 recipeReferences 要它）
+const buildGunRecipes = indexByName(
+  classesOf('FGRecipe').filter((c) => String(c.mProducedIn ?? '').includes('BuildGun')),
+);
 const machineItems = data.items.filter((i) => i.machine);
 const buildables = [...byNativeClass.values()].filter(
   (c) => c.native.startsWith('FGBuildable') && c.ClassName.startsWith('Build_') && c.mDisplayName,
@@ -91,7 +134,30 @@ for (const item of machineItems) {
     problems.push(`机器 ${item.id}（${candidates[0].ClassName}）: ${build.error}`);
     continue;
   }
-  machines[item.id] = { name: item.name, buildPath: build.path };
+  const buildRecipeCandidates = buildGunRecipes.get(item.name) ?? [];
+  const buildRecipeClass = buildRecipeCandidates.length === 1 ? buildRecipeCandidates[0] : null;
+  const buildRecipe = buildRecipeClass
+    ? (buildRecipeClass.FullName?.replace(/^BlueprintGeneratedClass\s+/, '') ??
+      objectPath(manifest, buildRecipeClass.ClassName).path)
+    : null;
+  if (!buildRecipe) problems.push(`机器 ${item.id}（${item.name}）找不到唯一建造配方（候选 ${buildRecipeCandidates.length}）`);
+  // 建造材料：蓝图 header.itemCosts 要用（否则游戏里显示/扣的是样本蓝图遗留的材料）
+  const buildCost = [];
+  if (buildRecipeClass?.mIngredients) {
+    for (const m of buildRecipeClass.mIngredients.matchAll(/ItemClass="[^"]*?'([^']+\.[^']+_C)'",Amount=(\d+)/g)) {
+      buildCost.push({ item: m[1], count: Number(m[2]) });
+    }
+  }
+  machines[item.id] = {
+    name: item.name,
+    buildPath: build.path,
+    buildRecipe,
+    buildCost,
+    clearance: parseClearance(candidates[0].mClearanceData),
+  };
+}
+for (const [slug, m] of Object.entries(machines)) {
+  if (!m.clearance) problems.push(`机器 ${slug}（${m.name}）没有 mClearanceData，布局无法保证不重叠`);
 }
 
 // ---- 配方 ----

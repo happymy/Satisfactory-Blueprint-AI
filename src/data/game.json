@@ -3,79 +3,731 @@
  "machines": {
   "water-extractor": {
    "name": "Water Extractor",
-   "buildPath": "/Game/FactoryGame/Buildable/Factory/WaterPump/Build_WaterPump.Build_WaterPump_C"
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/WaterPump/Build_WaterPump.Build_WaterPump_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_WaterPump.Recipe_WaterPump_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/CopperSheet/Desc_CopperSheet.Desc_CopperSheet_C",
+     "count": 20
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/IronPlateReinforced/Desc_IronPlateReinforced.Desc_IronPlateReinforced_C",
+     "count": 10
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/Rotor/Desc_Rotor.Desc_Rotor_C",
+     "count": 10
+    }
+   ],
+   "clearance": {
+    "footprint": {
+     "w": 20,
+     "d": 18,
+     "h": 23
+    },
+    "min": {
+     "x": -10,
+     "y": -5,
+     "z": -8
+    },
+    "max": {
+     "x": 10,
+     "y": 13,
+     "z": 15
+    }
+   }
   },
   "oil-extractor": {
    "name": "Oil Extractor",
-   "buildPath": "/Game/FactoryGame/Buildable/Factory/OilPump/Build_OilPump.Build_OilPump_C"
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/OilPump/Build_OilPump.Build_OilPump_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_OilPump.Recipe_OilPump_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/Motor/Desc_Motor.Desc_Motor_C",
+     "count": 15
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/SteelPlateReinforced/Desc_SteelPlateReinforced.Desc_SteelPlateReinforced_C",
+     "count": 20
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/Cable/Desc_Cable.Desc_Cable_C",
+     "count": 60
+    }
+   ],
+   "clearance": {
+    "footprint": {
+     "w": 8,
+     "d": 13,
+     "h": 18
+    },
+    "min": {
+     "x": -4,
+     "y": -5.1,
+     "z": 0.2
+    },
+    "max": {
+     "x": 4,
+     "y": 7.9,
+     "z": 18.2
+    }
+   }
   },
   "resource-well-extractor": {
    "name": "Resource Well Extractor",
-   "buildPath": "/Game/FactoryGame/Buildable/Factory/FrackingExtractor/Build_FrackingExtractor.Build_FrackingExtractor_C"
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/FrackingExtractor/Build_FrackingExtractor.Build_FrackingExtractor_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_FrackingExtractor.Recipe_FrackingExtractor_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/SteelPlate/Desc_SteelPlate.Desc_SteelPlate_C",
+     "count": 10
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/AluminumCasing/Desc_AluminumCasing.Desc_AluminumCasing_C",
+     "count": 10
+    }
+   ],
+   "clearance": {
+    "footprint": {
+     "w": 5,
+     "d": 5,
+     "h": 5.7
+    },
+    "min": {
+     "x": -2.5,
+     "y": -2.5,
+     "z": 0
+    },
+    "max": {
+     "x": 2.5,
+     "y": 2.5,
+     "z": 5.7
+    }
+   }
   },
   "constructor-id": {
    "name": "Constructor",
-   "buildPath": "/Game/FactoryGame/Buildable/Factory/ConstructorMk1/Build_ConstructorMk1.Build_ConstructorMk1_C"
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/ConstructorMk1/Build_ConstructorMk1.Build_ConstructorMk1_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_ConstructorMk1.Recipe_ConstructorMk1_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/IronPlateReinforced/Desc_IronPlateReinforced.Desc_IronPlateReinforced_C",
+     "count": 2
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/Cable/Desc_Cable.Desc_Cable_C",
+     "count": 8
+    }
+   ],
+   "clearance": {
+    "footprint": {
+     "w": 8,
+     "d": 10,
+     "h": 8.5
+    },
+    "min": {
+     "x": -4,
+     "y": -5,
+     "z": 0
+    },
+    "max": {
+     "x": 4,
+     "y": 5,
+     "z": 8.5
+    }
+   }
   },
   "assembler": {
    "name": "Assembler",
-   "buildPath": "/Game/FactoryGame/Buildable/Factory/AssemblerMk1/Build_AssemblerMk1.Build_AssemblerMk1_C"
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/AssemblerMk1/Build_AssemblerMk1.Build_AssemblerMk1_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_AssemblerMk1.Recipe_AssemblerMk1_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/IronPlateReinforced/Desc_IronPlateReinforced.Desc_IronPlateReinforced_C",
+     "count": 8
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/Rotor/Desc_Rotor.Desc_Rotor_C",
+     "count": 4
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/Cable/Desc_Cable.Desc_Cable_C",
+     "count": 10
+    }
+   ],
+   "clearance": {
+    "footprint": {
+     "w": 9,
+     "d": 16,
+     "h": 10.75
+    },
+    "min": {
+     "x": -4.5,
+     "y": -8.5,
+     "z": 0
+    },
+    "max": {
+     "x": 4.5,
+     "y": 7.5,
+     "z": 10.75
+    }
+   }
   },
   "manufacturer": {
    "name": "Manufacturer",
-   "buildPath": "/Game/FactoryGame/Buildable/Factory/ManufacturerMk1/Build_ManufacturerMk1.Build_ManufacturerMk1_C"
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/ManufacturerMk1/Build_ManufacturerMk1.Build_ManufacturerMk1_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_ManufacturerMk1.Recipe_ManufacturerMk1_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/Motor/Desc_Motor.Desc_Motor_C",
+     "count": 10
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/ModularFrame/Desc_ModularFrame.Desc_ModularFrame_C",
+     "count": 20
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/Plastic/Desc_Plastic.Desc_Plastic_C",
+     "count": 50
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/Cable/Desc_Cable.Desc_Cable_C",
+     "count": 50
+    }
+   ],
+   "clearance": {
+    "footprint": {
+     "w": 18,
+     "d": 20,
+     "h": 14.59
+    },
+    "min": {
+     "x": -9,
+     "y": -11,
+     "z": 0
+    },
+    "max": {
+     "x": 9,
+     "y": 9,
+     "z": 14.59
+    }
+   }
   },
   "packager": {
    "name": "Packager",
-   "buildPath": "/Game/FactoryGame/Buildable/Factory/Packager/Build_Packager.Build_Packager_C"
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/Packager/Build_Packager.Build_Packager_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_Packager.Recipe_Packager_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/SteelPlate/Desc_SteelPlate.Desc_SteelPlate_C",
+     "count": 20
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/Rubber/Desc_Rubber.Desc_Rubber_C",
+     "count": 10
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/Plastic/Desc_Plastic.Desc_Plastic_C",
+     "count": 10
+    }
+   ],
+   "clearance": {
+    "footprint": {
+     "w": 8,
+     "d": 8,
+     "h": 12
+    },
+    "min": {
+     "x": -4,
+     "y": -4,
+     "z": 0
+    },
+    "max": {
+     "x": 4,
+     "y": 4,
+     "z": 12
+    }
+   }
   },
   "refinery": {
    "name": "Refinery",
-   "buildPath": "/Game/FactoryGame/Buildable/Factory/OilRefinery/Build_OilRefinery.Build_OilRefinery_C"
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/OilRefinery/Build_OilRefinery.Build_OilRefinery_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_OilRefinery.Recipe_OilRefinery_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/Motor/Desc_Motor.Desc_Motor_C",
+     "count": 10
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/SteelPlateReinforced/Desc_SteelPlateReinforced.Desc_SteelPlateReinforced_C",
+     "count": 10
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/SteelPipe/Desc_SteelPipe.Desc_SteelPipe_C",
+     "count": 30
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/CopperSheet/Desc_CopperSheet.Desc_CopperSheet_C",
+     "count": 20
+    }
+   ],
+   "clearance": {
+    "footprint": {
+     "w": 10,
+     "d": 22,
+     "h": 30
+    },
+    "min": {
+     "x": -5,
+     "y": -11,
+     "z": 0
+    },
+    "max": {
+     "x": 5,
+     "y": 11,
+     "z": 30
+    }
+   }
   },
   "blender": {
    "name": "Blender",
-   "buildPath": "/Game/FactoryGame/Buildable/Factory/Blender/Build_Blender.Build_Blender_C"
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/Blender/Build_Blender.Build_Blender_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_Blender.Recipe_Blender_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/Computer/Desc_Computer.Desc_Computer_C",
+     "count": 10
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/ModularFrameHeavy/Desc_ModularFrameHeavy.Desc_ModularFrameHeavy_C",
+     "count": 10
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/Motor/Desc_Motor.Desc_Motor_C",
+     "count": 20
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/AluminumCasing/Desc_AluminumCasing.Desc_AluminumCasing_C",
+     "count": 50
+    }
+   ],
+   "clearance": {
+    "footprint": {
+     "w": 18,
+     "d": 16,
+     "h": 15
+    },
+    "min": {
+     "x": -9,
+     "y": -8,
+     "z": 0
+    },
+    "max": {
+     "x": 9,
+     "y": 8,
+     "z": 15
+    }
+   }
   },
   "particle-accelerator": {
    "name": "Particle Accelerator",
-   "buildPath": "/Game/FactoryGame/Buildable/Factory/HadronCollider/Build_HadronCollider.Build_HadronCollider_C"
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/HadronCollider/Build_HadronCollider.Build_HadronCollider_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_HadronCollider.Recipe_HadronCollider_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/MotorLightweight/Desc_MotorLightweight.Desc_MotorLightweight_C",
+     "count": 10
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/ComputerSuper/Desc_ComputerSuper.Desc_ComputerSuper_C",
+     "count": 10
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/ModularFrameFused/Desc_ModularFrameFused.Desc_ModularFrameFused_C",
+     "count": 25
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/CoolingSystem/Desc_CoolingSystem.Desc_CoolingSystem_C",
+     "count": 50
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/HighSpeedWire/Desc_HighSpeedWire.Desc_HighSpeedWire_C",
+     "count": 500
+    }
+   ],
+   "clearance": {
+    "footprint": {
+     "w": 52,
+     "d": 27,
+     "h": 28
+    },
+    "min": {
+     "x": -33,
+     "y": -14,
+     "z": -8
+    },
+    "max": {
+     "x": 19,
+     "y": 13,
+     "z": 20
+    }
+   }
   },
   "miner-mk1": {
    "name": "Miner Mk.1",
-   "buildPath": "/Game/FactoryGame/Buildable/Factory/MinerMK1/Build_MinerMk1.Build_MinerMk1_C"
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/MinerMK1/Build_MinerMk1.Build_MinerMk1_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_MinerMk1.Recipe_MinerMk1_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Equipment/PortableMiner/BP_ItemDescriptorPortableMiner.BP_ItemDescriptorPortableMiner_C",
+     "count": 1
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/IronPlate/Desc_IronPlate.Desc_IronPlate_C",
+     "count": 10
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/Cement/Desc_Cement.Desc_Cement_C",
+     "count": 10
+    }
+   ],
+   "clearance": {
+    "footprint": {
+     "w": 6,
+     "d": 14,
+     "h": 18.35
+    },
+    "min": {
+     "x": -3,
+     "y": -5,
+     "z": 0
+    },
+    "max": {
+     "x": 3,
+     "y": 9,
+     "z": 18.35
+    }
+   }
   },
   "miner-mk2": {
    "name": "Miner Mk.2",
-   "buildPath": "/Game/FactoryGame/Buildable/Factory/MinerMk2/Build_MinerMk2.Build_MinerMk2_C"
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/MinerMk2/Build_MinerMk2.Build_MinerMk2_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_MinerMk2.Recipe_MinerMk2_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Equipment/PortableMiner/BP_ItemDescriptorPortableMiner.BP_ItemDescriptorPortableMiner_C",
+     "count": 2
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/SteelPlateReinforced/Desc_SteelPlateReinforced.Desc_SteelPlateReinforced_C",
+     "count": 10
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/SteelPipe/Desc_SteelPipe.Desc_SteelPipe_C",
+     "count": 20
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/ModularFrame/Desc_ModularFrame.Desc_ModularFrame_C",
+     "count": 10
+    }
+   ],
+   "clearance": {
+    "footprint": {
+     "w": 6,
+     "d": 14,
+     "h": 17.5
+    },
+    "min": {
+     "x": -3,
+     "y": -5,
+     "z": 0
+    },
+    "max": {
+     "x": 3,
+     "y": 9,
+     "z": 17.5
+    }
+   }
   },
   "miner-mk3": {
    "name": "Miner Mk.3",
-   "buildPath": "/Game/FactoryGame/Buildable/Factory/MinerMk3/Build_MinerMk3.Build_MinerMk3_C"
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/MinerMk3/Build_MinerMk3.Build_MinerMk3_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_MinerMk3.Recipe_MinerMk3_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Equipment/PortableMiner/BP_ItemDescriptorPortableMiner.BP_ItemDescriptorPortableMiner_C",
+     "count": 3
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/SteelPipe/Desc_SteelPipe.Desc_SteelPipe_C",
+     "count": 50
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/ComputerSuper/Desc_ComputerSuper.Desc_ComputerSuper_C",
+     "count": 5
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/ModularFrameFused/Desc_ModularFrameFused.Desc_ModularFrameFused_C",
+     "count": 10
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/MotorLightweight/Desc_MotorLightweight.Desc_MotorLightweight_C",
+     "count": 3
+    }
+   ],
+   "clearance": {
+    "footprint": {
+     "w": 6,
+     "d": 14,
+     "h": 18.4
+    },
+    "min": {
+     "x": -3,
+     "y": -5,
+     "z": 0
+    },
+    "max": {
+     "x": 3,
+     "y": 9,
+     "z": 18.4
+    }
+   }
   },
   "smelter": {
    "name": "Smelter",
-   "buildPath": "/Game/FactoryGame/Buildable/Factory/SmelterMk1/Build_SmelterMk1.Build_SmelterMk1_C"
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/SmelterMk1/Build_SmelterMk1.Build_SmelterMk1_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_SmelterBasicMk1.Recipe_SmelterBasicMk1_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/IronRod/Desc_IronRod.Desc_IronRod_C",
+     "count": 5
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/Wire/Desc_Wire.Desc_Wire_C",
+     "count": 8
+    }
+   ],
+   "clearance": {
+    "footprint": {
+     "w": 5.1,
+     "d": 10,
+     "h": 8.5
+    },
+    "min": {
+     "x": -2.5,
+     "y": -5,
+     "z": 0
+    },
+    "max": {
+     "x": 2.6,
+     "y": 5,
+     "z": 8.5
+    }
+   }
   },
   "foundry": {
    "name": "Foundry",
-   "buildPath": "/Game/FactoryGame/Buildable/Factory/FoundryMk1/Build_FoundryMk1.Build_FoundryMk1_C"
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/FoundryMk1/Build_FoundryMk1.Build_FoundryMk1_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_SmelterMk1.Recipe_SmelterMk1_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/ModularFrame/Desc_ModularFrame.Desc_ModularFrame_C",
+     "count": 10
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/Rotor/Desc_Rotor.Desc_Rotor_C",
+     "count": 10
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/Cement/Desc_Cement.Desc_Cement_C",
+     "count": 20
+    }
+   ],
+   "clearance": {
+    "footprint": {
+     "w": 10,
+     "d": 10,
+     "h": 9
+    },
+    "min": {
+     "x": -5,
+     "y": -5.5,
+     "z": 0
+    },
+    "max": {
+     "x": 5,
+     "y": 4.5,
+     "z": 9
+    }
+   }
   },
   "nuclear-power-plant": {
    "name": "Nuclear Power Plant",
-   "buildPath": "/Game/FactoryGame/Buildable/Factory/GeneratorNuclear/Build_GeneratorNuclear.Build_GeneratorNuclear_C"
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/GeneratorNuclear/Build_GeneratorNuclear.Build_GeneratorNuclear_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_GeneratorNuclear.Recipe_GeneratorNuclear_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/ComputerSuper/Desc_ComputerSuper.Desc_ComputerSuper_C",
+     "count": 10
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/ModularFrameHeavy/Desc_ModularFrameHeavy.Desc_ModularFrameHeavy_C",
+     "count": 25
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/AluminumPlate/Desc_AluminumPlate.Desc_AluminumPlate_C",
+     "count": 100
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/Cable/Desc_Cable.Desc_Cable_C",
+     "count": 200
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/Cement/Desc_Cement.Desc_Cement_C",
+     "count": 250
+    }
+   ],
+   "clearance": {
+    "footprint": {
+     "w": 36,
+     "d": 42,
+     "h": 38.5
+    },
+    "min": {
+     "x": -18,
+     "y": -21,
+     "z": 0
+    },
+    "max": {
+     "x": 18,
+     "y": 21,
+     "z": 38.5
+    }
+   }
   },
   "converter": {
    "name": "Converter",
-   "buildPath": "/Game/FactoryGame/Buildable/Factory/Converter/Build_Converter.Build_Converter_C"
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/Converter/Build_Converter.Build_Converter_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_Converter.Recipe_Converter_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/ModularFrameFused/Desc_ModularFrameFused.Desc_ModularFrameFused_C",
+     "count": 10
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/CoolingSystem/Desc_CoolingSystem.Desc_CoolingSystem_C",
+     "count": 25
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/ModularFrameLightweight/Desc_ModularFrameLightweight.Desc_ModularFrameLightweight_C",
+     "count": 50
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/SAMFluctuator/Desc_SAMFluctuator.Desc_SAMFluctuator_C",
+     "count": 100
+    }
+   ],
+   "clearance": {
+    "footprint": {
+     "w": 16,
+     "d": 16,
+     "h": 17.5
+    },
+    "min": {
+     "x": -8,
+     "y": -8,
+     "z": 0
+    },
+    "max": {
+     "x": 8,
+     "y": 8,
+     "z": 17.5
+    }
+   }
   },
   "quantum-encoder": {
    "name": "Quantum Encoder",
-   "buildPath": "/Game/FactoryGame/Buildable/Factory/QuantumEncoder/Build_QuantumEncoder.Build_QuantumEncoder_C"
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/QuantumEncoder/Build_QuantumEncoder.Build_QuantumEncoder_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_QuantumEncoder.Recipe_QuantumEncoder_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/MotorLightweight/Desc_MotorLightweight.Desc_MotorLightweight_C",
+     "count": 20
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/ComputerSuper/Desc_ComputerSuper.Desc_ComputerSuper_C",
+     "count": 20
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/CoolingSystem/Desc_CoolingSystem.Desc_CoolingSystem_C",
+     "count": 50
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/TimeCrystal/Desc_TimeCrystal.Desc_TimeCrystal_C",
+     "count": 50
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/FicsiteMesh/Desc_FicsiteMesh.Desc_FicsiteMesh_C",
+     "count": 100
+    }
+   ],
+   "clearance": {
+    "footprint": {
+     "w": 22,
+     "d": 50,
+     "h": 14
+    },
+    "min": {
+     "x": -11,
+     "y": -27,
+     "z": 0
+    },
+    "max": {
+     "x": 11,
+     "y": 23,
+     "z": 14
+    }
+   }
   },
   "space-elevator": {
    "name": "Space Elevator",
-   "buildPath": "/Game/FactoryGame/Buildable/Factory/SpaceElevator/Build_SpaceElevator.Build_SpaceElevator_C"
+   "buildPath": "/Game/FactoryGame/Buildable/Factory/SpaceElevator/Build_SpaceElevator.Build_SpaceElevator_C",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/TowTruck/Recipe_SpaceElevator.Recipe_SpaceElevator_C",
+   "buildCost": [
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/Cement/Desc_Cement.Desc_Cement_C",
+     "count": 500
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/IronPlate/Desc_IronPlate.Desc_IronPlate_C",
+     "count": 250
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/IronRod/Desc_IronRod.Desc_IronRod_C",
+     "count": 400
+    },
+    {
+     "item": "/Game/FactoryGame/Resource/Parts/Wire/Desc_Wire.Desc_Wire_C",
+     "count": 1500
+    }
+   ],
+   "clearance": {
+    "footprint": {
+     "w": 44.5,
+     "d": 48,
+     "h": 1000
+    },
+    "min": {
+     "x": -22,
+     "y": -21.5,
+     "z": 0
+    },
+    "max": {
+     "x": 22.5,
+     "y": 26.5,
+     "z": 1000
+    }
+   }
   }
  },
  "recipes": {
