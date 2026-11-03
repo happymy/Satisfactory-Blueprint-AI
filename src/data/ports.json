@@ -27,6 +27,11 @@
    "y": -700,
    "z": 100
   },
+  "Output1": {
+   "x": -200,
+   "y": 700,
+   "z": 100
+  },
   "PipeInputFactory": {
    "x": -200,
    "y": -700,
@@ -59,6 +64,11 @@
    "y": 100,
    "z": 0
   },
+  "Input3": {
+   "x": 0,
+   "y": -100,
+   "z": 0
+  },
   "Output1": {
    "x": 100,
    "y": 0,
@@ -66,9 +76,36 @@
   }
  },
  "/Game/FactoryGame/Buildable/Factory/CA_Splitter/Build_ConveyorAttachmentSplitter.Build_ConveyorAttachmentSplitter_C": {
+  "Input1": {
+   "x": -100,
+   "y": 0,
+   "z": 0
+  },
+  "Output1": {
+   "x": 100,
+   "y": 0,
+   "z": 0
+  },
   "Output2": {
    "x": 0,
    "y": 100,
+   "z": 0
+  },
+  "Output3": {
+   "x": 0,
+   "y": -100,
+   "z": 0
+  }
+ },
+ "/Game/FactoryGame/Buildable/Factory/CA_SplitterProgrammable/Build_ConveyorAttachmentSplitterProgrammable.Build_ConveyorAttachmentSplitterProgrammable_C": {
+  "Input1": {
+   "x": -100,
+   "y": 0,
+   "z": 0
+  },
+  "Output1": {
+   "x": 100,
+   "y": 0,
    "z": 0
   },
   "Output3": {
@@ -140,25 +177,11 @@
    "z": 100
   }
  },
- "/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk1/Build_ConveyorLiftMk1.Build_ConveyorLiftMk1_C": {
+ "/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk2/Build_ConveyorLiftMk2.Build_ConveyorLiftMk2_C": {
   "ConveyorAny0": {
    "x": 0,
    "y": 0,
    "z": 0
-  }
- },
- "/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk3/Build_ConveyorLiftMk3.Build_ConveyorLiftMk3_C": {
-  "ConveyorAny0": {
-   "x": 0,
-   "y": 0,
-   "z": 0
-  }
- },
- "/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk4/Build_ConveyorLiftMk4.Build_ConveyorLiftMk4_C": {
-  "ConveyorAny1": {
-   "x": 0,
-   "y": 0,
-   "z": -350
   }
  },
  "/Game/FactoryGame/Buildable/Factory/DroneStation/Build_DroneStation.Build_DroneStation_C": {
@@ -266,6 +289,11 @@
    "y": -875,
    "z": 100
   },
+  "Input3": {
+   "x": -600,
+   "y": -875,
+   "z": 100
+  },
   "Output0": {
    "x": 0,
    "y": 800,
@@ -314,9 +342,19 @@
    "y": -300,
    "z": 100
   },
+  "Output1": {
+   "x": 0,
+   "y": 300,
+   "z": 100
+  },
   "PipeInputFactory": {
    "x": 0,
    "y": -380,
+   "z": 375
+  },
+  "PipeOutputFactory": {
+   "x": 0,
+   "y": 350,
    "z": 375
   }
  },
@@ -339,14 +377,14 @@
    "z": 0
   }
  },
- "/Game/FactoryGame/Buildable/Factory/PipeValve/Build_Valve.Build_Valve_C": {
+ "/Game/FactoryGame/Buildable/Factory/PipePump/Build_PipelinePump.Build_PipelinePump_C": {
   "Connection0": {
-   "x": -50,
+   "x": 0,
    "y": 0,
    "z": 0
   },
   "Connection1": {
-   "x": 95,
+   "x": 0,
    "y": 0,
    "z": 0
   }
@@ -379,6 +417,11 @@
   "Input2": {
    "x": -200,
    "y": -2460,
+   "z": 100
+  },
+  "Input3": {
+   "x": -600,
+   "y": -2100,
    "z": 100
   },
   "Output0": {

@@ -1,10 +1,12 @@
 // 端口偏移提取：端口坐标不存于蓝图/存档，从"带子端点的世界坐标"反推每种机器每个端口的相对位置。
-// 用法: node scripts/extract-ports.mjs "<存档.sav>"   → src/data/ports.json
+// 用法: node scripts/extract-ports.mjs "<存档.sav|蓝图目录>" [...]   → src/data/ports.json
+// 蓝图目录会递归读全部 .sbp（样本远比单个存档多，分流器这类端口才够可靠）。
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const { Parser } = createRequire(import.meta.url)('@etothepii/satisfactory-file-parser');
+const toArrayBuffer = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 
 const savs = process.argv.slice(2);
 if (!savs.length) {
@@ -45,14 +47,45 @@ const addSample = (typePath, component, local) => {
 };
 
 // 多个存档可以叠加（不同存档接的端口不同，合起来覆盖率更高）
-for (const sav of savs) {
-const buf = fs.readFileSync(sav);
-const save = Parser.ParseSave(
-  path.basename(sav, '.sav'),
-  buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength),
-  { throwErrors: true },
-);
-const objects = Object.values(save.levels).flatMap((l) => l.objects ?? []);
+const walk = (d) =>
+  fs
+    .readdirSync(d, { withFileTypes: true })
+    .flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+
+for (const input of savs) {
+let buf = null;
+const isSav = input.endsWith('.sav');
+if (isSav) buf = fs.readFileSync(input);
+let objects;
+let label = path.basename(input);
+if (input.endsWith('.sav')) {
+  const save = Parser.ParseSave(
+    label.replace(/\.sav$/i, ''),
+    buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength),
+    { throwErrors: true },
+  );
+  objects = Object.values(save.levels).flatMap((l) => l.objects ?? []);
+} else {
+  // 目录：递归读全部 .sbp
+  const files = (fs.statSync(input).isDirectory() ? walk(input) : [input]).filter((f) => f.endsWith('.sbp'));
+  objects = [];
+  for (const file of files) {
+    const cfg = file.replace(/\.sbp$/i, '.sbpcfg');
+    if (!fs.existsSync(cfg)) continue;
+    try {
+      const bp = Parser.ParseBlueprintFiles(
+        path.basename(file, '.sbp'),
+        toArrayBuffer(fs.readFileSync(file)),
+        toArrayBuffer(fs.readFileSync(cfg)),
+        { throwErrors: true },
+      );
+      objects.push(...bp.objects);
+    } catch {
+      // 旧版本蓝图跳过
+    }
+  }
+  label = `${label}（${files.length} 份蓝图）`;
+}
 const byName = new Map(objects.map((o) => [o.instanceName, o]));
 const kidsByParent = new Map();
 for (const o of objects) {
@@ -60,7 +93,7 @@ for (const o of objects) {
   if (!kidsByParent.has(o.parentEntityName)) kidsByParent.set(o.parentEntityName, []);
   kidsByParent.get(o.parentEntityName).push(o);
 }
-console.log(`${path.basename(sav)}: 对象 ${objects.length}`);
+console.log(`${label}: 对象 ${objects.length}`);
 
 for (const belt of objects) {
   if (belt.type !== 'SaveEntity' || !belt.properties?.mSplineData?.values) continue;
@@ -103,11 +136,12 @@ for (const [key, list] of [...samples].sort()) {
   const ys = list.map((p) => p.y);
   const zs = list.map((p) => p.z);
   const offset = { x: round(median(xs)), y: round(median(ys)), z: round(median(zs)) };
-  // 可靠性：绝大多数样本必须落在中位数 1 cm 内；否则说明这个端口位置随上下文变化（采矿机、升降机）
+  // 可靠性：绝大多数样本必须落在中位数 1 cm 内；否则说明这个端口位置随上下文变化（采矿机、升降机）。
+  // 90% 是经验线：分流器/合流器有 4~7% 的样本落在 1 cm 外（经升降机接进来的），但中位数稳稳落在 100 cm 网格上。
   const close = list.filter(
     (p) => Math.abs(p.x - offset.x) <= 1 && Math.abs(p.y - offset.y) <= 1 && Math.abs(p.z - offset.z) <= 1,
   ).length;
-  const reliable = close / list.length >= 0.95;
+  const reliable = close / list.length >= 0.9;
   report.push({ typePath, component, count: list.length, close, reliable, offset });
   if (reliable) (ports[typePath] ??= {})[component] = offset;
 }
