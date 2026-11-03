@@ -34,11 +34,18 @@ const WIRE_PATH =
   '/Game/FactoryGame/Buildable/Factory/PowerLine/Build_PowerLine.Build_PowerLine_C';
 // 传送带 6 级：样条点与两端连接组件都由生成器重建，样本只提供实体/组件骨架
 const BELT_PATHS = Object.values(game.belts).map((b) => b.buildPath);
+// 分流/合流器：1 进 3 出 / 3 进 1 出，主干分料用
+const SPLITTER_PATH =
+  '/Game/FactoryGame/Buildable/Factory/CA_Splitter/Build_ConveyorAttachmentSplitter.Build_ConveyorAttachmentSplitter_C';
+const MERGER_PATH =
+  '/Game/FactoryGame/Buildable/Factory/CA_Merger/Build_ConveyorAttachmentMerger.Build_ConveyorAttachmentMerger_C';
 
 const wanted = new Set([
   ...Object.values(game.machines).map((m) => m.buildPath),
   ...POLE_PATHS,
   ...BELT_PATHS,
+  SPLITTER_PATH,
+  MERGER_PATH,
   FOUNDATION_PATH,
   WIRE_PATH,
 ]);
@@ -207,7 +214,7 @@ for (const [slug, m] of Object.entries(game.machines)) {
 // 电线杆、地基地板、传送带：连接数、引线长度、地板尺寸、带子骨架都由建筑本身决定，实体结构必须照抄样本
 const buildings = {};
 const BELT_RECIPES = new Map(Object.values(game.belts).map((b) => [b.buildPath, b.buildRecipe]));
-for (const p of [...POLE_PATHS, ...BELT_PATHS, FOUNDATION_PATH]) {
+for (const p of [...POLE_PATHS, ...BELT_PATHS, SPLITTER_PATH, MERGER_PATH, FOUNDATION_PATH]) {
   const beltRecipe = BELT_RECIPES.get(p);
   const strip = (obj) => {
     stripBase(obj);
