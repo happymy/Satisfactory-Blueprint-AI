@@ -8520,6 +8520,858 @@
    ],
    "source": "1-4阶段黑盒超市 有位面储存 已封装.sbp"
   },
+  "/Game/FactoryGame/Buildable/Factory/GeneratorNuclear/Build_GeneratorNuclear.Build_GeneratorNuclear_C": {
+   "name": "Nuclear Power Plant",
+   "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_GeneratorNuclear.Recipe_GeneratorNuclear_C",
+   "objects": [
+    {
+     "typePath": "/Game/FactoryGame/Buildable/Factory/GeneratorNuclear/Build_GeneratorNuclear.Build_GeneratorNuclear_C",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056",
+     "properties": {
+      "mOutputInventory": {
+       "type": "ObjectProperty",
+       "name": "mOutputInventory",
+       "propertyTagType": {
+        "name": "ObjectProperty",
+        "children": []
+       },
+       "value": {
+        "levelName": "Persistent_Level",
+        "pathName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.OutputInventory"
+       }
+      },
+      "mFuelInventory": {
+       "type": "ObjectProperty",
+       "name": "mFuelInventory",
+       "propertyTagType": {
+        "name": "ObjectProperty",
+        "children": []
+       },
+       "value": {
+        "levelName": "Persistent_Level",
+        "pathName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.FuelInventory"
+       }
+      },
+      "mPowerInfo": {
+       "type": "ObjectProperty",
+       "name": "mPowerInfo",
+       "propertyTagType": {
+        "name": "ObjectProperty",
+        "children": []
+       },
+       "value": {
+        "levelName": "Persistent_Level",
+        "pathName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.powerInfo"
+       }
+      },
+      "mTimeSinceStartStopProducing": {
+       "type": "FloatProperty",
+       "name": "mTimeSinceStartStopProducing",
+       "propertyTagType": {
+        "name": "FloatProperty",
+        "children": []
+       },
+       "value": 3.3999999521443642e+38
+      },
+      "mPendingPotential": {
+       "type": "FloatProperty",
+       "name": "mPendingPotential",
+       "propertyTagType": {
+        "name": "FloatProperty",
+        "children": []
+       },
+       "value": 2
+      },
+      "mInventoryPotential": {
+       "type": "ObjectProperty",
+       "name": "mInventoryPotential",
+       "propertyTagType": {
+        "name": "ObjectProperty",
+        "children": []
+       },
+       "value": {
+        "levelName": "Persistent_Level",
+        "pathName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.InventoryPotential"
+       }
+      },
+      "mCurrentPotential": {
+       "type": "FloatProperty",
+       "name": "mCurrentPotential",
+       "propertyTagType": {
+        "name": "FloatProperty",
+        "children": []
+       },
+       "value": 2
+      },
+      "mBuiltWithRecipe": {
+       "type": "ObjectProperty",
+       "name": "mBuiltWithRecipe",
+       "propertyTagType": {
+        "name": "ObjectProperty",
+        "children": []
+       },
+       "value": {
+        "levelName": "",
+        "pathName": "/Game/FactoryGame/Recipes/Buildings/Recipe_GeneratorNuclear.Recipe_GeneratorNuclear_C"
+       }
+      },
+      "mBuildTimeStamp": {
+       "type": "FloatProperty",
+       "name": "mBuildTimeStamp",
+       "propertyTagType": {
+        "name": "FloatProperty",
+        "children": []
+       },
+       "value": -131861.03125
+      }
+     },
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "",
+     "type": "SaveEntity",
+     "needTransform": true,
+     "wasPlacedInLevel": false,
+     "parentObject": {
+      "levelName": "Persistent_Level",
+      "pathName": "Persistent_Level:PersistentLevel.BuildableSubsystem"
+     },
+     "transform": {
+      "rotation": {
+       "x": 1.3225048833831465e-9,
+       "y": 0.7071067690849304,
+       "z": -1.3225048833831465e-9,
+       "w": 0.7071067690849304
+      },
+      "translation": {
+       "x": -4799.98095703125,
+       "y": 199.99325561523438,
+       "z": 4400
+      },
+      "scale3d": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "components": [
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.OutputInventory"
+      },
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.Input0"
+      },
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.Output0"
+      },
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.FuelInventory"
+      },
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.InventoryPotential"
+      },
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.powerInfo"
+      },
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.FGPipeConnectionFactory"
+      },
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.FGFactoryLegs"
+      },
+      {
+       "levelName": "Persistent_Level",
+       "pathName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.PowerConnection"
+      }
+     ]
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGInventoryComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.OutputInventory",
+     "properties": {
+      "mInventoryStacks": {
+       "type": "ArrayProperty",
+       "name": "mInventoryStacks",
+       "propertyTagType": {
+        "name": "ArrayProperty",
+        "children": [
+         {
+          "name": "StructProperty",
+          "children": [
+           {
+            "name": "InventoryStack",
+            "children": []
+           }
+          ]
+         }
+        ]
+       },
+       "structTag": {
+        "propertyName": "mInventoryStacks",
+        "binarySize": 138,
+        "propertyTagType": {
+         "name": "StructProperty",
+         "children": [
+          {
+           "name": "InventoryStack",
+           "children": []
+          }
+         ]
+        },
+        "propertyType": "StructProperty",
+        "index": 0,
+        "subtype": "InventoryStack",
+        "structGuid": [
+         0,
+         0,
+         0,
+         0
+        ]
+       },
+       "values": []
+      },
+      "mArbitrarySlotSizes": {
+       "type": "ArrayProperty",
+       "name": "mArbitrarySlotSizes",
+       "propertyTagType": {
+        "name": "ArrayProperty",
+        "children": [
+         {
+          "name": "IntProperty",
+          "children": []
+         }
+        ]
+       },
+       "values": [
+        0
+       ]
+      },
+      "mAllowedItemDescriptors": {
+       "type": "ArrayProperty",
+       "name": "mAllowedItemDescriptors",
+       "propertyTagType": {
+        "name": "ArrayProperty",
+        "children": [
+         {
+          "name": "ObjectProperty",
+          "children": []
+         }
+        ]
+       },
+       "values": [
+        {
+         "levelName": "",
+         "pathName": ""
+        }
+       ]
+      }
+     },
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056",
+     "type": "SaveComponent"
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.Input0",
+     "properties": {},
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056",
+     "type": "SaveComponent"
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGFactoryConnectionComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.Output0",
+     "properties": {
+      "mConnectionInventory": {
+       "type": "ObjectProperty",
+       "name": "mConnectionInventory",
+       "propertyTagType": {
+        "name": "ObjectProperty",
+        "children": []
+       },
+       "value": {
+        "levelName": "Persistent_Level",
+        "pathName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.OutputInventory"
+       }
+      }
+     },
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056",
+     "type": "SaveComponent"
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGInventoryComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.FuelInventory",
+     "properties": {
+      "mAdjustedSizeDiff": {
+       "type": "IntProperty",
+       "name": "mAdjustedSizeDiff",
+       "propertyTagType": {
+        "name": "IntProperty",
+        "children": []
+       },
+       "value": 1
+      },
+      "mInventoryStacks": {
+       "type": "ArrayProperty",
+       "name": "mInventoryStacks",
+       "propertyTagType": {
+        "name": "ArrayProperty",
+        "children": [
+         {
+          "name": "StructProperty",
+          "children": [
+           {
+            "name": "InventoryStack",
+            "children": []
+           }
+          ]
+         }
+        ]
+       },
+       "structTag": {
+        "propertyName": "mInventoryStacks",
+        "binarySize": 276,
+        "propertyTagType": {
+         "name": "StructProperty",
+         "children": [
+          {
+           "name": "InventoryStack",
+           "children": []
+          }
+         ]
+        },
+        "propertyType": "StructProperty",
+        "index": 0,
+        "subtype": "InventoryStack",
+        "structGuid": [
+         0,
+         0,
+         0,
+         0
+        ]
+       },
+       "values": []
+      },
+      "mArbitrarySlotSizes": {
+       "type": "ArrayProperty",
+       "name": "mArbitrarySlotSizes",
+       "propertyTagType": {
+        "name": "ArrayProperty",
+        "children": [
+         {
+          "name": "IntProperty",
+          "children": []
+         }
+        ]
+       },
+       "values": [
+        0,
+        50000
+       ]
+      },
+      "mAllowedItemDescriptors": {
+       "type": "ArrayProperty",
+       "name": "mAllowedItemDescriptors",
+       "propertyTagType": {
+        "name": "ArrayProperty",
+        "children": [
+         {
+          "name": "ObjectProperty",
+          "children": []
+         }
+        ]
+       },
+       "values": [
+        {
+         "levelName": "",
+         "pathName": ""
+        },
+        {
+         "levelName": "",
+         "pathName": "/Game/FactoryGame/Resource/RawResources/Water/Desc_Water.Desc_Water_C"
+        }
+       ]
+      }
+     },
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056",
+     "type": "SaveComponent"
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGInventoryComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.InventoryPotential",
+     "properties": {
+      "mInventoryStacks": {
+       "type": "ArrayProperty",
+       "name": "mInventoryStacks",
+       "propertyTagType": {
+        "name": "ArrayProperty",
+        "children": [
+         {
+          "name": "StructProperty",
+          "children": [
+           {
+            "name": "InventoryStack",
+            "children": []
+           }
+          ]
+         }
+        ]
+       },
+       "structTag": {
+        "propertyName": "mInventoryStacks",
+        "binarySize": 584,
+        "propertyTagType": {
+         "name": "StructProperty",
+         "children": [
+          {
+           "name": "InventoryStack",
+           "children": []
+          }
+         ]
+        },
+        "propertyType": "StructProperty",
+        "index": 0,
+        "subtype": "InventoryStack",
+        "structGuid": [
+         0,
+         0,
+         0,
+         0
+        ]
+       },
+       "values": []
+      },
+      "mArbitrarySlotSizes": {
+       "type": "ArrayProperty",
+       "name": "mArbitrarySlotSizes",
+       "propertyTagType": {
+        "name": "ArrayProperty",
+        "children": [
+         {
+          "name": "IntProperty",
+          "children": []
+         }
+        ]
+       },
+       "values": [
+        1,
+        1,
+        1
+       ]
+      },
+      "mAllowedItemDescriptors": {
+       "type": "ArrayProperty",
+       "name": "mAllowedItemDescriptors",
+       "propertyTagType": {
+        "name": "ArrayProperty",
+        "children": [
+         {
+          "name": "ObjectProperty",
+          "children": []
+         }
+        ]
+       },
+       "values": [
+        {
+         "levelName": "",
+         "pathName": "/Game/FactoryGame/Resource/Environment/Crystal/Desc_CrystalShard.Desc_CrystalShard_C"
+        },
+        {
+         "levelName": "",
+         "pathName": "/Game/FactoryGame/Resource/Environment/Crystal/Desc_CrystalShard.Desc_CrystalShard_C"
+        },
+        {
+         "levelName": "",
+         "pathName": "/Game/FactoryGame/Resource/Environment/Crystal/Desc_CrystalShard.Desc_CrystalShard_C"
+        }
+       ]
+      },
+      "mCanBeRearrange": {
+       "type": "BoolProperty",
+       "name": "mCanBeRearrange",
+       "propertyTagType": {
+        "name": "BoolProperty",
+        "children": []
+       },
+       "value": false
+      }
+     },
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056",
+     "type": "SaveComponent"
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGPowerInfoComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.powerInfo",
+     "properties": {
+      "mIsFullBlast": {
+       "type": "BoolProperty",
+       "name": "mIsFullBlast",
+       "propertyTagType": {
+        "name": "BoolProperty",
+        "children": []
+       },
+       "value": true
+      }
+     },
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056",
+     "type": "SaveComponent"
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGPipeConnectionFactory",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.FGPipeConnectionFactory",
+     "properties": {},
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056",
+     "type": "SaveComponent"
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGFactoryLegsComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.FGFactoryLegs",
+     "properties": {
+      "mCachedFeetOffset": {
+       "type": "ArrayProperty",
+       "name": "mCachedFeetOffset",
+       "propertyTagType": {
+        "name": "ArrayProperty",
+        "children": [
+         {
+          "name": "StructProperty",
+          "children": [
+           {
+            "name": "FeetOffset",
+            "children": []
+           }
+          ]
+         }
+        ]
+       },
+       "structTag": {
+        "propertyName": "mCachedFeetOffset",
+        "binarySize": 612,
+        "propertyTagType": {
+         "name": "StructProperty",
+         "children": [
+          {
+           "name": "FeetOffset",
+           "children": []
+          }
+         ]
+        },
+        "propertyType": "StructProperty",
+        "index": 0,
+        "subtype": "FeetOffset",
+        "structGuid": [
+         0,
+         0,
+         0,
+         0
+        ]
+       },
+       "values": [
+        {
+         "type": "FeetOffset",
+         "properties": {
+          "FeetIndex": {
+           "type": "ByteProperty",
+           "name": "FeetIndex",
+           "propertyTagType": {
+            "name": "ByteProperty",
+            "children": []
+           },
+           "value": {
+            "type": "None",
+            "value": 1
+           }
+          },
+          "OffsetZ": {
+           "type": "FloatProperty",
+           "name": "OffsetZ",
+           "propertyTagType": {
+            "name": "FloatProperty",
+            "children": []
+           },
+           "value": -0.015891075134277344
+          }
+         }
+        },
+        {
+         "type": "FeetOffset",
+         "properties": {
+          "FeetIndex": {
+           "type": "ByteProperty",
+           "name": "FeetIndex",
+           "propertyTagType": {
+            "name": "ByteProperty",
+            "children": []
+           },
+           "value": {
+            "type": "None",
+            "value": 2
+           }
+          },
+          "OffsetZ": {
+           "type": "FloatProperty",
+           "name": "OffsetZ",
+           "propertyTagType": {
+            "name": "FloatProperty",
+            "children": []
+           },
+           "value": 0
+          }
+         }
+        },
+        {
+         "type": "FeetOffset",
+         "properties": {
+          "FeetIndex": {
+           "type": "ByteProperty",
+           "name": "FeetIndex",
+           "propertyTagType": {
+            "name": "ByteProperty",
+            "children": []
+           },
+           "value": {
+            "type": "None",
+            "value": 3
+           }
+          },
+          "OffsetZ": {
+           "type": "FloatProperty",
+           "name": "OffsetZ",
+           "propertyTagType": {
+            "name": "FloatProperty",
+            "children": []
+           },
+           "value": -0.015665769577026367
+          }
+         }
+        },
+        {
+         "type": "FeetOffset",
+         "properties": {
+          "FeetIndex": {
+           "type": "ByteProperty",
+           "name": "FeetIndex",
+           "propertyTagType": {
+            "name": "ByteProperty",
+            "children": []
+           },
+           "value": {
+            "type": "None",
+            "value": 4
+           }
+          },
+          "OffsetZ": {
+           "type": "FloatProperty",
+           "name": "OffsetZ",
+           "propertyTagType": {
+            "name": "FloatProperty",
+            "children": []
+           },
+           "value": -0.007554769515991211
+          }
+         }
+        },
+        {
+         "type": "FeetOffset",
+         "properties": {
+          "FeetIndex": {
+           "type": "ByteProperty",
+           "name": "FeetIndex",
+           "propertyTagType": {
+            "name": "ByteProperty",
+            "children": []
+           },
+           "value": {
+            "type": "None",
+            "value": 5
+           }
+          },
+          "OffsetZ": {
+           "type": "FloatProperty",
+           "name": "OffsetZ",
+           "propertyTagType": {
+            "name": "FloatProperty",
+            "children": []
+           },
+           "value": -0.013262510299682617
+          }
+         }
+        },
+        {
+         "type": "FeetOffset",
+         "properties": {
+          "FeetIndex": {
+           "type": "ByteProperty",
+           "name": "FeetIndex",
+           "propertyTagType": {
+            "name": "ByteProperty",
+            "children": []
+           },
+           "value": {
+            "type": "None",
+            "value": 6
+           }
+          },
+          "OffsetZ": {
+           "type": "FloatProperty",
+           "name": "OffsetZ",
+           "propertyTagType": {
+            "name": "FloatProperty",
+            "children": []
+           },
+           "value": -0.015515565872192383
+          }
+         }
+        }
+       ]
+      }
+     },
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056",
+     "type": "SaveComponent"
+    },
+    {
+     "typePath": "/Script/FactoryGame.FGPowerConnectionComponent",
+     "rootObject": "Persistent_Level",
+     "instanceName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056.PowerConnection",
+     "properties": {
+      "mWires": {
+       "type": "ArrayProperty",
+       "name": "mWires",
+       "propertyTagType": {
+        "name": "ArrayProperty",
+        "children": [
+         {
+          "name": "ObjectProperty",
+          "children": []
+         }
+        ]
+       },
+       "values": []
+      }
+     },
+     "specialProperties": {
+      "type": "EmptySpecialProperties"
+     },
+     "trailingData": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "saveCustomVersion": 0,
+     "shouldMigrateObjectRefsToPersistent": false,
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_GeneratorNuclear_C_2146574056",
+     "type": "SaveComponent"
+    }
+   ],
+   "source": "一站式核电蓝图.sbp"
+  },
   "/Game/FactoryGame/Buildable/Factory/Converter/Build_Converter.Build_Converter_C": {
    "name": "Converter",
    "buildRecipe": "/Game/FactoryGame/Recipes/Buildings/Recipe_Converter.Recipe_Converter_C",
@@ -10707,21 +11559,8 @@
     {
      "typePath": "/Game/FactoryGame/Buildable/Factory/PowerPoleMk3/Build_PowerPoleMk3.Build_PowerPoleMk3_C",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_PowerPoleMk3_C_2147350493",
-     "flags": 8,
+     "instanceName": "Persistent_Level:PersistentLevel.Build_PowerPoleMk3_C_2147446442",
      "properties": {
-      "mColorSlot": {
-       "type": "ByteProperty",
-       "name": "mColorSlot",
-       "propertyTagType": {
-        "name": "ByteProperty",
-        "children": []
-       },
-       "value": {
-        "type": "None",
-        "value": 25
-       }
-      },
       "mBuiltWithRecipe": {
        "type": "ObjectProperty",
        "name": "mBuiltWithRecipe",
@@ -10733,6 +11572,15 @@
         "levelName": "",
         "pathName": "/Game/FactoryGame/Recipes/Buildings/Recipe_PowerPoleMk3.Recipe_PowerPoleMk3_C"
        }
+      },
+      "mBuildTimeStamp": {
+       "type": "FloatProperty",
+       "name": "mBuildTimeStamp",
+       "propertyTagType": {
+        "name": "FloatProperty",
+        "children": []
+       },
+       "value": -64024.43359375
       }
      },
      "specialProperties": {
@@ -10753,12 +11601,12 @@
       "rotation": {
        "x": 0,
        "y": 0,
-       "z": 0,
-       "w": 1
+       "z": -1,
+       "w": -1.0125176252984147e-9
       },
       "translation": {
-       "x": 3300,
-       "y": -2850,
+       "x": -4850,
+       "y": 5650,
        "z": 0
       },
       "scale3d": {
@@ -10770,15 +11618,14 @@
      "components": [
       {
        "levelName": "Persistent_Level",
-       "pathName": "Persistent_Level:PersistentLevel.Build_PowerPoleMk3_C_2147350493.PowerConnection"
+       "pathName": "Persistent_Level:PersistentLevel.Build_PowerPoleMk3_C_2147446442.PowerConnection"
       }
      ]
     },
     {
      "typePath": "/Script/FactoryGame.FGPowerConnectionComponent",
      "rootObject": "Persistent_Level",
-     "instanceName": "Persistent_Level:PersistentLevel.Build_PowerPoleMk3_C_2147350493.PowerConnection",
-     "flags": 2097152,
+     "instanceName": "Persistent_Level:PersistentLevel.Build_PowerPoleMk3_C_2147446442.PowerConnection",
      "properties": {
       "mWires": {
        "type": "ArrayProperty",
@@ -10806,11 +11653,11 @@
      ],
      "saveCustomVersion": 0,
      "shouldMigrateObjectRefsToPersistent": false,
-     "parentEntityName": "Persistent_Level:PersistentLevel.Build_PowerPoleMk3_C_2147350493",
+     "parentEntityName": "Persistent_Level:PersistentLevel.Build_PowerPoleMk3_C_2147446442",
      "type": "SaveComponent"
     }
    ],
-   "source": "全材料超市1层-v1.0.0.sbp"
+   "source": "一站式核电蓝图.sbp"
   },
   "/Game/FactoryGame/Buildable/Factory/PowerPoleMk1/Build_PowerPoleMk1.Build_PowerPoleMk1_C": {
    "name": "PowerPoleMk1",

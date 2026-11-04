@@ -74,14 +74,16 @@ if (!files.length) {
   process.exit(1);
 }
 
-// 生成器自己写出的蓝图不能当样本（否则 schema 会把自己的取舍当成"实测"）：它们的实例流水号
-// 全部是 100000000 + 100k，真实存档里的对象号是随机的，不会全是 9 位且能被 100 整除。
+// 生成器自己写出的蓝图不能当样本（否则 schema 会把自己的取舍当成"实测"）：实例流水号要么是
+// 我们编的小整数（扁平图，100000 起接着往下排），要么是 1e8 + 100k（分层图）；
+// 真实存档的对象号是约 2.1e9 的随机 uint32，不会全是 100 的倍数。
 const isGenerated = (bp) => {
   const roots = bp.objects.filter((o) => o.type === 'SaveEntity');
   if (roots.length < 4) return false;
   return roots.every((o) => {
     const n = Number(o.instanceName?.match(/_(\d+)$/)?.[1]);
-    return Number.isInteger(n) && n >= 1e8 && n < 1e9 && n % 100 === 0;
+    if (!Number.isInteger(n)) return false;
+    return n < 1e7 || (n >= 1e8 && n < 1e9 && n % 100 === 0);
   });
 };
 
@@ -123,10 +125,11 @@ for (const file of files) {
   }
 }
 
-// 只保留与解析器版本开关兼容的样本，再从中挑"覆盖机器最多"的那份蓝图当 header 模板
-const incompatible = new Map(); // cls → 有样本但版本不兼容的版本号集合
+// 只保留能被解析器写回的目标版本（≤ MAX_V）。低于 MIN_V 的旧样本（库存槽是 legacy 形态）
+// 不再一概丢弃：转换字段形态后如果能写回，就当作该机器唯一的样本收下（核电只有 v42 样本）。
+const incompatible = new Map(); // cls → 有样本但版本超标的版本号集合
 for (const [cls, list] of byClass) {
-  const ok = list.filter((c) => c.version >= MIN_V && c.version <= MAX_V);
+  const ok = list.filter((c) => c.version <= MAX_V);
   if (ok.length) byClass.set(cls, ok);
   else {
     incompatible.set(cls, [...new Set(list.map((c) => c.version))].sort((a, b) => a - b));
