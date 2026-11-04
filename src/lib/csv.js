@@ -85,7 +85,11 @@ export function parseFactoriolabCsv(text) {
     const cells = splitCsvLine(line);
     const item = at(cells, 'Item')?.trim();
     if (!item) {
-      skipped.push(line.slice(0, 60));
+      // Item 列为空 = 只有余量/副产物支路的行（如在别处已生产的橡胶、氧化铝溶液），
+      // Items 产量也是空的，不能当生产工段（否则会多摆一批 0 产量的机器）
+      const out = [...parseRates(at(cells, 'Outputs')).keys()];
+      if (out.length) byproducts.push({ item: out[0], surplus: parseNumber(at(cells, 'Surplus')) });
+      else skipped.push(line.slice(0, 60));
       continue;
     }
     const recipe = at(cells, 'Recipe')?.trim();
