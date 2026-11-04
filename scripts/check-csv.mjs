@@ -34,8 +34,9 @@ for (const s of steps) {
   assert(s.clock >= 1e-6, `${s.item}: 时钟过小`);
   if (s.raw) continue; // 采矿/抽水：产能由矿脉决定，公式不适用
   // 反算：台数 × 时钟 × 基准产能 必须等于 CSV 给的产量
+  // （时钟写盘精度是 0.01%，所以允许 count×base×0.005% 的取整误差）
   const base = (game.recipes[s.recipe].out[s.item] * 60) / game.recipes[s.recipe].time;
-  assert(Math.abs(s.count * s.clock * base - s.rate) < 1e-6, `${s.item}: 台数×时钟×基准 ≠ 产量`);
+  assert(Math.abs(s.count * s.clock * base - s.rate) <= s.count * base * 5e-5 + 1e-9, `${s.item}: 台数×时钟×基准 ≠ 产量`);
   assert(s.inputs.length > 0, `${s.item}: 没有输入（配方数据缺失？）`);
   for (const i of s.inputs) assert(i.rate >= 0, `${s.item}: 输入 ${i.item} 速率为负`);
 }
