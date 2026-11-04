@@ -60,12 +60,13 @@ export function ensureProperty(schema, actor, name, value) {
  * 造一台机器：深拷贝 schema 里的"实体 + 全部组件"，换实例名、落坐标、写配方/时钟/碎片。
  * @returns {{objects: object[], shards: number, instanceName: string, className: string}}
  */
-export function buildMachine(schema, game, { slug, recipe, clock, position, serial, yaw = 0 }) {
+export function buildMachine(schema, game, { slug, recipe, clock, position, serial, yaw = 0, fuel = null }) {
   const machine = game.machines[slug];
-  const rec = game.recipes[recipe];
   if (!machine) throw new Error(`未知机器 ${slug}`);
-  if (!rec?.path) throw new Error(`配方 ${recipe} 没有 UE 路径`);
-  if (!rec.producers?.includes(slug)) throw new Error(`配方 ${recipe} 不能由 ${slug} 生产`);
+  // 发电机（核电）没有可选的配方，只写时钟
+  const rec = recipe ? game.recipes[recipe] : null;
+  if (recipe && !rec?.path) throw new Error(`配方 ${recipe} 没有 UE 路径`);
+  if (rec && !rec.producers?.includes(slug)) throw new Error(`配方 ${recipe} 不能由 ${slug} 生产`);
   const template = schema.machines[machine.buildPath];
   if (!template) throw new Error(`schema 里没有 ${slug} 的样本，无法生成`);
 
@@ -73,9 +74,21 @@ export function buildMachine(schema, game, { slug, recipe, clock, position, seri
   const actor = objects[0];
 
   const ensure = (name, value) => ensureProperty(schema, actor, name, value);
-  ensure('mCurrentRecipe', { levelName: '', pathName: rec.path });
+  if (rec) ensure('mCurrentRecipe', { levelName: '', pathName: rec.path });
   ensure('mPendingPotential', clock);
+  // 发电机样本自带 mCurrentPotential（存档里是 200%），不同步就会显示样本的时钟
+  if (actor.properties.mCurrentPotential) actor.properties.mCurrentPotential.value = clock;
   if (actor.properties.mBuildTimeStamp) actor.properties.mBuildTimeStamp.value = 0;
+
+  // 燃料仓预装 1 根燃料棒：核电站没有配方字段，只能靠"仓里放的是哪种棒"表明烧什么
+  if (fuel) {
+    const invPath = actor.properties.mFuelInventory?.value?.pathName;
+    const inv = objects.find((o) => o.instanceName === invPath);
+    if (!inv?.properties.mInventoryStacks) throw new Error(`${slug} 找不到 FuelInventory 组件`);
+    const stack = structuredClone(schema.shardStack);
+    stack.properties.Item.value.itemReference.pathName = fuel;
+    inv.properties.mInventoryStacks.values = [stack];
+  }
 
   const shards = shardsFor(clock);
   if (shards > MAX_SHARDS) throw new Error(`${slug} 时钟 ${clock} 超过 250%，碎片塞不下`);

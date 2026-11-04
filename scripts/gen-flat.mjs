@@ -149,9 +149,25 @@ const skipped = [];
 const skippedItems = new Set();
 const broken = [];
 const settings = [];
+// 核电站可烧三种燃料棒，蓝图里没有"燃料"字段，只能靠机器燃料仓里放哪根棒来区分。
+// 路径来自真实蓝图 / 游戏 Manifest（`一站式核电蓝图.sbp` 里两种、菲克索姆取自 Manifest）。
+const NUCLEAR_FUELS = [
+  { slug: 'uranium-fuel-rod', path: '/Game/FactoryGame/Resource/Parts/NuclearFuelRod/Desc_NuclearFuelRod.Desc_NuclearFuelRod_C' },
+  { slug: 'plutonium-fuel-rod', path: '/Game/FactoryGame/Resource/Parts/PlutoniumFuelRods/Desc_PlutoniumFuelRod.Desc_PlutoniumFuelRod_C' },
+  { slug: 'ficsonium-fuel-rod', path: '/Game/FactoryGame/Resource/Parts/FicsoniumFuelRod/Desc_FicsoniumFuelRod.Desc_FicsoniumFuelRod_C' },
+];
 for (const step of plan) {
   const files = TEMPLATES[step.machine];
   let left = step.count;
+  // 核电站靠"预装哪种燃料棒"区分烧什么：没有配方字段可写，只能按燃料均分成几块
+  if (step.machine === 'nuclear-power-plant') {
+    const base = Math.floor(step.count / NUCLEAR_FUELS.length);
+    NUCLEAR_FUELS.forEach((fuel, i) => {
+      const n = base + (i < step.count % NUCLEAR_FUELS.length ? 1 : 0);
+      if (n) blocks.push({ step, plain: true, n, fuel: fuel.path });
+    });
+    continue;
+  }
   if (!files) {
     // 既没有现成蓝图、schema 里也没有样本：这一块做不出来，跳过并报出来
     if (!schema.machines[game.machines[step.machine].buildPath]) {
@@ -174,6 +190,12 @@ for (const step of plan) {
   }
 }
 
+const nuclear = blocks.filter((b) => b.fuel);
+if (nuclear.length) {
+  const name = (p) => p.split('/').pop().replace(/^Desc_/, '').split('.')[0];
+  console.log(`核电站按燃料分组：${nuclear.map((b) => `${name(b.fuel)}×${b.n}`).join(' ')}（每台燃料仓预装 1 根）`);
+}
+
 // 每工段摆出来的台数必须等于计划台数（不允许整块超配留下空转机器）
 const placed = new Map();
 for (const b of blocks) placed.set(b.step.item, (placed.get(b.step.item) ?? 0) + (b.plain ? b.n : b.tpl.count));
@@ -185,6 +207,8 @@ for (const s of plan) {
 
 // ---- 摆放：按依赖顺序一行一行排 ----
 const pad = 300; // 块四周预留（带子样条可能略微探出包围盒）
+// 发电机没有可选配方，只写时钟
+const NO_RECIPE = new Set(['nuclear-power-plant']);
 // 裸机台（没有现成蓝图可搬）：按机器净空盒排格子，核电 36×42 m 这种大件也不会互相压住
 const plainGrid = (b) => {
   const clr = clearanceOf.get(game.machines[b.step.machine].buildPath);
@@ -237,8 +261,9 @@ for (const b of chunk) {
     for (let i = 0; i < b.n; i++) {
       const m = buildMachine(schema, game, {
         slug: b.step.machine,
-        recipe: b.step.recipe,
+        recipe: NO_RECIPE.has(b.step.machine) ? null : b.step.recipe,
         clock: b.step.clock,
+        fuel: b.fuel,
         position: { x: bx + (i % g.cols) * g.step, y: by + Math.floor(i / g.cols) * g.step, z: 0 },
         serial: serial(),
       });
