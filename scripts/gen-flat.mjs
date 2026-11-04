@@ -142,19 +142,21 @@ function loadTemplate(file, slug) {
   return tpl;
 }
 
-// 每种机器按"块内台数"贪心：优先用刚好装得下的最大块，余数用小块，实在不够就整块超配
+// 每种机器按"块内台数"贪心：优先用刚好装得下的最大块；余数比所有模板都小时，
+// 余下几台按 schema 单独摆，不搬整块——搬整块会多出吃不满的机器（用户要求移除）。
 const blocks = [];
 const skipped = [];
-const extra = [];
+const skippedItems = new Set();
 const broken = [];
 const settings = [];
 for (const step of plan) {
   const files = TEMPLATES[step.machine];
   let left = step.count;
   if (!files) {
-    // 既没有现成蓝图、schema 里也没有样本（核电站/量子编码器）：这一块做不出来，跳过并报出来
+    // 既没有现成蓝图、schema 里也没有样本：这一块做不出来，跳过并报出来
     if (!schema.machines[game.machines[step.machine].buildPath]) {
       skipped.push(`${step.item}（${step.machine} ×${step.count}）`);
+      skippedItems.add(step.item);
       continue;
     }
     blocks.push({ step, plain: true, n: step.count });
@@ -162,19 +164,35 @@ for (const step of plan) {
   }
   const tpls = files.map((f) => loadTemplate(f, step.machine)).sort((a, b) => b.count - a.count);
   while (left > 0) {
-    const pick = tpls.find((t) => t.count <= left) ?? tpls.at(-1);
+    const pick = tpls.find((t) => t.count <= left);
+    if (!pick) {
+      blocks.push({ step, plain: true, n: left });
+      break;
+    }
     blocks.push({ step, tpl: pick });
     left -= pick.count;
-    if (left < 0) extra.push(`${step.item} +${-left}`);
   }
+}
+
+// 每工段摆出来的台数必须等于计划台数（不允许整块超配留下空转机器）
+const placed = new Map();
+for (const b of blocks) placed.set(b.step.item, (placed.get(b.step.item) ?? 0) + (b.plain ? b.n : b.tpl.count));
+for (const s of plan) {
+  if (skippedItems.has(s.item)) continue;
+  const n = placed.get(s.item) ?? 0;
+  if (n !== s.count) settings.push(`${s.item} 摆出 ${n} 台 ≠ 计划 ${s.count} 台`);
 }
 
 // ---- 摆放：按依赖顺序一行一行排 ----
 const pad = 300; // 块四周预留（带子样条可能略微探出包围盒）
-const sizeOf = (b) =>
-  b.plain
-    ? { w: 1600, d: 1600 }
-    : { w: b.tpl.maxX - b.tpl.minX + 2 * pad, d: b.tpl.maxY - b.tpl.minY + 2 * pad };
+// 裸机台（没有现成蓝图可搬）：按机器净空盒排格子，核电 36×42 m 这种大件也不会互相压住
+const plainGrid = (b) => {
+  const clr = clearanceOf.get(game.machines[b.step.machine].buildPath);
+  const step = Math.round(Math.max(clr?.footprint?.w ?? 3, clr?.footprint?.d ?? 3) * 100) + 400;
+  const cols = Math.ceil(Math.sqrt(b.n));
+  return { cols, step, w: cols * step, d: Math.ceil(b.n / cols) * step };
+};
+const sizeOf = (b) => (b.plain ? (({ w, d }) => ({ w, d }))(plainGrid(b)) : { w: b.tpl.maxX - b.tpl.minX + 2 * pad, d: b.tpl.maxY - b.tpl.minY + 2 * pad });
 
 // 按足迹面积把分块切成 N 组（保持依赖顺序，尽量均分）
 function splitGroups(list, n) {
@@ -214,13 +232,14 @@ for (const b of chunk) {
   const by = cursorY + pad;
   if (b.plain) {
     // 没有现成蓝图：按 schema 直接摆机台（同样不接任何东西）
+    const g = plainGrid(b);
     const objs = [];
     for (let i = 0; i < b.n; i++) {
       const m = buildMachine(schema, game, {
         slug: b.step.machine,
         recipe: b.step.recipe,
         clock: b.step.clock,
-        position: { x: bx + (i % 3) * 1400, y: by + Math.floor(i / 3) * 1400, z: 0 },
+        position: { x: bx + (i % g.cols) * g.step, y: by + Math.floor(i / g.cols) * g.step, z: 0 },
         serial: serial(),
       });
       objs.push(...m.objects);
@@ -353,13 +372,12 @@ if (dup) bad.push(`实例名重复 ${dup} 个`);
 if (dangling.length) bad.push(`悬空引用 ${dangling.length} 个（${dangling.slice(0, 2).join(' , ')}）`);
 if (badRefs.length) bad.push(`引用了不存在的组件 ${badRefs.length} 个（${badRefs.slice(0, 2).join(' , ')}）`);
 if (broken.length) bad.push(`引用后缀丢失 ${broken.length} 处（${broken.slice(0, 2).join(' , ')}）`);
-if (settings.length) bad.push(`配方/时钟未写入 ${settings.length} 处（${settings.slice(0, 2).join(' , ')}）`);
+if (settings.length) bad.push(`配方/时钟/台数不符 ${settings.length} 处（${settings.slice(0, 2).join(' , ')}）`);
 
 console.log(`${partName}: 分块 ${chunk.length} 个 → ${Math.round((bounds.maxX - bounds.minX + 2 * gap) / 100)}×${Math.round((bounds.maxY - bounds.minY + 2 * gap) / 100)} m`);
 console.log(`  工段: ${[...new Set(chunk.map((b) => b.step.item))].join(' ')}`);
 console.log(`模板 ${cache.size} 种 / 对象 ${back.objects.length} / 地板 ${floors.reduce((n, f) => n + f.tiles.length, 0)} 块`);
 if (skipped.length) console.warn(`跳过 ${skipped.length} 个工段（没有可用样本）：\n  ${skipped.join('\n  ')}`);
-if (extra.length) console.warn(`整块超配：${extra.join(' , ')}（多出来的机器会按同一配方跑，产量略高）`);
 if (bad.length) {
   console.error(`自检失败：\n  ${bad.join('\n  ')}`);
   process.exit(1);
