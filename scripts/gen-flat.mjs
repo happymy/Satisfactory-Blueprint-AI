@@ -9,7 +9,7 @@ import path from 'node:path';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { parseFactoriolabCsv } from '../src/lib/csv.js';
 import { buildSpec } from '../src/lib/spec.js';
-import { buildMachine, assemble, write } from '../src/lib/blueprint.js';
+import { buildMachine, assemble, write, ensureProperty } from '../src/lib/blueprint.js';
 import { addFloor } from '../src/lib/foundation.js';
 
 const argOf = (name, fallback = null) => {
@@ -147,6 +147,7 @@ const blocks = [];
 const skipped = [];
 const extra = [];
 const broken = [];
+const settings = [];
 for (const step of plan) {
   const files = TEMPLATES[step.machine];
   let left = step.count;
@@ -274,12 +275,14 @@ for (const b of chunk) {
       }
       return c;
     });
-    // 块内机器统一写成本工段的配方与时钟（模板里存的是它当初存档的配方）
+    // 块内机器统一写成本工段的配方与时钟（老模板里根本没存这两项，必须补进去）
     const rec = game.recipes[b.step.recipe];
     for (const o of objs) {
       if (!o.transform || !(o.typePath ?? '').endsWith(`.${machineClass(b.step.machine)}`)) continue;
-      if (o.properties.mCurrentRecipe) o.properties.mCurrentRecipe.value = { levelName: '', pathName: rec.path };
-      if (o.properties.mPendingPotential) o.properties.mPendingPotential.value = b.step.clock;
+      ensureProperty(schema, o, 'mCurrentRecipe', { levelName: '', pathName: rec.path });
+      ensureProperty(schema, o, 'mPendingPotential', b.step.clock);
+      if (o.properties.mCurrentRecipe.value.pathName !== rec.path) settings.push(`${b.step.item} 配方没写进去`);
+      if (o.properties.mPendingPotential.value !== b.step.clock) settings.push(`${b.step.item} 时钟没写进去`);
     }
     entries.push({ objects: objs, bounds: { minX: bx, minY: by, maxX: bx + w, maxY: by + d }, tpl: t });
   }
@@ -350,6 +353,7 @@ if (dup) bad.push(`实例名重复 ${dup} 个`);
 if (dangling.length) bad.push(`悬空引用 ${dangling.length} 个（${dangling.slice(0, 2).join(' , ')}）`);
 if (badRefs.length) bad.push(`引用了不存在的组件 ${badRefs.length} 个（${badRefs.slice(0, 2).join(' , ')}）`);
 if (broken.length) bad.push(`引用后缀丢失 ${broken.length} 处（${broken.slice(0, 2).join(' , ')}）`);
+if (settings.length) bad.push(`配方/时钟未写入 ${settings.length} 处（${settings.slice(0, 2).join(' , ')}）`);
 
 console.log(`${partName}: 分块 ${chunk.length} 个 → ${Math.round((bounds.maxX - bounds.minX + 2 * gap) / 100)}×${Math.round((bounds.maxY - bounds.minY + 2 * gap) / 100)} m`);
 console.log(`  工段: ${[...new Set(chunk.map((b) => b.step.item))].join(' ')}`);

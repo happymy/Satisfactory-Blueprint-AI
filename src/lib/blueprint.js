@@ -34,6 +34,29 @@ export function cloneSample(sample, { serial, position, yaw = 0 }) {
 }
 
 /**
+ * 给机器写一个属性。属性不存在时从 schema 的字段模板插进去（老版本蓝图没存配方/时钟）。
+ * 插入位置用 schema.nodeTemplates.after 指定的锚点，和游戏写出的顺序一致。
+ */
+export function ensureProperty(schema, actor, name, value) {
+  if (actor.properties[name]) {
+    actor.properties[name].value = value;
+    return;
+  }
+  const tpl = schema.nodeTemplates?.[name];
+  if (!tpl) throw new Error(`schema 里没有 ${name} 的字段模板`);
+  const node = structuredClone(tpl);
+  node.value = value;
+  const anchor = schema.nodeTemplates.after;
+  const rebuilt = {};
+  for (const [k, v] of Object.entries(actor.properties)) {
+    rebuilt[k] = v;
+    if (k === anchor) rebuilt[name] = node;
+  }
+  if (!rebuilt[name]) rebuilt[name] = node;
+  actor.properties = rebuilt;
+}
+
+/**
  * 造一台机器：深拷贝 schema 里的"实体 + 全部组件"，换实例名、落坐标、写配方/时钟/碎片。
  * @returns {{objects: object[], shards: number, instanceName: string, className: string}}
  */
@@ -49,24 +72,7 @@ export function buildMachine(schema, game, { slug, recipe, clock, position, seri
   const { objects, instanceName, className } = cloneSample(template, { serial, position, yaw });
   const actor = objects[0];
 
-  const ensure = (name, value) => {
-    if (actor.properties[name]) {
-      actor.properties[name].value = value;
-      return;
-    }
-    const tpl = schema.nodeTemplates?.[name];
-    if (!tpl) throw new Error(`schema 里没有 ${name} 的字段模板`);
-    const node = structuredClone(tpl);
-    node.value = value;
-    const anchor = schema.nodeTemplates.after;
-    const rebuilt = {};
-    for (const [k, v] of Object.entries(actor.properties)) {
-      rebuilt[k] = v;
-      if (k === anchor) rebuilt[name] = node;
-    }
-    if (!rebuilt[name]) rebuilt[name] = node;
-    actor.properties = rebuilt;
-  };
+  const ensure = (name, value) => ensureProperty(schema, actor, name, value);
   ensure('mCurrentRecipe', { levelName: '', pathName: rec.path });
   ensure('mPendingPotential', clock);
   if (actor.properties.mBuildTimeStamp) actor.properties.mBuildTimeStamp.value = 0;
