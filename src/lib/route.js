@@ -4,6 +4,7 @@
 // （允许复用走廊，但优先走空着的地方）。起点/终点常落在分块内部（模板把空口留在块里），
 // 所以先把端口吸附到最近的空格，再从那里开始搜；端口到空格那一段直连。
 const CELL = 100;
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 export function makeGrid({ bounds, blocks = [], poles = [], cell = CELL }) {
   const minIx = Math.floor(bounds.minX / cell);
@@ -64,15 +65,15 @@ export function makeGrid({ bounds, blocks = [], poles = [], cell = CELL }) {
     return null;
   };
 
-  /** 一整排 count 个节点的落点：从 pos 起一路往东排（每个节点 2×2 m，间距 400）。 */
-  const claimRun = (pos, count, gap = 400) => {
+  /** 一整排 count 个节点的落点：沿 dir 排（每个节点 2×2 m，间距 400）。 */
+  const claimRun = (pos, count, dir = { x: 1, y: 0 }, gap = 400) => {
     const spots = [];
     let at = pos;
     for (let i = 0; i < count; i++) {
       const c = claim(at);
       if (!c) return null;
       spots.push(c);
-      at = { x: c.x + gap, y: c.y };
+      at = { x: c.x + dir.x * gap, y: c.y + dir.y * gap };
     }
     return spots;
   };
@@ -148,7 +149,7 @@ function heap() {
  * A*：从 from 到 to（世界坐标），返回折线（含两端真实端口位置）。
  * used：已占格子的 Map，命中加代价，避免所有带子挤在同一条线上。
  */
-export function route(grid, from, to, { used = new Map(), reusePenalty = 8 } = {}) {
+export function route(grid, from, to, { used = new Map(), reusePenalty = 8, turnPenalty = 0.6 } = {}) {
   const s = grid.nearestFree(from);
   const t = grid.nearestFree(to);
   if (!s || !t) return null;
@@ -157,6 +158,7 @@ export function route(grid, from, to, { used = new Map(), reusePenalty = 8 } = {
   const size = nx * Math.max(1, grid.ny);
   const g = new Float64Array(size).fill(Infinity);
   const came = new Int32Array(size).fill(-1);
+  const dirIn = new Int8Array(size).fill(-1);
   const done = new Uint8Array(size);
   const sk = key(s.ix, s.iy);
   const tk = key(t.ix, t.iy);
@@ -169,18 +171,21 @@ export function route(grid, from, to, { used = new Map(), reusePenalty = 8 } = {
     if (done[cur.k]) continue;
     done[cur.k] = 1;
     if (cur.k === tk) break;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    for (const [di, [dx, dy]] of DIRS.entries()) {
       const ix = cur.ix + dx;
       const iy = cur.iy + dy;
       if (ix < minIx || iy < minIy) continue;
       const k = key(ix, iy);
       if (k < 0 || k >= size) continue;
       if (blocked[k] || done[k]) continue;
-      const step = 1 + (used.has(`${ix},${iy}`) ? reusePenalty : 0);
+      // 上一个格子来的方向不同就加转弯代价：不加的话等代价路径会走成阶梯，带子碎成一片
+      const turn = dirIn[cur.k] >= 0 && dirIn[cur.k] !== di ? turnPenalty : 0;
+      const step = 1 + turn + (used.has(`${ix},${iy}`) ? reusePenalty : 0);
       const ng = g[cur.k] + step;
       if (ng >= g[k] - 1e-9) continue;
       g[k] = ng;
       came[k] = cur.k;
+      dirIn[k] = di;
       open.push({ k, ix, iy, f: ng + h(ix, iy) });
     }
   }

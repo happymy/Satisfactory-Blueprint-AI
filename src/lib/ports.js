@@ -11,6 +11,13 @@
 import fs from 'node:fs';
 
 const PORTS = JSON.parse(fs.readFileSync(new URL('../data/ports.json', import.meta.url), 'utf8'));
+// 十字交汇的端口表只采到 Connection2/3（y=±100），Connection0/1 是同一圈的 x=±100；
+// 缺了它们，管道会落在交汇件原点上，看上去就是"管子没接到口"。
+for (const [path, table] of Object.entries(PORTS)) {
+  if (!/PipelineJunction_Cross/.test(path)) continue;
+  table.Connection0 ??= { x: -100, y: 0, z: 0 };
+  table.Connection1 ??= { x: 100, y: 0, z: 0 };
+}
 
 const SOLID_HINT = /^(Input|InPut|Output|ConveyorAny)/i;
 const FLUID_HINT = /pipe/i;
@@ -221,6 +228,19 @@ function pipePort(comp, host, center) {
     if (facing) return { name, host, pos: world[at], facing, kind: 'fluid', dir: 'either' };
   }
   const t = host.transform.translation;
+  // 交汇/泵的口在端口表里（±100），取原点会把管子错开 1 m
+  const off = PORTS[host.typePath]?.[name];
+  if (off) {
+    const r = rotateVec(host, off);
+    return {
+      name,
+      host,
+      pos: { x: t.x + r.x, y: t.y + r.y, z: t.z + r.z },
+      facing: snap(r),
+      kind: 'fluid',
+      dir: 'either',
+    };
+  }
   return {
     name,
     host,

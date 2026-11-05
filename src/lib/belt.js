@@ -54,7 +54,7 @@ const dedupe = (points) =>
   points.filter(
     (p, i) =>
       i === 0 ||
-      Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y, p.z - points[i - 1].z) > 1e-6,
+      Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y, p.z - points[i - 1].z) > 25,
   );
 
 /**
@@ -81,6 +81,7 @@ export function addBelts(schema, game, { links, serial }) {
     const chain = splitPolyline(points).map((pts) =>
       buildBelt(schema, sample, { path: splinePath(pts), serial: serial() }),
     );
+    if (!chain.length) continue;
     // 段与段首尾相接
     for (let i = 0; i < chain.length - 1; i++) {
       connect(schema, chain[i], OUTPUT, chain[i + 1], INPUT);
@@ -91,6 +92,7 @@ export function addBelts(schema, game, { links, serial }) {
 
     belts.push(...chain);
     link.speed = speed;
+    if (process.env.TRACE) console.error('belt', Math.round(chain.reduce((n, b) => n + b.length, 0)), points.length);
   }
 
   return {
@@ -104,14 +106,54 @@ export function addBelts(schema, game, { links, serial }) {
   };
 }
 
-/** 折线按单根带子/管道的长度上限切开（只在超长处切，拐点尽量留在同一根里）。 */
-export function splitPolyline(points, max = MAX_BELT) {
+/**
+ * 折线在**每个拐点**断开：一段直线一根带子（参考蓝图 992 根里 842 根就是两点直段，
+ * 直角靠带子之间的接缝完成，带子本身不弯）。超长的直段再按长度上限切。
+ */
+export function splitPolyline(points, max = MAX_BELT, { corners = true } = {}) {
+  if (!corners) return chop(points, max);
+  const runs = [];
+  let run = [points[0]];
+  for (let i = 1; i < points.length; i++) {
+    run.push(points[i]);
+    const b = points[i];
+    const a = points[i - 1];
+    const c = points[i + 1];
+    // 只在 XY 上判拐弯：桥的斜坡是同一条直线上抬，不算拐点
+    const turn = c && Math.abs((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)) > 1;
+    if (turn) {
+      runs.push(run);
+      run = [b];
+    }
+  }
+  if (run.length > 1) runs.push(run);
+  // 太短的直段（栅格上一步的抖动）并回上一段，否则会被当成碎片丢掉、把链路断开
+  const merged = [];
+  for (const r of runs) {
+    const prev = merged.at(-1);
+    const len = prev ? dist(r[0], r.at(-1)) : Infinity;
+    if (prev && len < 50) prev.push(...r.slice(1));
+    else merged.push(r);
+  }
+  return merged.flatMap((pts) => chop(pts, max));
+}
+
+function chop(points, max = MAX_BELT) {
   const lerp = (a, b, t) => ({
     x: a.x + (b.x - a.x) * t,
     y: a.y + (b.y - a.y) * t,
     z: a.z + (b.z - a.z) * t,
   });
   const parts = [];
+  let head = null; // 队首退化成一点时的暂存，等下一段来了并进去，别把链路头丢掉
+  const emit = (pts) => {
+    if (pts.length < 2) return;
+    if (dist(pts[0], pts.at(-1)) > 25) {
+      parts.push(head ? [...head, ...pts.slice(1)] : pts);
+      head = null;
+    } else if (parts.length) parts.at(-1).push(...pts.slice(1));
+    else head = pts;
+  };
   let current = [points[0]];
   let used = 0;
   for (let i = 1; i < points.length; i++) {
@@ -120,14 +162,14 @@ export function splitPolyline(points, max = MAX_BELT) {
     while (used + segLen > max && segLen > 1e-6) {
       const t = (max - used) / segLen;
       if (t <= 1e-6) {
-        parts.push(current);
+        emit(current);
         current = [a];
         used = 0;
         continue;
       }
       const mid = lerp(a, points[i], t);
       current.push(mid);
-      parts.push(current);
+      emit(current);
       a = mid;
       segLen = dist(a, points[i]);
       current = [a];
@@ -136,7 +178,7 @@ export function splitPolyline(points, max = MAX_BELT) {
     current.push(points[i]);
     used += segLen;
   }
-  if (current.length > 1) parts.push(current);
+  emit(current);
   return parts;
 }
 
