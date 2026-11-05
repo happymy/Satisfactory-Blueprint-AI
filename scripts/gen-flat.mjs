@@ -402,24 +402,34 @@ const isGenerator = (step) => /Generator/.test(game.machines[step.machine].build
 const MAP_FLUIDS = new Set(['water', 'crude-oil', 'nitrogen-gas']);
 // 0 = 碰地图液体（含发电机，要接水）→ 最底层；1 = 只碰中间液体（燃料、残渣、酸…）→ 紧贴底层，泵少；
 // 2 = 纯固体 → 往上叠
+// 只看输入：副产出来的水/酸不算"要往上抽"，否则铝屑、非裂变铀会被误丢到最底层。
 const tierOf = (step) => {
-  const io = [...step.inputs, ...step.outputs].map((x) => x.item);
-  if (isGenerator(step) || io.some((i) => MAP_FLUIDS.has(i))) return 0;
-  if (io.some((i) => FLUIDS.has(i))) return 1;
+  const ins = step.inputs.map((x) => x.item);
+  if (isGenerator(step) || ins.some((i) => MAP_FLUIDS.has(i))) return 0;
+  if (ins.some((i) => FLUIDS.has(i))) return 1;
   return 2;
 };
+// 液体用量越大的越往下：一根 Mk2 管只走 600/min，抽水量大的工段沉底才省泵（用户要求）
+const liquidLoad = (step, onlyMap) =>
+  step.inputs.reduce((n, i) => n + (FLUIDS.has(i.item) && (!onlyMap || MAP_FLUIDS.has(i.item)) ? i.rate : 0), 0);
 // 层 0/1 是固定的（液体按"离地远近"分两档）：同一档排不下就再叠一层，仍在同一档；
 // 纯固体按依赖顺序就近叠：优先塞进"上游所在的层"，塞不下就换一层，都塞不下才新开一层。
 function planLayers(rows, limit) {
   const tiers = [[], [], []];
   for (const r of rows) tiers[tierOf(r.step)].push(r);
+  // 用量大的先摆 → 落在最低的那层
+  tiers[0].sort((a, b) => liquidLoad(b.step, true) - liquidLoad(a.step, true));
+  tiers[1].sort((a, b) => liquidLoad(b.step, false) - liquidLoad(a.step, false));
   const layers = [];
   const layerOf = new Map();
   const put = (row, tier, votes) => {
-    const order = layers
+    const of = layers
       .map((l, i) => i)
-      .filter((i) => layers[i].tier === tier)
-      .sort((a, b) => (votes?.get(b) ?? 0) - (votes?.get(a) ?? 0) || layers[a].pack.d - layers[b].pack.d);
+      .filter((i) => layers[i].tier === tier);
+    // 液体两档严格从最底那层往上填（用量大的先摆，塞不下才升层）；
+    // 纯固体反过来：优先塞进上游所在 / 已经更满的层，省层数。
+    const order =
+      tier < 2 ? of : of.sort((a, b) => (votes?.get(b) ?? 0) - (votes?.get(a) ?? 0) || layers[a].pack.d - layers[b].pack.d);
     for (const i of order) {
       const pack = shelfPack([...layers[i].rows, row], limit);
       if (pack.d <= limit) {
@@ -767,16 +777,32 @@ if (weak.length) bad.push(`块内还有 ${weak.length} 个低档带子/升降机
 const sizeM = (cm) => Math.round(cm / 100);
 console.log(
   `${partName}: ${[...new Set(chunk.map((b) => b.step.item))].length} 个产品 / ${chunk.length} 块 / ${layers.length} 层 → ` +
-    `${sizeM(bounds.maxX - bounds.minX)}×${sizeM(bounds.maxY - bounds.minY)}×${sizeM(zTop)} m`,
+    `${sizeM(bounds.maxX - bounds.minX)}×${sizeM(bounds.maxY - bounds.minY)}×${sizeM(zTop)} m（每层宽上限 ${sizeM(pickL)} m）`,
 );
+// 每层要吃多少液体：按块在本层拿到的时钟份额算（折返成多行的产品只算一次）
+const layerLiquids = layers.map(() => new Map());
+for (const e of entries) {
+  const total = e.step.clocks.reduce((a, c) => a + c, 0) || 1;
+  const share = e.clocks.reduce((a, c) => a + c, 0) / total;
+  for (const io of e.step.inputs) {
+    if (!FLUIDS.has(io.item)) continue;
+    const m = layerLiquids[e.layer];
+    m.set(io.item, (m.get(io.item) ?? 0) + io.rate * share);
+  }
+}
 for (const [i, layer] of layers.entries()) {
   const items = layer.rows.map((r) => r.step.item);
   const tier = ['地图液体+发电机', '中间液体', '纯固体'][layer.tier] ?? '';
   const used = layer.rows.reduce((n, r) => n + r.blocks.reduce((m, b) => m + b.w * b.d, 0), 0);
   const util = layer.width && layer.depth ? Math.round((used / (layer.width * layer.depth)) * 100) : 0;
+  const liq = layerLiquids[i];
+  const liqTotal = [...liq.values()].reduce((a, b) => a + b, 0);
+  const liqText = liqTotal
+    ? ` / 液体 ${Math.round(liqTotal)}/min（${[...liq].map(([k, v]) => `${k} ${Math.round(v)}`).join(' ')}），Mk2 管 ${Math.ceil(liqTotal / CAP_FLUID)} 根`
+    : '';
   console.log(
     `  第 ${i} 层 z=${sizeM(layer.base)}..${sizeM(layer.base + layer.h)} m（层高 ${sizeM(layer.h)}）/ ${tier} / ` +
-      `${layer.rows.length} 行 / 占地 ${sizeM(layer.width)}×${sizeM(layer.depth)} m / 块利用率 ${util}% / ${items.join(' ')}`,
+      `${layer.rows.length} 行 / 占地 ${sizeM(layer.width)}×${sizeM(layer.depth)} m / 块利用率 ${util}% / ${items.join(' ')}${liqText}`,
   );
 }
 console.log(`模板 ${cache.size} 种 / 对象 ${back.objects.length} / 地板 ${floors.length} 块`);
