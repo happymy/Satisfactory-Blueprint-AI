@@ -104,8 +104,8 @@ export function addBelts(schema, game, { links, serial }) {
   };
 }
 
-/** 折线按单根带子的长度上限切开（只在超长处切，拐点尽量留在同一根带子里）。 */
-function splitPolyline(points) {
+/** 折线按单根带子/管道的长度上限切开（只在超长处切，拐点尽量留在同一根里）。 */
+export function splitPolyline(points, max = MAX_BELT) {
   const lerp = (a, b, t) => ({
     x: a.x + (b.x - a.x) * t,
     y: a.y + (b.y - a.y) * t,
@@ -117,8 +117,8 @@ function splitPolyline(points) {
   for (let i = 1; i < points.length; i++) {
     let a = points[i - 1];
     let segLen = dist(a, points[i]);
-    while (used + segLen > MAX_BELT && segLen > 1e-6) {
-      const t = (MAX_BELT - used) / segLen;
+    while (used + segLen > max && segLen > 1e-6) {
+      const t = (max - used) / segLen;
       if (t <= 1e-6) {
         parts.push(current);
         current = [a];
@@ -237,7 +237,7 @@ function buildBelt(schema, sample, { path, serial }) {
 }
 
 /** 双向登记两端组件的 mConnectedComponent（游戏按组件重算走向，缺一半就断）。 */
-function connect(schema, a, aPort, b, bPort) {
+export function connect(schema, a, aPort, b, bPort) {
   const aComp = findComponent(a, aPort);
   const bComp = findComponent(b, bPort);
   if (!aComp || !bComp) return false;

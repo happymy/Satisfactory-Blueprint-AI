@@ -18,6 +18,12 @@ import { buildSpec } from '../src/lib/spec.js';
 import { buildMachine, assemble, write, ensureProperty, applyClock } from '../src/lib/blueprint.js';
 import { addFloor } from '../src/lib/foundation.js';
 import { addPower } from '../src/lib/power.js';
+import { addSign } from '../src/lib/sign.js';
+import { collectPorts } from '../src/lib/ports.js';
+import { addTransport } from '../src/lib/transport.js';
+
+const SIGN = JSON.parse(fs.readFileSync('src/data/sign.json', 'utf8'));
+const PIPE = JSON.parse(fs.readFileSync('src/data/pipe.json', 'utf8'));
 
 const argOf = (name, fallback = null) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -648,6 +654,41 @@ for (const [li, layer] of layers.entries()) {
   layer.width = Math.max(...layer.pack.shelves.map((s) => s.w), 0);
 }
 
+// 调试：把每块的位置/层/进出料倒出来，供布局与连线分析用
+if (process.argv.includes('--dump')) {
+  fs.mkdirSync('tmp', { recursive: true });
+  fs.writeFileSync(
+    `tmp/layout-${partName}.json`,
+    JSON.stringify(
+      entries.map((e) => ({
+        item: e.step.item,
+        machine: e.step.machine,
+        tpl: e.tpl?.file ?? null,
+        layer: e.layer,
+        shelf: e.shelf,
+        base: e.base,
+        bounds: e.bounds,
+        clocks: e.clocks,
+        inputs: e.step.inputs,
+        outputs: e.step.outputs,
+        ports: Object.fromEntries(
+          Object.entries(collectPorts(e)).map(([k, v]) => [
+            k,
+            v.map((p) => ({
+              name: p.name,
+              host: p.host?.instanceName?.split('.').pop(),
+              pos: { x: Math.round(p.pos.x), y: Math.round(p.pos.y), z: Math.round(p.pos.z) },
+              facing: p.facing,
+            })),
+          ]),
+        ),
+      })),
+      null,
+      1,
+    ),
+  );
+}
+
 const bounds = {
   minX: Math.min(...entries.map((e) => e.bounds.minX)),
   minY: Math.min(...entries.map((e) => e.bounds.minY)),
@@ -666,7 +707,6 @@ const power = (() => {
   // 每层单独成网：跨层拉线要 48 m，超过一根 Mk3 的引线长度，中间会插出悬空的杆
   const perLayer = layers.map(() => ({ machines: [], placements: [] }));
   for (const e of entries) {
-    const c = clearance(e.step.machine);
     // 一个实体 + 它的组件（.PowerConnection / .InventoryPotential…）归成一组
     const byHead = new Map();
     for (const o of e.objects) {
@@ -676,8 +716,15 @@ const power = (() => {
     }
     for (const objects of byHead.values()) {
       const ent = objects.find((o) => !o.instanceName.slice(PREFIX.length).includes('.'));
-      if (!ent?.transform || !MACHINE_CLASSES.has((ent.typePath ?? '').split('.').pop())) continue;
+      if (!ent?.transform) continue;
+      // 只要带电源接口、而且还没接过线的实体：机器、模板里的泵、模板自带的备用杆都算。
+      // 模板内部已经接好线的（冶炼器x5 自带杆和线）跳过，否则一个接口会挂两根线。
+      const comps = objects.filter((o) => /\.(PowerInput|PowerConnection)$/.test(o.instanceName));
+      if (!comps.length) continue;
+      if (comps.some((c) => (c.properties?.mWires?.values ?? []).length)) continue;
       const t = ent.transform.translation;
+      const known = MACHINE_CLASSES.has((ent.typePath ?? '').split('.').pop());
+      const c = known ? clearance(e.step.machine) : { hx: 100, hy: 100 };
       perLayer[e.layer].machines.push({ objects, slug: e.step.machine });
       perLayer[e.layer].placements.push({
         aabb: { minX: t.x - c.hx, minY: t.y - c.hy, maxX: t.x + c.hx, maxY: t.y + c.hy },
@@ -708,31 +755,83 @@ if (power.poles.length) {
   bounds.maxY = Math.max(bounds.maxY, Math.ceil(poleMaxY / 800) * 800);
 }
 
-// 模板自己没铺地板的块补一层（每层各铺各的，同一块地砖只铺一次）
-const floorTiles = new Map();
-for (const e of entries) {
-  if (e.tpl?.hasFloor) continue;
-  const f = addFloor(schema, { bounds: e.bounds, base: e.base, serial });
-  for (const t of f.tiles) {
-    const p = t.objects[0].transform.translation;
-    floorTiles.set(`${p.x},${p.y},${p.z}`, t);
-  }
-}
-// 电线杆脚下补一块地板（走廊里本来没铺）
+// ---- 地板：每层铺一整块（走廊、标牌、电线杆、走线都落在地基上）。
+// 自带地板的模板块跳过那一片，免得两层地砖叠在同一个位置。
+const layerRect = layers.map(() => null);
+const merge = (a, b) => (a ? { minX: Math.min(a.minX, b.minX), minY: Math.min(a.minY, b.minY), maxX: Math.max(a.maxX, b.maxX), maxY: Math.max(a.maxY, b.maxY) } : { ...b });
+for (const e of entries) layerRect[e.layer] = merge(layerRect[e.layer], e.bounds);
+// 电线杆站在行末走廊里，最外侧那排会探出内容一圈
+const layerOfZ = (z) => layers.findIndex((l) => Math.abs(l.base - z) < 1e-6);
 for (const pole of power.poles) {
   const t = pole.objects[0].transform.translation;
-  const f = addFloor(schema, {
-    bounds: { minX: t.x - 100, minY: t.y - 100, maxX: t.x + 100, maxY: t.y + 100 },
-    base: t.z,
-    serial,
-  });
+  const li = layerOfZ(t.z);
+  if (li < 0) continue;
+  layerRect[li] = merge(layerRect[li], { minX: t.x - 250, minY: t.y - 250, maxX: t.x + 250, maxY: t.y + 250 });
+}
+// ---- 块间物流：同层固体先布线（走线用走廊空格，节点用分流/合流器）
+const transportOn = !process.argv.includes('--no-transport');
+// 裸机台四周那一圈地基是硬要求：竖管不能从那里穿下去
+const rings = entries.flatMap((e) =>
+  (e.boxes ?? []).map((b) => ({
+    layer: e.layer,
+    minX: b.x - b.hx - RING,
+    minY: b.y - b.hy - RING,
+    maxX: b.x + b.hx + RING,
+    maxY: b.y + b.hy + RING,
+  })),
+);
+const transport = transportOn
+  ? addTransport(schema, game, { entries, layers, layerRect, poles: power.poles, rings, serial })
+  : { belts: [], nodes: [], pipes: [], holes: [], problems: [], stats: { links: 0, belts: 0, splitters: 0, mergers: 0, length: 0 } };
+if (transport.problems.length) {
+  console.warn(`连线提示（${transport.problems.length} 条）：`);
+  for (const p of transport.problems.slice(0, 12)) console.warn(`  ${p}`);
+}
+
+const floorTiles = new Map();
+// 自带地板的块按层记：不同层的块投影会重叠，不能混着用
+const ownFloor = layers.map((_, li) => entries.filter((e) => e.layer === li && e.tpl?.hasFloor).map((e) => e.bounds));
+const inside = (b, x, y) => x > b.minX && x < b.maxX && y > b.minY && y < b.maxY;
+for (const [li, rect] of layerRect.entries()) {
+  if (!rect) continue;
+  const f = addFloor(schema, { bounds: rect, base: layers[li].base, serial });
   for (const tile of f.tiles) {
+    if (ownFloor[li].some((b) => inside(b, tile.objects[0].transform.translation.x, tile.objects[0].transform.translation.y))) continue;
     const p = tile.objects[0].transform.translation;
+    // 竖管要穿楼板：把这一块地砖留空当穿孔用
+    if ((transport.holes ?? []).some((h) => h.layer === li && Math.abs(p.x - h.x) < 400 && Math.abs(p.y - h.y) < 400)) continue;
     floorTiles.set(`${p.x},${p.y},${p.z}`, tile);
   }
 }
+// ---- 输入指示牌：每块前面（-Y 边）立一块，写"输入物料 ×用量"
+const frontName = (item) => game.recipes[item]?.name ?? item;
+const signs = entries.map((e) => {
+  const share = e.clocks.reduce((a, c) => a + c, 0) / (e.step.clocks.reduce((a, c) => a + c, 0) || 1);
+  const lines = e.step.inputs
+    .map((i) => `${frontName(i.item)} ×${Math.round(i.rate * share)}/min`)
+    .join('\n');
+  const b = e.bounds;
+  return addSign(SIGN, {
+    position: { x: (b.minX + b.maxX) / 2, y: b.minY + 60, z: e.base },
+    name: `输入 ${frontName(e.step.item)}`,
+    label: lines,
+    serial: serial(),
+  });
+});
 const floors = [...floorTiles.values()];
-const allEntries = [...entries, ...power.poles, ...power.wires, ...floors];
+const boundsAll = [
+  { minX: bounds.minX, minY: bounds.minY, maxX: bounds.maxX, maxY: bounds.maxY },
+  ...floors.map((f) => {
+    const p = f.objects[0].transform.translation;
+    return { minX: p.x - 400, minY: p.y - 400, maxX: p.x + 400, maxY: p.y + 400 };
+  }),
+];
+const outBounds = boundsAll.reduce((a, b) => merge(a, b));
+bounds.minX = outBounds.minX;
+bounds.minY = outBounds.minY;
+bounds.maxX = outBounds.maxX;
+bounds.maxY = outBounds.maxY;
+const allEntries = [...entries, ...power.poles, ...power.wires, ...signs, ...floors, ...transport.nodes, ...transport.belts, ...(transport.pipes ?? [])];
 
 const blueprint = assemble(schema, game, allEntries, { bounds, z: Math.ceil(zTop / 800) + 1 });
 const { sbp, cfg } = write(blueprint);
@@ -875,7 +974,9 @@ for (const [i, layer] of layers.entries()) {
   );
 }
 console.log(
-  `模板 ${cache.size} 种 / 对象 ${back.objects.length} / 地板 ${floors.length} 块 / 电线杆 ${power.stats.poles} 根 / 电线 ${power.stats.wires} 根`,
+  `模板 ${cache.size} 种 / 对象 ${back.objects.length} / 地板 ${floors.length} 块 / 电线杆 ${power.stats.poles} 根 / 电线 ${power.stats.wires} 根 / ` +
+    `传送带 ${transport.stats.belts} 根（${Math.round(transport.stats.length / 100)} m）/ 分流器 ${transport.stats.splitters} / 合流器 ${transport.stats.mergers} / 同层链接 ${transport.stats.links} / ` +
+    `管道 ${transport.stats.pipes ?? 0} 根（${Math.round((transport.stats.pipeLength ?? 0) / 100)} m，对外开口 ${transport.stats.pipeOpen ?? 0}）/ 液体链接 ${transport.stats.fluidLinks ?? 0} / 穿楼板 ${(transport.holes ?? []).length} 处`,
 );
 if (skipped.length) console.warn(`跳过 ${skipped.length} 个工段（没有可用样本）：\n  ${skipped.join('\n  ')}`);
 if (bad.length) {
