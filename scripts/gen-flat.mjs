@@ -4,10 +4,12 @@
 // 分块直接复用游戏里已有的小蓝图（冶炼器x5、构造器x3、组装器x3…），整块搬进来：
 // 改名（实例名全局唯一）+ 平移，块内自带的东西原样保留；模板里没铺地板的块补一层地板。
 // 层的规则：碰液体（水/油/酸/溶液…）的工段 + 发电机全部放最底层，其余按依赖关系就近叠上去；
-// 层高 = 该层最高机器 + 4 m 余量，按 8 m 取整。蓝图的长宽只由最宽的那一行决定（默认就是核电那行）。
+// 层高 = 该层最高机器 + 4 m 余量，按 8 m 取整。
+// 长宽：不传 --size 时自动挑一个宽度上限（同一产品的行太长就拆成几条子行，仍在同一层），
+// 在「长宽 + 高度」总和最小的那档定稿。高度不限，但不会为了压 1 m 长宽多叠 10 层。
 // 模板块整体转 90°，让块内机器沿 X 横排（原始模板是沿 Y 竖排）。
 // 没有现成蓝图的机器（核电）按净空盒摆，四周铺一圈地基。
-// 用法: node scripts/gen-flat.mjs <CSV路径> [--name flat] [--size 400] [--flat] [--parts N]
+// 用法: node scripts/gen-flat.mjs <CSV路径> [--name flat] [--size 400] [--pad 2.5] [--gap 8] [--flat] [--parts N]
 import fs from 'node:fs';
 import path from 'node:path';
 import { Parser } from '@etothepii/satisfactory-file-parser';
@@ -27,7 +29,9 @@ if (!csvFile) {
   process.exit(1);
 }
 const name = argOf('name', 'flat');
-const gap = Math.round(Number(argOf('gap', '12')) * 100);
+const gap = Math.round(Number(argOf('gap', '8')) * 100);
+// 每块四周留白（m）：两块之间=2×pad，够走一条带子/一根管；行与行之间再多一条 gap。
+const pad = Math.round(Number(argOf('pad', '2.5')) * 100);
 // 目标长宽（m）：一层里的行按这个宽度横拼，拼满换层。不传就取最宽的那一行（最省地）。
 const sizeArg = Math.round(Number(argOf('size', '0')) * 100);
 const flatMode = process.argv.includes('--flat');
@@ -298,7 +302,6 @@ for (const s of plan) {
 }
 
 // ---- 尺寸 ----
-const pad = 300; // 块四周预留（带子样条可能略微探出包围盒）
 const CAP = Number(argOf('bus', '1200'));
 const SEG = 800; // 同一产品超载时隔 1 个地基另起一段
 const RING = 800; // 裸机台四周至少留 1 块地基（用户要求：核电站周围必须有一圈）
@@ -335,30 +338,44 @@ const sizeOf = (b) => {
 };
 
 // ---- 行：一个产品一行，块横排；本段累计产出超过带子/管道上限才隔 1 个地基另起一段 ----
-function rowsOf(list) {
+function layoutRow(row) {
+  const per = row.step.count ? row.step.rate / row.step.count : 0;
+  let x = 0;
+  let segRate = 0;
+  let d = 0;
+  for (const b of row.blocks) {
+    const n = b.plain ? b.n : b.tpl.count;
+    if (segRate > 0 && segRate + n * per > CAP) x += SEG;
+    b.rowX = x;
+    x += b.w;
+    segRate += n * per;
+    d = Math.max(d, b.d);
+  }
+  row.w = x;
+  row.d = d;
+  return row;
+}
+function sizeRows(list) {
   const rows = [];
   for (const b of list) {
     let row = rows.length ? rows[rows.length - 1] : null;
     if (!row || row.step !== b.step) rows.push((row = { step: b.step, blocks: [] }));
     row.blocks.push(b);
   }
+  return rows.map(layoutRow);
+}
+// 一行比宽度上限还宽就拆成几条子行（同一产品的块仍在同一层，只是折返摆）
+function wrapRows(rows, maxW) {
+  if (!Number.isFinite(maxW)) return rows;
+  const out = [];
   for (const row of rows) {
-    const per = row.step.count ? row.step.rate / row.step.count : 0;
-    let x = 0;
-    let segRate = 0;
-    let d = 0;
+    let cur = null;
     for (const b of row.blocks) {
-      const n = b.plain ? b.n : b.tpl.count;
-      if (segRate > 0 && segRate + n * per > CAP) x += SEG;
-      b.rowX = x;
-      x += b.w;
-      segRate += n * per;
-      d = Math.max(d, b.d);
+      if (!cur || cur.w + b.w > maxW) out.push((cur = layoutRow({ step: row.step, blocks: [b] })));
+      else cur.blocks.push(b), layoutRow(cur);
     }
-    row.w = x;
-    row.d = d;
   }
-  return rows;
+  return out;
 }
 // 一层里把行横着拼：拼不下就换一条带（shelf）；不限宽就一行一条带（= 老的平面布局）
 function shelfPack(rows, maxW) {
@@ -391,42 +408,38 @@ const tierOf = (step) => {
   if (io.some((i) => FLUIDS.has(i))) return 1;
   return 2;
 };
-// 层 0/1 是固定的（液体按"离地远近"分两档），其余按依赖顺序就近叠：
-// 优先塞进"上游所在的层"，塞不下就换一层，都塞不下才新开一层。
+// 层 0/1 是固定的（液体按"离地远近"分两档）：同一档排不下就再叠一层，仍在同一档；
+// 纯固体按依赖顺序就近叠：优先塞进"上游所在的层"，塞不下就换一层，都塞不下才新开一层。
 function planLayers(rows, limit) {
   const tiers = [[], [], []];
   for (const r of rows) tiers[tierOf(r.step)].push(r);
   const layers = [];
-  for (const t of [0, 1]) {
-    if (tiers[t].length) layers.push({ rows: tiers[t], pack: shelfPack(tiers[t], limit), tier: t });
-  }
   const layerOf = new Map();
-  for (const [i, l] of layers.entries()) for (const r of l.rows) layerOf.set(r.step.item, i);
+  const put = (row, tier, votes) => {
+    const order = layers
+      .map((l, i) => i)
+      .filter((i) => layers[i].tier === tier)
+      .sort((a, b) => (votes?.get(b) ?? 0) - (votes?.get(a) ?? 0) || layers[a].pack.d - layers[b].pack.d);
+    for (const i of order) {
+      const pack = shelfPack([...layers[i].rows, row], limit);
+      if (pack.d <= limit) {
+        layers[i].rows.push(row);
+        layers[i].pack = pack;
+        return i;
+      }
+    }
+    layers.push({ rows: [row], pack: shelfPack([row], limit), tier });
+    return layers.length - 1;
+  };
+  for (const row of tiers[0]) layerOf.set(row.step.item, put(row, 0));
+  for (const row of tiers[1]) layerOf.set(row.step.item, put(row, 1));
   for (const row of tiers[2]) {
     const votes = new Map();
     for (const io of row.step.inputs) {
       const l = layerOf.get(io.item);
       if (l !== undefined && layers[l].tier === 2) votes.set(l, (votes.get(l) ?? 0) + 1);
     }
-    const order = layers
-      .map((l, i) => i)
-      .filter((i) => layers[i].tier === 2)
-      .sort((a, b) => (votes.get(b) ?? 0) - (votes.get(a) ?? 0) || layers[a].pack.d - layers[b].pack.d);
-    let at = -1;
-    for (const i of order) {
-      const pack = shelfPack([...layers[i].rows, row], limit);
-      if (pack.d <= limit) {
-        layers[i].rows.push(row);
-        layers[i].pack = pack;
-        at = i;
-        break;
-      }
-    }
-    if (at < 0) {
-      layers.push({ rows: [row], pack: shelfPack([row], limit), tier: 2 });
-      at = layers.length - 1;
-    }
-    layerOf.set(row.step.item, at);
+    layerOf.set(row.step.item, put(row, 2, votes));
   }
   return layers;
 }
@@ -442,14 +455,33 @@ function layerTop(layer) {
 
 function emit(partName, chunk) {
 for (const b of chunk) if (b.w === undefined) sizeOf(b);
-const rows = rowsOf(chunk);
+const rows = sizeRows(chunk);
 const widest = Math.max(...rows.map((r) => r.w));
-// 一层最多这么宽：默认就是最宽的那一行（核电 7 台），再小就放不下
-const limit = flatMode ? Infinity : Math.max(widest, sizeArg || widest);
-if (!flatMode && sizeArg && sizeArg < widest) {
-  console.warn(`--size ${sizeArg / 100} m 放不下最宽的一行（${Math.round(widest / 100)} m），按 ${Math.round(widest / 100)} m 算`);
+const tallest = Math.max(...rows.map((r) => r.d));
+// 一层的宽度上限。传了 --size 就按它；否则逐档试：L 越小越方正，但层数越多。
+// 取「max(长,宽) + 总高/2」最小的那档——高度算半价（用户要求：长宽尽量小，高度不限）。
+const minLimit = Math.max(...chunk.map((b) => Math.max(b.w, b.d)));
+const startL = minLimit;
+const candidates = [];
+if (flatMode) candidates.push(Infinity);
+else if (sizeArg) candidates.push(Math.max(sizeArg, minLimit, tallest));
+else for (let L = startL; L <= widest; L += 800) candidates.push(L);
+let pickL = candidates[0];
+let best = null;
+for (const L of candidates) {
+  const ls = flatMode ? [{ rows, pack: shelfPack(rows, Infinity), tier: 0 }] : planLayers(wrapRows(rows, L), L);
+  const w = Math.max(...ls.map((l) => l.pack.w));
+  const d = Math.max(...ls.map((l) => l.pack.d));
+  const h = ls.reduce((n, l) => n + Math.ceil((layerTop(l) + 400) / 800) * 800, 0);
+  const score = Math.max(w, d) + h / 2;
+  if (!best || score < best.score) best = { score, w, d, h }, (pickL = L);
 }
-const layers = flatMode ? [{ rows, pack: shelfPack(rows, Infinity), tier: 0 }] : planLayers(rows, limit);
+if (sizeArg && sizeArg < minLimit) {
+  console.warn(`--size ${sizeArg / 100} m 放不下最宽的一块（${minLimit / 100} m），按 ${minLimit / 100} m 算`);
+}
+const layers = flatMode
+  ? [{ rows, pack: shelfPack(rows, Infinity), tier: 0 }]
+  : planLayers(wrapRows(rows, pickL), pickL);
 
 const entries = [];
 let zTop = 0;
@@ -667,14 +699,7 @@ for (let i = 0; i < entries.length; i++) {
     }
   }
 }
-// 同一产品的机器必须落在同一层的同一行
-const rowOf = new Map();
-for (const e of entries) {
-  const key = `${e.base}:${e.bounds.minY}`;
-  const prev = rowOf.get(e.step.item);
-  if (prev !== undefined && prev !== key) bad.push(`${e.step.item} 的机器没排在同一行`);
-  rowOf.set(e.step.item, key);
-}
+// 同一产品允许折返成几条子行、占相邻的两层（宽度上限压出来的），但必须同属一档（下面的分层检查兜住）
 // 时钟与碎片回读核对：250% 少一片碎片，游戏就会把时钟压回 100%
 const backMap = new Map(back.objects.map((o) => [o.instanceName, o]));
 for (const [nm, want] of expectedClocks) {
@@ -742,14 +767,16 @@ if (weak.length) bad.push(`块内还有 ${weak.length} 个低档带子/升降机
 const sizeM = (cm) => Math.round(cm / 100);
 console.log(
   `${partName}: ${[...new Set(chunk.map((b) => b.step.item))].length} 个产品 / ${chunk.length} 块 / ${layers.length} 层 → ` +
-    `${sizeM(bounds.maxX - bounds.minX + 2 * gap)}×${sizeM(bounds.maxY - bounds.minY + 2 * gap)}×${sizeM(zTop)} m`,
+    `${sizeM(bounds.maxX - bounds.minX)}×${sizeM(bounds.maxY - bounds.minY)}×${sizeM(zTop)} m`,
 );
 for (const [i, layer] of layers.entries()) {
   const items = layer.rows.map((r) => r.step.item);
   const tier = ['地图液体+发电机', '中间液体', '纯固体'][layer.tier] ?? '';
+  const used = layer.rows.reduce((n, r) => n + r.blocks.reduce((m, b) => m + b.w * b.d, 0), 0);
+  const util = layer.width && layer.depth ? Math.round((used / (layer.width * layer.depth)) * 100) : 0;
   console.log(
     `  第 ${i} 层 z=${sizeM(layer.base)}..${sizeM(layer.base + layer.h)} m（层高 ${sizeM(layer.h)}）/ ${tier} / ` +
-      `${layer.rows.length} 行 / 该层占地 ${sizeM(layer.width)}×${sizeM(layer.depth)} m / ${items.join(' ')}`,
+      `${layer.rows.length} 行 / 占地 ${sizeM(layer.width)}×${sizeM(layer.depth)} m / 块利用率 ${util}% / ${items.join(' ')}`,
   );
 }
 console.log(`模板 ${cache.size} 种 / 对象 ${back.objects.length} / 地板 ${floors.length} 块`);
@@ -779,7 +806,7 @@ function splitRows(rows, n) {
 }
 
 for (const b of blocks) sizeOf(b);
-const allRows = rowsOf(blocks);
+const allRows = sizeRows(blocks);
 const parts = Number(argOf('parts', '1'));
 for (const [i, group] of splitRows(allRows, parts).entries()) {
   emit(parts > 1 ? `${name}-${i + 1}` : name, group.flatMap((r) => r.blocks));
