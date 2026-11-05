@@ -11,7 +11,7 @@ import path from 'node:path';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { parseFactoriolabCsv } from '../src/lib/csv.js';
 import { buildSpec } from '../src/lib/spec.js';
-import { buildMachine, assemble, write, ensureProperty } from '../src/lib/blueprint.js';
+import { buildMachine, assemble, write, ensureProperty, applyClock } from '../src/lib/blueprint.js';
 import { addFloor } from '../src/lib/foundation.js';
 
 const argOf = (name, fallback = null) => {
@@ -181,6 +181,18 @@ const skipped = [];
 const skippedItems = new Set();
 const broken = [];
 const settings = [];
+const capped = []; // 块内总线吃不下大模板的工段（250% 时钟下每台流量更高）
+// 写进去的时钟与碎片，回读时逐个核对（250% 少一片碎片，游戏就会把时钟压回 100%）
+const expectedClocks = new Map();
+const expectedShards = new Map();
+// 每工段的机器按摆放顺序领时钟：前 N-1 台 250%，最后一台是吃余数的那台
+const clockCursor = new Map();
+const clocksFor = (step, n) => {
+  const at = clockCursor.get(step.item) ?? 0;
+  clockCursor.set(step.item, at + n);
+  const all = step.clocks ?? [step.clock];
+  return Array.from({ length: n }, (_, i) => all[at + i] ?? step.tailClock ?? step.clock);
+};
 // 核电站可烧三种燃料棒，蓝图里没有"燃料"字段，只能靠机器燃料仓里放哪根棒来区分。
 // 路径来自真实蓝图 / 游戏 Manifest（`一站式核电蓝图.sbp` 里两种、菲克索姆取自 Manifest）。
 const NUCLEAR_FUELS = [
@@ -188,6 +200,38 @@ const NUCLEAR_FUELS = [
   { slug: 'plutonium-fuel-rod', path: '/Game/FactoryGame/Resource/Parts/PlutoniumFuelRods/Desc_PlutoniumFuelRod.Desc_PlutoniumFuelRod_C' },
   { slug: 'ficsonium-fuel-rod', path: '/Game/FactoryGame/Resource/Parts/FicsoniumFuelRod/Desc_FicsoniumFuelRod.Desc_FicsoniumFuelRod_C' },
 ];
+// 块内一条带子/一根管子要搬多少：块里每台都按 250% 跑，模板块越大块内总线越吃紧。
+// Mk6 带子 1200/min、Mk2 管道 600/min；超过就必须换更小的块，否则块内先堵死。
+// 13 种流体 slug 都是游戏固定 ID，配方里的键名就是它们。
+const FLUIDS = new Set([
+  'water',
+  'crude-oil',
+  'heavy-oil-residue',
+  'polymer-resin',
+  'fuel',
+  'liquid-turbofuel',
+  'liquid-biofuel',
+  'sulfuric-acid',
+  'nitric-acid',
+  'alumina-solution',
+  'nitrogen-gas',
+  'rocket-fuel',
+  'dark-matter-residue',
+]);
+const CAP_SOLID = 1200;
+const CAP_FLUID = 600;
+const maxMachinesPerBlock = (step) => {
+  const rec = game.recipes[step.recipe];
+  const sum = step.clocks.reduce((a, c) => a + c, 0);
+  const top = Math.max(...step.clocks);
+  let n = Infinity;
+  for (const [item, perCraft] of [...Object.entries(rec.in), ...Object.entries(rec.out)]) {
+    const per = (perCraft * (step.rate / rec.out[step.item]) * top) / sum; // 一台满速时的流量
+    if (per > 0) n = Math.min(n, Math.floor((FLUIDS.has(item) ? CAP_FLUID : CAP_SOLID) / per));
+  }
+  return n;
+};
+
 for (const step of plan) {
   const files = TEMPLATES[step.machine];
   let left = step.count;
@@ -210,7 +254,10 @@ for (const step of plan) {
     blocks.push({ step, plain: true, n: step.count });
     continue;
   }
-  const tpls = files.map((f) => loadTemplate(f, step.machine)).sort((a, b) => b.count - a.count);
+  const cap = maxMachinesPerBlock(step);
+  const all = files.map((f) => loadTemplate(f, step.machine));
+  const tpls = all.filter((t) => t.count <= cap).sort((a, b) => b.count - a.count);
+  if (cap < Math.max(...all.map((t) => t.count))) capped.push(`${step.item} 每块最多 ${cap} 台`);
   while (left > 0) {
     const pick = tpls.find((t) => t.count <= left);
     if (!pick) {
@@ -223,6 +270,7 @@ for (const step of plan) {
 }
 
 const nuclear = blocks.filter((b) => b.fuel);
+if (capped.length) console.log(`块内限流（250% 下每台流量更高，只能用更小的块）：${capped.join('、')}`);
 if (nuclear.length) {
   const name = (p) => p.split('/').pop().replace(/^Desc_/, '').split('.')[0];
   console.log(`核电站按燃料分组：${nuclear.map((b) => `${name(b.fuel)}×${b.n}`).join(' ')}（每台燃料仓预装 1 根）`);
@@ -306,18 +354,21 @@ for (const b of chunk) {
     // 没有现成蓝图：按 schema 直接摆机台（同样不接任何东西）
     const g = plainGrid(b);
     const objs = [];
+    const cs = clocksFor(b.step, b.n);
     for (let i = 0; i < b.n; i++) {
       const m = buildMachine(schema, game, {
         slug: b.step.machine,
         recipe: NO_RECIPE.has(b.step.machine) ? null : b.step.recipe,
-        clock: b.step.clock,
+        clock: cs[i],
         fuel: b.fuel,
         position: { x: bx + (i % g.cols) * g.step, y: by + Math.floor(i / g.cols) * g.step, z: 0 },
         serial: serial(),
       });
+      expectedClocks.set(m.instanceName, cs[i]);
+      expectedShards.set(m.instanceName, m.shards);
       objs.push(...m.objects);
     }
-    entries.push({ step: b.step, objects: objs, bounds: { minX: bx, minY: by, maxX: bx + w, maxY: by + d } });
+    entries.push({ step: b.step, objects: objs, clocks: cs, bounds: { minX: bx, minY: by, maxX: bx + w, maxY: by + d } });
   } else {
     const t = b.tpl;
     // 整块绕自身中心顺时针转 90°：模板里的机器是沿 Y 竖排的（冶炼器x5 是 11×26），
@@ -340,20 +391,31 @@ for (const b of chunk) {
     const dy = by - (cy + t.minX - cx);
     const map = new Map();
     const upgrades = new Map();
+    // 实例名分两段：实体本身（Build_X_C_123）和它的组件（…InventoryPotential / …Input0）。
+    // 组件必须挂在改名后的实体名下，否则引用指不到（游戏里表现为组件丢失）。
     for (const o of t.objects) {
-      const old = o.instanceName;
-      const cls = old.slice(old.lastIndexOf('.') + 1).replace(/_\d+$/, '');
+      const rest = o.instanceName.slice(PREFIX.length);
+      const base = rest.split('.')[0];
+      if (base !== rest || map.has(base)) continue; // 组件等父实体改完再拼
+      const cls = base.replace(/_\d+$/, '');
       const up = upgradedTransport(cls);
-      if (up) upgrades.set(old, up);
-      map.set(old, `${PREFIX}${up ? up.cls : cls}_${serial()}`);
+      const newBase = `${up ? up.cls : cls}_${serial()}`;
+      if (up) upgrades.set(`${PREFIX}${newBase}`, up);
+      map.set(base, newBase);
     }
+    const newName = (old) => {
+      const rest = old.slice(PREFIX.length);
+      const dot = rest.indexOf('.');
+      const base = dot < 0 ? rest : rest.slice(0, dot);
+      return PREFIX + (map.get(base) ?? base) + (dot < 0 ? '' : rest.slice(dot));
+    };
     const rewrite = (v) => {
       if (typeof v === 'string') {
         if (!v.startsWith(PREFIX)) return v;
         // 只换实例名那一段，组件后缀（.PowerConnection / .powerInfo / 端口名）必须留着
         const head = v.slice(PREFIX.length).split('.')[0];
-        const renamed = map.get(PREFIX + head);
-        return renamed ? renamed + v.slice(PREFIX.length + head.length) : v;
+        const renamed = map.get(head);
+        return renamed ? PREFIX + renamed + v.slice(PREFIX.length + head.length) : v;
       }
       if (Array.isArray(v)) return v.map(rewrite);
       if (v && typeof v === 'object') {
@@ -375,11 +437,11 @@ for (const b of chunk) {
       const c = structuredClone(o);
       normalizeItemState(c.properties);
       normalizeItemState(c.specialProperties);
-      c.instanceName = map.get(o.instanceName);
-      if (c.parentEntityName) c.parentEntityName = map.get(c.parentEntityName) ?? c.parentEntityName;
+      c.instanceName = newName(o.instanceName);
+      if (c.parentEntityName) c.parentEntityName = newName(c.parentEntityName);
       rewrite(c);
       // 类名换档：typePath 与建造配方都得改，否则还是按 Mk1 生成
-      const up = upgrades.get(o.instanceName);
+      const up = upgrades.get(c.instanceName);
       if (up) {
         c.typePath = up.typePath;
         const r = c.properties?.mBuiltWithRecipe?.value;
@@ -395,16 +457,20 @@ for (const b of chunk) {
       }
       return c;
     });
-    // 块内机器统一写成本工段的配方与时钟（老模板里根本没存这两项，必须补进去）
+    // 块内机器统一写成本工段的配方与时钟（老模板里根本没存这两项，必须补进去）。
+    // 时钟按摆放顺序领：前 N-1 台 250%，吃不满的那台排在最后（块从左到右摆，块内按 x 排）。
     const rec = game.recipes[b.step.recipe];
-    for (const o of objs) {
-      if (!o.transform || !(o.typePath ?? '').endsWith(`.${machineClass(b.step.machine)}`)) continue;
+    const machines = objs
+      .filter((o) => o.transform && (o.typePath ?? '').endsWith(`.${machineClass(b.step.machine)}`))
+      .sort((a, b2) => a.transform.translation.x - b2.transform.translation.x);
+    const cs = clocksFor(b.step, machines.length);
+    machines.forEach((o, i) => {
       ensureProperty(schema, o, 'mCurrentRecipe', { levelName: '', pathName: rec.path });
-      ensureProperty(schema, o, 'mPendingPotential', b.step.clock);
       if (o.properties.mCurrentRecipe.value.pathName !== rec.path) settings.push(`${b.step.item} 配方没写进去`);
-      if (o.properties.mPendingPotential.value !== b.step.clock) settings.push(`${b.step.item} 时钟没写进去`);
-    }
-    entries.push({ step: b.step, objects: objs, bounds: { minX: bx, minY: by, maxX: bx + w, maxY: by + d }, tpl: t });
+      expectedClocks.set(o.instanceName, cs[i]);
+      expectedShards.set(o.instanceName, applyClock(schema, objs, o, cs[i]));
+    });
+    entries.push({ step: b.step, objects: objs, clocks: cs, bounds: { minX: bx, minY: by, maxX: bx + w, maxY: by + d }, tpl: t });
   }
   cursorX += w;   // 同产品的块紧挨着：中间不留间隔
   segRate += n * perMachine;
@@ -449,8 +515,9 @@ for (const o of back.objects) {
 }
 const dangling = [...refs].filter((r) => !backNames.has(PREFIX + r.slice(PREFIX.length).split('.')[0]));
 // 引用必须落在真实存在的组件上（只对上实例名不够：少了 .PowerConnection 之类会崩游戏）
-const compNames = new Set();
-for (const o of back.objects) for (const c of o.components ?? []) compNames.add(c.pathName);
+const compNames = new Set(
+  back.objects.map((o) => o.instanceName).filter((n) => n.slice(PREFIX.length).includes('.')),
+);
 const badRefs = [...refs].filter((r) => {
   const head = r.slice(PREFIX.length).split('.')[0];
   // 带组件后缀的引用必须命中真实组件（只对上实例名不够：少了 .PowerConnection 会崩游戏）
@@ -476,6 +543,31 @@ for (const e of entries) {
   const prev = rowOf.get(e.step.item);
   if (prev !== undefined && prev !== y) bad.push(`${e.step.item} 的机器没排在同一行`);
   rowOf.set(e.step.item, y);
+}
+// 时钟与碎片回读核对：250% 少一片碎片，游戏就会把时钟压回 100%
+const backMap = new Map(back.objects.map((o) => [o.instanceName, o]));
+for (const [nm, want] of expectedClocks) {
+  const o = backMap.get(nm);
+  if (!o) continue; // 丢失由对象数 / 悬空引用检查兜住
+  const got = o.properties.mPendingPotential?.value;
+  if (Math.abs((got ?? -1) - want) > 1e-5) settings.push(`${nm.split('.').pop()} 时钟回读 ${got} ≠ ${want}`);
+  const inv = backMap.get(o.properties.mInventoryPotential?.value?.pathName);
+  const shards = (inv?.properties.mInventoryStacks?.values ?? []).reduce(
+    (n, v) => n + (v.properties?.NumItems?.value || 0),
+    0,
+  );
+  if (shards !== expectedShards.get(nm)) settings.push(`${nm.split('.').pop()} 碎片 ${shards} ≠ ${expectedShards.get(nm)}`);
+}
+// 块内总线：这一块的机器都按本块时钟跑，一条带子/管子要搬的量不许超过 Mk6 / Mk2
+for (const e of entries) {
+  if (!e.tpl) continue;
+  const total = e.step.clocks.reduce((a, c) => a + c, 0);
+  const share = e.clocks.reduce((a, c) => a + c, 0) / total;
+  for (const io of [...e.step.inputs, ...e.step.outputs]) {
+    const flow = io.rate * share;
+    const limit = FLUIDS.has(io.item) ? CAP_FLUID : CAP_SOLID;
+    if (flow > limit + 1e-6) bad.push(`${e.step.item} 块内 ${io.item} 要 ${flow.toFixed(0)}/min > ${limit}`);
+  }
 }
 if (back.objects.length !== blueprint.objects.length) bad.push(`对象数 ${back.objects.length} ≠ ${blueprint.objects.length}`);
 if (dup) bad.push(`实例名重复 ${dup} 个`);

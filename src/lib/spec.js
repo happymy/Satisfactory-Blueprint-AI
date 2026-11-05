@@ -2,10 +2,12 @@
 //
 // 流量一律以 game.json 的配方为准（CSV 的 Inputs/Outputs 带副产物抵扣，不能直接用）：
 //   基准产能 = 产物数量 × 60 / 配方耗时     （每分钟、100% 时钟、单台机器）
-//   机器台数 = ceil(产量 / 基准产能)，时钟 = 产量 / (台数 × 基准产能) ∈ (0, 1]
-// 不走超频：超频要能量碎片，只有"产量小到 1 台都跑不满"时才考虑，且需要碎片预算，留给后续步骤。
+// 时钟策略：前 N-1 台拉满 250%，最后一台按余数设时钟（可能就是 250%）。
+//   台数 = ceil(产量 / (基准产能 × 2.5))，这样机器数量最少。
+//   代价是每台 >100% 的机器要塞能量碎片（1 片 150%、2 片 200%、3 片 250%）。
 
 export const MIN_CLOCK = 0.01; // 游戏时钟下限 1%
+export const MAX_CLOCK = 2.5; // 游戏时钟上限 250%（3 片能量碎片）
 
 /**
  * @param {{steps: object[], targets: {item: string, rate: number|null}[]}} csv
@@ -37,11 +39,17 @@ export function buildSpec(csv, game) {
     }
     const rate = s.rate ?? 0;
     const base = (perCraft * 60) / recipe.time;
-    // 默认不超频：台数向上取整，时钟落在 (0,100%]，不需要能量碎片。
-    // 计算器给的台数可能更少（它把超频也算进最优解），只记录下来供报告对比，不照抄——省碎片。
-    const machineCount = Math.max(1, Math.ceil(rate / base - 1e-9));
-    // 时钟取到 0.01%（游戏里能精确设到这个量级），并且不低于 1% 的下限
-    const clock = Math.min(1, Math.max(MIN_CLOCK, Math.round((rate / (machineCount * base)) * 1e4) / 1e4));
+    // 台数按 250% 算：前 N-1 台满 250%，最后一台吃余数（余数满 250% 就等于全是 250%）。
+    // 计算器给的台数也按超频算，只记录下来供报告对比。
+    const ratio = base > 0 ? rate / base : 0; // 满负荷（100%）等效台数
+    const machineCount = Math.max(1, Math.ceil(ratio / MAX_CLOCK - 1e-9));
+    // 时钟取到 0.01%（游戏里能精确设到这个量级），不低于 1%，不高于 250%
+    const roundClock = (x) => Math.min(MAX_CLOCK, Math.max(MIN_CLOCK, Math.round(x * 1e4) / 1e4));
+    const clocks = Array.from({ length: machineCount }, (_, i) =>
+      roundClock(i === machineCount - 1 ? ratio - i * MAX_CLOCK : MAX_CLOCK),
+    );
+    const clock = clocks[0];
+    const tailClock = clocks[machineCount - 1];
     const calculatorCount = s.machineCount;
     const calculatorClock = calculatorCount ? rate / (calculatorCount * base) : null;
     // 采矿/抽水/油井这类"配方"没有输入，产能由矿脉纯度和超频决定，不是定值
@@ -62,6 +70,8 @@ export function buildSpec(csv, game) {
       machineName: machine.name,
       count: machineCount,
       clock,
+      clocks,
+      tailClock,
       calculatorCount,
       calculatorClock,
       inputs,

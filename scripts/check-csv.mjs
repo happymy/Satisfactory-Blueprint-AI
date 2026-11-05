@@ -2,7 +2,7 @@
 // 用法: node scripts/check-csv.mjs [csv路径]
 import fs from 'node:fs';
 import { parseFactoriolabCsv, parseNumber } from '../src/lib/csv.js';
-import { buildSpec, totalCost } from '../src/lib/spec.js';
+import { buildSpec, totalCost, MAX_CLOCK } from '../src/lib/spec.js';
 
 const file = process.argv[2] ?? 'doc/factoriolab_list.csv';
 const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
@@ -30,13 +30,15 @@ for (const p of problems) fails.push(p);
 
 for (const s of steps) {
   assert(s.count >= 1, `${s.item}: 台数 ${s.count} 非法`);
-  assert(s.clock > 0 && s.clock <= 1 + 1e-9, `${s.item}: 时钟 ${s.clock} 超出 (0,1]`);
-  assert(s.clock >= 1e-6, `${s.item}: 时钟过小`);
+  const clocks = s.clocks ?? [s.clock];
+  assert(clocks.length === s.count, `${s.item}: 时钟数 ${clocks.length} ≠ 台数 ${s.count}`);
+  assert(clocks.every((c) => c > 0 && c <= MAX_CLOCK + 1e-9), `${s.item}: 有时钟超出 (0,250%]：${clocks.join('/')}`);
   if (s.raw) continue; // 采矿/抽水：产能由矿脉决定，公式不适用
-  // 反算：台数 × 时钟 × 基准产能 必须等于 CSV 给的产量
+  // 反算：Σ时钟 × 基准产能 必须等于 CSV 给的产量
   // （时钟写盘精度是 0.01%，所以允许 count×base×0.005% 的取整误差）
   const base = (game.recipes[s.recipe].out[s.item] * 60) / game.recipes[s.recipe].time;
-  assert(Math.abs(s.count * s.clock * base - s.rate) <= s.count * base * 5e-5 + 1e-9, `${s.item}: 台数×时钟×基准 ≠ 产量`);
+  const sum = clocks.reduce((a, c) => a + c, 0);
+  assert(Math.abs(sum * base - s.rate) <= s.count * base * 5e-5 + 1e-9, `${s.item}: Σ时钟×基准 ≠ 产量`);
   assert(s.inputs.length > 0, `${s.item}: 没有输入（配方数据缺失？）`);
   for (const i of s.inputs) assert(i.rate >= 0, `${s.item}: 输入 ${i.item} 速率为负`);
 }
@@ -48,9 +50,13 @@ console.log(
   `CSV: ${csv.steps.length} 行 = ${made.length} 个加工工段 + ${steps.length - made.length} 个原料点 + ${csv.byproducts.length} 个副产物 / 目标 ${csv.targets.length} / 版本 ${csv.version}`,
 );
 for (const s of steps) {
+  const clocks = s.clocks ?? [s.clock];
+  const same = clocks.every((c) => c === clocks[0]);
   const plan = s.raw
     ? '（原料）'
-    : `${String(s.count).padStart(3)} 台 × ${(s.clock * 100).toFixed(1).padStart(5)}%`;
+    : `${String(s.count).padStart(3)} 台 × ${
+        same ? `${(clocks[0] * 100).toFixed(1)}%` : `${Math.round(clocks[0] * 100)}%（末台 ${(clocks.at(-1) * 100).toFixed(1)}%）`
+      }`;
   const calc =
     !s.raw && overclocked.includes(s)
       ? `   计算器 ${s.calculatorCount.toFixed(2)} 台 ≈ ${(s.calculatorClock * 100).toFixed(0)}%`

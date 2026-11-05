@@ -15,6 +15,33 @@ export const shardsFor = (clock) => (clock <= 1 ? 0 : Math.ceil((clock - 1) / 0.
 const toArrayBuffer = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 
 /**
+ * 给一台机器写时钟：mPendingPotential + 发电机的 mCurrentPotential，以及 >100% 需要的能量碎片。
+ * 碎片要塞进 InventoryPotential 的库存里，不然游戏会把时钟按缺碎片的上限压回去。返回碎片数。
+ */
+export function applyClock(schema, objects, actor, clock) {
+  ensureProperty(schema, actor, 'mPendingPotential', clock);
+  // 发电机样本自带 mCurrentPotential（存档里是 200%），不同步就会显示样本的时钟
+  if (actor.properties.mCurrentPotential) actor.properties.mCurrentPotential.value = clock;
+  const shards = shardsFor(clock);
+  if (shards > MAX_SHARDS) throw new Error(`${actor.instanceName} 时钟 ${clock} 超过 250%`);
+  const invPath = actor.properties.mInventoryPotential?.value?.pathName;
+  const inv = objects.find((o) => o.instanceName === invPath);
+  if (!inv?.properties.mInventoryStacks) {
+    const near = objects.filter((o) => o.instanceName.includes('InventoryPotential')).slice(0, 3).map((o) => o.instanceName);
+    throw new Error(`${actor.instanceName} 找不到 InventoryPotential 组件（找的是 ${invPath}；附近 ${near.join(' | ')}）`);
+  }
+  if (!shards) {
+    inv.properties.mInventoryStacks.values = [];
+    return 0;
+  }
+  if (!schema.shardStack) throw new Error('schema 里没有能量碎片节点，先带存档跑 extract-schema');
+  inv.properties.mInventoryStacks.values = Array.from({ length: shards }, () =>
+    structuredClone(schema.shardStack),
+  );
+  return shards;
+}
+
+/**
  * 深拷贝一份样本的"实体 + 全部组件"，换实例名、落坐标。
  * 实例名形如 Persistent_Level:PersistentLevel.Build_X_C_123，组件名是"它 + .组件名"；
  * 整体替换这个前缀即可，内部引用（ObjectProperty）也跟着一起换。
@@ -75,10 +102,8 @@ export function buildMachine(schema, game, { slug, recipe, clock, position, seri
 
   const ensure = (name, value) => ensureProperty(schema, actor, name, value);
   if (rec) ensure('mCurrentRecipe', { levelName: '', pathName: rec.path });
-  ensure('mPendingPotential', clock);
-  // 发电机样本自带 mCurrentPotential（存档里是 200%），不同步就会显示样本的时钟
-  if (actor.properties.mCurrentPotential) actor.properties.mCurrentPotential.value = clock;
   if (actor.properties.mBuildTimeStamp) actor.properties.mBuildTimeStamp.value = 0;
+  const shards = applyClock(schema, objects, actor, clock);
 
   // 燃料仓预装 1 根燃料棒：核电站没有配方字段，只能靠"仓里放的是哪种棒"表明烧什么
   if (fuel) {
@@ -88,18 +113,6 @@ export function buildMachine(schema, game, { slug, recipe, clock, position, seri
     const stack = structuredClone(schema.shardStack);
     stack.properties.Item.value.itemReference.pathName = fuel;
     inv.properties.mInventoryStacks.values = [stack];
-  }
-
-  const shards = shardsFor(clock);
-  if (shards > MAX_SHARDS) throw new Error(`${slug} 时钟 ${clock} 超过 250%，碎片塞不下`);
-  if (shards > 0) {
-    const invPath = actor.properties.mInventoryPotential?.value?.pathName;
-    const inv = objects.find((o) => o.instanceName === invPath);
-    if (!inv) throw new Error(`${slug} 找不到 InventoryPotential 组件`);
-    if (!schema.shardStack) throw new Error('schema 里没有能量碎片节点，先带存档跑 extract-schema');
-    inv.properties.mInventoryStacks.values = Array.from({ length: shards }, () =>
-      structuredClone(schema.shardStack),
-    );
   }
 
   return { objects, shards, instanceName, className, slug, recipe, clock };
