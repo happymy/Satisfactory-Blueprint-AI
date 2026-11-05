@@ -61,6 +61,36 @@ const countSuffixed = (v) => {
   return n;
 };
 
+// 块内传送带/升降机/管道一律升到最高档：Mk6 带子 1200/min、Mk6 升降机、Mk2 管道 600/min。
+// 现成模板是按它自己的配方流量建的（几乎全是 Mk1 60/min），换成高流量配方块内会堵死。
+const upgradedTransport = (cls) => {
+  const m = /^Build_(ConveyorBelt|ConveyorLift)Mk(\d)_C$/.exec(cls);
+  if (m) {
+    const kind = m[1];
+    if (Number(m[2]) >= 6) return null; // 已经是最高档
+    return {
+      cls: `Build_${kind}Mk6_C`,
+      typePath: `/Game/FactoryGame/Buildable/Factory/${kind}Mk6/Build_${kind}Mk6.Build_${kind}Mk6_C`,
+      recipe: `/Game/FactoryGame/Recipes/Buildings/Recipe_${kind}Mk6.Recipe_${kind}Mk6_C`,
+    };
+  }
+  if (cls === 'Build_PipelinePump_C') {
+    return {
+      cls: 'Build_PipelinePumpMk2_C',
+      typePath: '/Game/FactoryGame/Buildable/Factory/PipePumpMk2/Build_PipelinePumpMK2.Build_PipelinePumpMk2_C',
+      recipe: '/Game/FactoryGame/Recipes/Buildings/Recipe_PipelinePumpMK2.Recipe_PipelinePumpMK2_C',
+    };
+  }
+  if (cls === 'Build_Pipeline_C') {
+    return {
+      cls: 'Build_PipelineMK2_C',
+      typePath: '/Game/FactoryGame/Buildable/Factory/PipelineMk2/Build_PipelineMK2.Build_PipelineMK2_C',
+      recipe: '/Game/FactoryGame/Recipes/Buildings/Recipe_PipelineMK2.Recipe_PipelineMK2_C',
+    };
+  }
+  return null;
+};
+
 const csv = parseFactoriolabCsv(fs.readFileSync(csvFile, 'utf8'));
 const { steps, problems } = buildSpec(csv, game);
 if (problems.length) {
@@ -309,10 +339,13 @@ for (const b of chunk) {
     const dx = bx - (cx + cy - t.maxY);
     const dy = by - (cy + t.minX - cx);
     const map = new Map();
+    const upgrades = new Map();
     for (const o of t.objects) {
       const old = o.instanceName;
       const cls = old.slice(old.lastIndexOf('.') + 1).replace(/_\d+$/, '');
-      map.set(old, `${PREFIX}${cls}_${serial()}`);
+      const up = upgradedTransport(cls);
+      if (up) upgrades.set(old, up);
+      map.set(old, `${PREFIX}${up ? up.cls : cls}_${serial()}`);
     }
     const rewrite = (v) => {
       if (typeof v === 'string') {
@@ -345,6 +378,13 @@ for (const b of chunk) {
       c.instanceName = map.get(o.instanceName);
       if (c.parentEntityName) c.parentEntityName = map.get(c.parentEntityName) ?? c.parentEntityName;
       rewrite(c);
+      // 类名换档：typePath 与建造配方都得改，否则还是按 Mk1 生成
+      const up = upgrades.get(o.instanceName);
+      if (up) {
+        c.typePath = up.typePath;
+        const r = c.properties?.mBuiltWithRecipe?.value;
+        if (r) r.pathName = up.recipe;
+      }
       // 引用后缀（.PowerConnection/.Input0…）必须原样保留：丢了会连到错组件，游戏直接崩
       if (countSuffixed(c) !== countSuffixed(o)) broken.push(`${t.file} 的 ${o.instanceName.split('.').pop()} 引用后缀丢失`);
       if (c.transform) {
@@ -443,6 +483,12 @@ if (dangling.length) bad.push(`悬空引用 ${dangling.length} 个（${dangling.
 if (badRefs.length) bad.push(`引用了不存在的组件 ${badRefs.length} 个（${badRefs.slice(0, 2).join(' , ')}）`);
 if (broken.length) bad.push(`引用后缀丢失 ${broken.length} 处（${broken.slice(0, 2).join(' , ')}）`);
 if (settings.length) bad.push(`配方/时钟/台数不符 ${settings.length} 处（${settings.slice(0, 2).join(' , ')}）`);
+// 块内不许留低档带子/管道/泵：高流量工段会卡在 60/min
+const weak = back.objects.filter((o) => {
+  const cls = (o.typePath ?? '').split('.').pop();
+  return /^Build_ConveyorBeltMk[1-5]_C$/.test(cls) || /^Build_ConveyorLiftMk[1-5]_C$/.test(cls) || cls === 'Build_Pipeline_C' || cls === 'Build_PipelinePump_C';
+});
+if (weak.length) bad.push(`块内还有 ${weak.length} 个低档带子/升降机/管道/泵`);
 
 console.log(`${partName}: ${rowOf.size} 行（每产品一行） / ${chunk.length} 块 → ${Math.round((bounds.maxX - bounds.minX + 2 * gap) / 100)}×${Math.round((bounds.maxY - bounds.minY + 2 * gap) / 100)} m`);
 console.log(`  工段: ${[...new Set(chunk.map((b) => b.step.item))].join(' ')}`);
