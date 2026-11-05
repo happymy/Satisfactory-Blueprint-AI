@@ -2,8 +2,10 @@
 //
 // 分块直接复用游戏里已有的小蓝图（冶炼器x5、构造器x3、组装器x3…），整块搬进来：
 // 改名（实例名全局唯一）+ 平移，块内自带的东西原样保留；模板里没铺地板的块补一层地板。
-// 块的顺序 = 配方依赖顺序（上游在前），按行摆放。
-// 用法: node scripts/gen-flat.mjs <CSV路径> [--name flat] [--width 400] [--gap 12] [--dir 蓝图目录]
+// 块的顺序 = 配方依赖顺序（上游在前）。布局按产品分行：一个产品一行，行内块横排、块间不留间隔；
+// 本段累计产出超过带子/管道上限（默认 1200/min）时才隔 1 个地基另起一段，但仍在同一行。
+// 模板块整体转 90°，让块内机器沿 X 横排（原始模板是沿 Y 竖排）。
+// 用法: node scripts/gen-flat.mjs <CSV路径> [--name flat] [--gap 12] [--bus 1200] [--parts N] [--dir 蓝图目录]
 import fs from 'node:fs';
 import path from 'node:path';
 import { Parser } from '@etothepii/satisfactory-file-parser';
@@ -213,10 +215,14 @@ const NO_RECIPE = new Set(['nuclear-power-plant']);
 const plainGrid = (b) => {
   const clr = clearanceOf.get(game.machines[b.step.machine].buildPath);
   const step = Math.round(Math.max(clr?.footprint?.w ?? 3, clr?.footprint?.d ?? 3) * 100) + 400;
-  const cols = Math.ceil(Math.sqrt(b.n));
-  return { cols, step, w: cols * step, d: Math.ceil(b.n / cols) * step };
+  // 同产品排一行：裸机台也横排（核电 17 台一行），不再按方阵堆叠
+  return { cols: b.n, step, w: b.n * step, d: step };
 };
-const sizeOf = (b) => (b.plain ? (({ w, d }) => ({ w, d }))(plainGrid(b)) : { w: b.tpl.maxX - b.tpl.minX + 2 * pad, d: b.tpl.maxY - b.tpl.minY + 2 * pad });
+// 模板块整块转 90°（块内机器从沿 Y 竖排变成沿 X 横排），所以长宽互换后再算格子
+const sizeOf = (b) =>
+  b.plain
+    ? plainGrid(b)
+    : { w: b.tpl.maxY - b.tpl.minY + 2 * pad, d: b.tpl.maxX - b.tpl.minX + 2 * pad };
 
 // 按足迹面积把分块切成 N 组（保持依赖顺序，尽量均分）
 function splitGroups(list, n) {
@@ -238,19 +244,31 @@ function splitGroups(list, n) {
 }
 
 function emit(partName, chunk) {
-const total = chunk.reduce((n, b) => n + (sizeOf(b).w + gap) * (sizeOf(b).d + gap), 0);
-const width = Math.round(Number(argOf('width', String(Math.ceil(Math.sqrt(total) / 100)))) * 100);
-
 const entries = [];
+// 一个产品一行：同工段的块在同一行紧挨着横排（无间隔）；
+// 只有本段累计产出超过带子/管道承载上限时才隔 1 个地基（800）另起一段——仍在同一行。
+const CAP = Number(argOf('bus', '1200'));
+const SEG = 800;
 let cursorX = 0;
 let cursorY = 0;
-let shelfDepth = 0;
+let rowDepth = 0;
+let segRate = 0;
+let prevItem = null;
 for (const b of chunk) {
   const { w, d } = sizeOf(b);
-  if (cursorX > 0 && cursorX + w > width) {
+  const n = b.plain ? b.n : b.tpl.count;
+  const perMachine = b.step.count ? b.step.rate / b.step.count : 0;
+  if (b.step.item !== prevItem) {
+    // 换产品 → 换行
+    if (prevItem !== null) cursorY += rowDepth + gap;
     cursorX = 0;
-    cursorY += shelfDepth + gap;
-    shelfDepth = 0;
+    rowDepth = 0;
+    segRate = 0;
+    prevItem = b.step.item;
+  } else if (segRate > 0 && segRate + n * perMachine > CAP) {
+    // 同一产品但这一段吃不下 → 隔 2 个地基继续，不换行
+    cursorX += SEG;
+    segRate = 0;
   }
   const bx = cursorX + pad;
   const by = cursorY + pad;
@@ -269,11 +287,27 @@ for (const b of chunk) {
       });
       objs.push(...m.objects);
     }
-    entries.push({ objects: objs, bounds: { minX: bx, minY: by, maxX: bx + w, maxY: by + d } });
+    entries.push({ step: b.step, objects: objs, bounds: { minX: bx, minY: by, maxX: bx + w, maxY: by + d } });
   } else {
     const t = b.tpl;
-    const dx = bx - t.minX;
-    const dy = by - t.minY;
+    // 整块绕自身中心顺时针转 90°：模板里的机器是沿 Y 竖排的（冶炼器x5 是 11×26），
+    // 转完变成沿 X 横排，同产品的机器才能横着摆成一行。带子样条是 actor 的局部坐标，
+    // 跟着 transform.rotation 一起转，端点仍然咬在机器口上。
+    const cx = (t.minX + t.maxX) / 2;
+    const cy = (t.minY + t.maxY) / 2;
+    const turn = (p) => ({ x: cx - (p.y - cy), y: cy + (p.x - cx) });
+    const S = Math.SQRT1_2;
+    const turnQ = (q) => {
+      // 世界旋转 = q90 * q（绕 Z 轴 +90°），再归一化
+      const x = S * q.x - S * q.y;
+      const y = S * q.y + S * q.x;
+      const z = S * q.z + S * q.w;
+      const w = S * q.w - S * q.z;
+      const len = Math.hypot(x, y, z, w) || 1;
+      return { x: x / len, y: y / len, z: z / len, w: w / len };
+    };
+    const dx = bx - (cx + cy - t.maxY);
+    const dy = by - (cy + t.minX - cx);
     const map = new Map();
     for (const o of t.objects) {
       const old = o.instanceName;
@@ -314,8 +348,10 @@ for (const b of chunk) {
       // 引用后缀（.PowerConnection/.Input0…）必须原样保留：丢了会连到错组件，游戏直接崩
       if (countSuffixed(c) !== countSuffixed(o)) broken.push(`${t.file} 的 ${o.instanceName.split('.').pop()} 引用后缀丢失`);
       if (c.transform) {
-        c.transform.translation.x += dx;
-        c.transform.translation.y += dy;
+        const p = turn(c.transform.translation);
+        c.transform.translation.x = p.x + dx;
+        c.transform.translation.y = p.y + dy;
+        if (c.transform.rotation) c.transform.rotation = turnQ(c.transform.rotation);
       }
       return c;
     });
@@ -328,10 +364,11 @@ for (const b of chunk) {
       if (o.properties.mCurrentRecipe.value.pathName !== rec.path) settings.push(`${b.step.item} 配方没写进去`);
       if (o.properties.mPendingPotential.value !== b.step.clock) settings.push(`${b.step.item} 时钟没写进去`);
     }
-    entries.push({ objects: objs, bounds: { minX: bx, minY: by, maxX: bx + w, maxY: by + d }, tpl: t });
+    entries.push({ step: b.step, objects: objs, bounds: { minX: bx, minY: by, maxX: bx + w, maxY: by + d }, tpl: t });
   }
-  cursorX += w + gap;
-  shelfDepth = Math.max(shelfDepth, d);
+  cursorX += w;   // 同产品的块紧挨着：中间不留间隔
+  segRate += n * perMachine;
+  rowDepth = Math.max(rowDepth, d);
 }
 
 const bounds = {
@@ -392,6 +429,14 @@ for (let i = 0; i < entries.length; i++) {
     }
   }
 }
+// 同一产品的机器必须落在同一行
+const rowOf = new Map();
+for (const e of entries) {
+  const y = e.bounds.minY;
+  const prev = rowOf.get(e.step.item);
+  if (prev !== undefined && prev !== y) bad.push(`${e.step.item} 的机器没排在同一行`);
+  rowOf.set(e.step.item, y);
+}
 if (back.objects.length !== blueprint.objects.length) bad.push(`对象数 ${back.objects.length} ≠ ${blueprint.objects.length}`);
 if (dup) bad.push(`实例名重复 ${dup} 个`);
 if (dangling.length) bad.push(`悬空引用 ${dangling.length} 个（${dangling.slice(0, 2).join(' , ')}）`);
@@ -399,7 +444,7 @@ if (badRefs.length) bad.push(`引用了不存在的组件 ${badRefs.length} 个�
 if (broken.length) bad.push(`引用后缀丢失 ${broken.length} 处（${broken.slice(0, 2).join(' , ')}）`);
 if (settings.length) bad.push(`配方/时钟/台数不符 ${settings.length} 处（${settings.slice(0, 2).join(' , ')}）`);
 
-console.log(`${partName}: 分块 ${chunk.length} 个 → ${Math.round((bounds.maxX - bounds.minX + 2 * gap) / 100)}×${Math.round((bounds.maxY - bounds.minY + 2 * gap) / 100)} m`);
+console.log(`${partName}: ${rowOf.size} 行（每产品一行） / ${chunk.length} 块 → ${Math.round((bounds.maxX - bounds.minX + 2 * gap) / 100)}×${Math.round((bounds.maxY - bounds.minY + 2 * gap) / 100)} m`);
 console.log(`  工段: ${[...new Set(chunk.map((b) => b.step.item))].join(' ')}`);
 console.log(`模板 ${cache.size} 种 / 对象 ${back.objects.length} / 地板 ${floors.reduce((n, f) => n + f.tiles.length, 0)} 块`);
 if (skipped.length) console.warn(`跳过 ${skipped.length} 个工段（没有可用样本）：\n  ${skipped.join('\n  ')}`);
