@@ -17,6 +17,7 @@ import { parseFactoriolabCsv } from '../src/lib/csv.js';
 import { buildSpec } from '../src/lib/spec.js';
 import { buildMachine, assemble, write, ensureProperty, applyClock } from '../src/lib/blueprint.js';
 import { addFloor } from '../src/lib/foundation.js';
+import { addPower } from '../src/lib/power.js';
 
 const argOf = (name, fallback = null) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -25,7 +26,7 @@ const argOf = (name, fallback = null) => {
 
 const csvFile = process.argv[2];
 if (!csvFile) {
-  console.error('用法: node scripts/gen-flat.mjs <CSV路径> [--name flat] [--size 400] [--flat] [--parts N] [--dir 蓝图目录]');
+  console.error('用法: node scripts/gen-flat.mjs <CSV路径> [--name flat] [--size 400] [--flat] [--parts N] [--no-power] [--dir 蓝图目录]');
   process.exit(1);
 }
 const name = argOf('name', 'flat');
@@ -476,6 +477,8 @@ const candidates = [];
 if (flatMode) candidates.push(Infinity);
 else if (sizeArg) candidates.push(Math.max(sizeArg, minLimit, tallest));
 else for (let L = startL; L <= widest; L += 800) candidates.push(L);
+// 最宽的一块本身就比整行宽（单块深 > 宽）：一档都试不出来，直接按行宽
+if (!candidates.length) candidates.push(widest);
 let pickL = candidates[0];
 let best = null;
 for (const L of candidates) {
@@ -501,7 +504,7 @@ for (const [li, layer] of layers.entries()) {
   layer.h = Math.ceil((layer.top + 400) / 800) * 800;
   zTop += layer.h;
   let y = 0;
-  for (const shelf of layer.pack.shelves) {
+  for (const [si, shelf] of layer.pack.shelves.entries()) {
     let x = 0;
     for (const row of shelf.rows) {
       for (const b of row.blocks) {
@@ -530,7 +533,7 @@ for (const [li, layer] of layers.entries()) {
             boxes.push({ x: cx, y: cy, hx: b.hx, hy: b.hy });
             objs.push(...m.objects);
           }
-          entry = { step: b.step, objects: objs, clocks: cs, boxes, layer: li, base, bounds: { minX: bx, minY: by, maxX: bx + b.w, maxY: by + b.d } };
+          entry = { step: b.step, objects: objs, clocks: cs, boxes, layer: li, shelf: si, base, bounds: { minX: bx, minY: by, maxX: bx + b.w, maxY: by + b.d } };
         } else {
           const t = b.tpl;
           // 整块绕自身中心顺时针转 90°：模板里的机器是沿 Y 竖排的（冶炼器x5 是 11×26），
@@ -633,7 +636,7 @@ for (const [li, layer] of layers.entries()) {
             expectedClocks.set(o.instanceName, cs[i]);
             expectedShards.set(o.instanceName, applyClock(schema, objs, o, cs[i]));
           });
-          entry = { step: b.step, objects: objs, clocks: cs, layer: li, base, bounds: { minX: bx, minY: by, maxX: bx + b.w, maxY: by + b.d }, tpl: t };
+          entry = { step: b.step, objects: objs, clocks: cs, layer: li, shelf: si, base, bounds: { minX: bx, minY: by, maxX: bx + b.w, maxY: by + b.d }, tpl: t };
         }
         entries.push(entry);
       }
@@ -652,6 +655,59 @@ const bounds = {
   maxY: Math.max(...entries.map((e) => e.bounds.maxY)),
 };
 
+// ---- 布线：每条 shelf 外侧立一排 Mk3 电线杆，块内每台机器各拉一根线，杆与杆串成一张网。
+// 用户要求"块与块之间不连料"，电是例外：不接电整条线开不起来。杆落在行外侧的
+// 8 m 走廊里（最后一条 shelf 外侧多占 3 m），走廊同时留给玩家走管。
+const powerOn = !process.argv.includes('--no-power');
+const power = (() => {
+  const out = { poles: [], wires: [], problems: [], stats: { poles: 0, wires: 0 } };
+  if (!powerOn) return out;
+  const MACHINE_CLASSES = new Set(Object.values(game.machines).map((m) => m.buildPath.split('.').pop()));
+  // 每层单独成网：跨层拉线要 48 m，超过一根 Mk3 的引线长度，中间会插出悬空的杆
+  const perLayer = layers.map(() => ({ machines: [], placements: [] }));
+  for (const e of entries) {
+    const c = clearance(e.step.machine);
+    // 一个实体 + 它的组件（.PowerConnection / .InventoryPotential…）归成一组
+    const byHead = new Map();
+    for (const o of e.objects) {
+      const head = o.instanceName.slice(PREFIX.length).split('.')[0];
+      if (!byHead.has(head)) byHead.set(head, []);
+      byHead.get(head).push(o);
+    }
+    for (const objects of byHead.values()) {
+      const ent = objects.find((o) => !o.instanceName.slice(PREFIX.length).includes('.'));
+      if (!ent?.transform || !MACHINE_CLASSES.has((ent.typePath ?? '').split('.').pop())) continue;
+      const t = ent.transform.translation;
+      perLayer[e.layer].machines.push({ objects, slug: e.step.machine });
+      perLayer[e.layer].placements.push({
+        aabb: { minX: t.x - c.hx, minY: t.y - c.hy, maxX: t.x + c.hx, maxY: t.y + c.hy },
+        layer: e.layer,
+        row: e.shelf,
+        baseZ: e.base,
+      });
+    }
+  }
+  for (const { machines, placements } of perLayer) {
+    if (!machines.length) continue;
+    const p = addPower(schema, { machines, placements, bounds, aisle: 600, serial });
+    out.poles.push(...p.poles);
+    out.wires.push(...p.wires);
+    out.problems.push(...p.problems);
+    out.stats.poles += p.stats.poles;
+    out.stats.wires += p.stats.wires;
+  }
+  return out;
+})();
+if (power.problems.length) {
+  console.error(`接线有问题：\n  ${power.problems.slice(0, 10).join('\n  ')}`);
+  process.exit(1);
+}
+// 杆在最外侧那排会伸出内容一圈，蓝图包围盒跟着长出去
+if (power.poles.length) {
+  const poleMaxY = Math.max(...power.poles.map((p) => p.objects[0].transform.translation.y + 200));
+  bounds.maxY = Math.max(bounds.maxY, Math.ceil(poleMaxY / 800) * 800);
+}
+
 // 模板自己没铺地板的块补一层（每层各铺各的，同一块地砖只铺一次）
 const floorTiles = new Map();
 for (const e of entries) {
@@ -662,8 +718,21 @@ for (const e of entries) {
     floorTiles.set(`${p.x},${p.y},${p.z}`, t);
   }
 }
+// 电线杆脚下补一块地板（走廊里本来没铺）
+for (const pole of power.poles) {
+  const t = pole.objects[0].transform.translation;
+  const f = addFloor(schema, {
+    bounds: { minX: t.x - 100, minY: t.y - 100, maxX: t.x + 100, maxY: t.y + 100 },
+    base: t.z,
+    serial,
+  });
+  for (const tile of f.tiles) {
+    const p = tile.objects[0].transform.translation;
+    floorTiles.set(`${p.x},${p.y},${p.z}`, tile);
+  }
+}
 const floors = [...floorTiles.values()];
-const allEntries = [...entries, ...floors];
+const allEntries = [...entries, ...power.poles, ...power.wires, ...floors];
 
 const blueprint = assemble(schema, game, allEntries, { bounds, z: Math.ceil(zTop / 800) + 1 });
 const { sbp, cfg } = write(blueprint);
@@ -805,7 +874,9 @@ for (const [i, layer] of layers.entries()) {
       `${layer.rows.length} 行 / 占地 ${sizeM(layer.width)}×${sizeM(layer.depth)} m / 块利用率 ${util}% / ${items.join(' ')}${liqText}`,
   );
 }
-console.log(`模板 ${cache.size} 种 / 对象 ${back.objects.length} / 地板 ${floors.length} 块`);
+console.log(
+  `模板 ${cache.size} 种 / 对象 ${back.objects.length} / 地板 ${floors.length} 块 / 电线杆 ${power.stats.poles} 根 / 电线 ${power.stats.wires} 根`,
+);
 if (skipped.length) console.warn(`跳过 ${skipped.length} 个工段（没有可用样本）：\n  ${skipped.join('\n  ')}`);
 if (bad.length) {
   console.error(`自检失败：\n  ${bad.slice(0, 20).join('\n  ')}`);
