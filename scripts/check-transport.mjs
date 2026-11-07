@@ -36,24 +36,51 @@ const boxes = [];
 for (const o of bp.objects) {
   if (!o.transform) continue;
   const c = cls(o);
-  let hx, hy, h;
-  if (/ConveyorAttachment(Splitter|Merger)/.test(c)) [hx, hy, h] = [100, 100, 140];
-  else if (/PowerPoleMk3/.test(c)) [hx, hy, h] = [30, 30, 400];
-  else if (/StandaloneWidgetSign/.test(c)) [hx, hy, h] = [60, 10, 100];
-  else if (byClass.has(o.typePath)) {
-    const f = byClass.get(o.typePath).clearance?.footprint;
-    if (!f) continue;
-    hx = (f.w * 100) / 2;
-    hy = (f.d * 100) / 2;
-    h = f.h * 100;
-  } else continue;
   const t = o.transform.translation;
   const q = o.transform.rotation;
-  // 旋转后的水平包围盒
-  const cs = [rot(q, { x: hx, y: hy, z: 0 }), rot(q, { x: -hx, y: hy, z: 0 })];
-  const ex = Math.max(Math.abs(cs[0].x), Math.abs(cs[1].x));
-  const ey = Math.max(Math.abs(cs[0].y), Math.abs(cs[1].y));
-  boxes.push({ name: o.instanceName, c, minX: t.x - ex, maxX: t.x + ex, minY: t.y - ey, maxY: t.y + ey, z0: t.z, z1: t.z + h });
+  let lo;
+  let hi;
+  let h;
+  if (/ConveyorAttachment(Splitter|Merger)/.test(c)) {
+    lo = { x: -100, y: -100 };
+    hi = { x: 100, y: 100 };
+    h = 140;
+  } else if (/PowerPoleMk3/.test(c)) {
+    lo = { x: -30, y: -30 };
+    hi = { x: 30, y: 30 };
+    h = 400;
+  } else if (/StandaloneWidgetSign/.test(c)) {
+    lo = { x: -60, y: -10 };
+    hi = { x: 60, y: 10 };
+    h = 100;
+  } else if (byClass.has(o.typePath)) {
+    const cl = byClass.get(o.typePath).clearance;
+    const f = cl?.footprint;
+    if (!f) continue;
+    // 与生成器（transport.js 的 boxOf）一致：用 clearance 的 min/max，而不是 w/d 居中。
+    // clearance 盒相对机器原点常常是不对称的（抽水机 y 从 -5 到 +13），
+    // 按 w/d 居中会把盒子整体挪位，审计和生成各算各的，判据就对不上。
+    lo = cl.min && cl.max ? { x: cl.min.x * 100, y: cl.min.y * 100 } : { x: (-f.w * 100) / 2, y: (-f.d * 100) / 2 };
+    hi = cl.min && cl.max ? { x: cl.max.x * 100, y: cl.max.y * 100 } : { x: (f.w * 100) / 2, y: (f.d * 100) / 2 };
+    h = f.h * 100;
+  } else continue;
+  // 旋转后的水平包围盒：四角都转一遍再取极值
+  const cs = [
+    [lo.x, lo.y],
+    [hi.x, lo.y],
+    [hi.x, hi.y],
+    [lo.x, hi.y],
+  ].map(([px, py]) => rot(q, { x: px, y: py, z: 0 }));
+  boxes.push({
+    name: o.instanceName,
+    c,
+    minX: t.x + Math.min(...cs.map((v) => v.x)),
+    maxX: t.x + Math.max(...cs.map((v) => v.x)),
+    minY: t.y + Math.min(...cs.map((v) => v.y)),
+    maxY: t.y + Math.max(...cs.map((v) => v.y)),
+    z0: t.z,
+    z1: t.z + h,
+  });
 }
 
 // ---- 采样
@@ -137,6 +164,7 @@ if (!hit.size) console.log('  无');
 // ---- 2) 穿地板
 let floorHit = 0;
 const floorObjs = new Set();
+const floorDbg = [];
 for (const it of items) {
   for (const p of it.s) {
     const gx = Math.floor(p.x / 800);
@@ -146,9 +174,11 @@ for (const it of items) {
     if (p.z > t.bottom && p.z < t.top + 5) {
       floorHit++;
       floorObjs.add(it.o.instanceName.split('.').pop());
+      if (floorDbg.length < 8) floorDbg.push({ name: it.o.instanceName.split('.').pop(), p, tile: [gx, gy, t.bottom, t.top] });
     }
   }
 }
+if (process.env.FLOOR_DEBUG) for (const d of floorDbg) console.log('  dbg', d.name, JSON.stringify(d.p), d.tile);
 console.log(`[穿地板] ${floorHit} 个采样点 / ${floorObjs.size} 根（如 ${[...floorObjs].slice(0, 4).join(', ')}）`);
 
 // ---- 3) 互相交叉（同高度、XY 相交）
@@ -170,15 +200,23 @@ for (let i = 0; i < segs.length; i++) {
     const x3 = d(B.a, B.b, A.a);
     const x4 = d(B.a, B.b, A.b);
     if (x1 * x2 < 0 && x3 * x4 < 0) {
+      // 接缝不算交叉：同一走向的线段首尾相接时，浮点会让两条线段的延长线相交在端点附近
+      const den = (A.b.x - A.a.x) * (B.b.y - B.a.y) - (A.b.y - A.a.y) * (B.b.x - B.a.x);
+      const tp = ((B.a.x - A.a.x) * (B.b.y - B.a.y) - (B.a.y - A.a.y) * (B.b.x - B.a.x)) / den;
+      const at = { x: A.a.x + (A.b.x - A.a.x) * tp, y: A.a.y + (A.b.y - A.a.y) * tp };
+      const nearEnd = (s) => Math.hypot(at.x - s.a.x, at.y - s.a.y) < 5 || Math.hypot(at.x - s.b.x, at.y - s.b.y) < 5;
+      if (nearEnd(A) || nearEnd(B)) continue;
       const len = Math.min(Math.hypot(A.b.x - A.a.x, A.b.y - A.a.y), Math.hypot(B.b.x - B.a.x, B.b.y - B.a.y));
-      cross.push({ a: A, b: B, len });
+      cross.push({ a: A, b: B, len, at });
     }
   }
 }
-console.log(`[交叉] ${cross.length} 处`);
+const insideBox = (p) => boxes.find((b) => p.x > b.minX && p.x < b.maxX && p.y > b.minY && p.y < b.maxY && p.z > b.z0 + 6 && p.z < b.z1 - 6);
+console.log(`[交叉] ${cross.length} 处（其中 ${cross.filter((c) => insideBox({ ...c.at, z: c.a.a.z })).length} 处落在机器盒子里：带子本来就埋在自己块里，看不到）`);
 for (const c of cross.slice(0, 6)) {
+  const where = insideBox({ ...c.at, z: c.a.a.z });
   console.log(
-    `  ${c.a.it.kind}#${c.a.it.o.instanceName.split('.').pop()} × ${c.b.it.kind}#${c.b.it.o.instanceName.split('.').pop()} @ (${Math.round(c.a.a.x)},${Math.round(c.a.a.y)}) z≈${Math.round(c.a.a.z)}`,
+    `  ${c.a.it.kind}#${c.a.it.o.instanceName.split('.').pop()} × ${c.b.it.kind}#${c.b.it.o.instanceName.split('.').pop()} @ (${Math.round(c.at.x)},${Math.round(c.at.y)}) z≈${Math.round(c.a.a.z)}${where ? ` [机器内 ${where.c}]` : ''}`,
   );
 }
 
@@ -193,6 +231,12 @@ const portWorld = (compName) => {
   const t = host.transform.translation;
   const table = PORTS[host.typePath];
   const pts = host.properties?.mSplineData?.values;
+  // 升降机的嘴在端点前方 MOUTH（300）处，ConveyorAny1 还整体高出一段 mTopTransform
+  if (/ConveyorLiftMk/.test(host.typePath ?? '')) {
+    const yaw = yawOf(host.transform.rotation);
+    const top = portName === 'ConveyorAny1' ? (host.properties?.mTopTransform?.value?.properties?.Translation?.value?.z ?? 0) : 0;
+    return { x: t.x + Math.cos(yaw) * 300, y: t.y + Math.sin(yaw) * 300, z: t.z + top };
+  }
   if (table?.[portName]) {
     const r = rot(host.transform.rotation, table[portName]);
     return { x: t.x + r.x, y: t.y + r.y, z: t.z + r.z };
