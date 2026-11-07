@@ -34,7 +34,7 @@ export function yawFacing(yaw) {
  * 一台从 bottom 升到 top 的升降机。
  * yaw 0 → 两端嘴都朝 +x（竖井在东侧、带子从东边接进来/接出去）。
  */
-export function buildLift(schema, { level, bottom, top, serial, yaw = 0 }) {
+export function buildLift(schema, { level, bottom, top, serial, yaw = 0, reversed = false }) {
   const sample = schema.buildings?.[LIFT_PATH(level)];
   if (!sample) throw new Error(`schema 里没有 ConveyorLiftMk${level} 的样本`);
   const { objects, instanceName, className } = cloneSample(sample, { serial, position: bottom, yaw });
@@ -44,7 +44,24 @@ export function buildLift(schema, { level, bottom, top, serial, yaw = 0 }) {
   topTransform.properties.Translation.value = { x: 0, y: 0, z: dz };
   // 顶端朝向跟主体一致（样本里的 Rotation 是"折返段"的朝向，不能照抄）
   if (topTransform.properties.Rotation) topTransform.properties.Rotation.value = { ...actor.transform.rotation };
-  delete actor.properties.mIsReversed; // 只做"下端进、上端出"
+  // 默认"下端进、上端出"；reversed 时物料从上端（ConveyorAny1）进、下端出
+  if (reversed) {
+    const props = actor.properties;
+    const rebuilt = {};
+    let done = false;
+    for (const [k, v] of Object.entries(props)) {
+      if (k === 'mIsReversed') continue;
+      rebuilt[k] = v;
+      if (k === 'mTopTransform') {
+        rebuilt.mIsReversed = { type: 'BoolProperty', name: 'mIsReversed', propertyTagType: { name: 'BoolProperty', children: [] }, value: true };
+        done = true;
+      }
+    }
+    if (!done) rebuilt.mIsReversed = { type: 'BoolProperty', name: 'mIsReversed', propertyTagType: { name: 'BoolProperty', children: [] }, value: true };
+    actor.properties = rebuilt;
+  } else {
+    delete actor.properties.mIsReversed;
+  }
 
   const facing = yawFacing(yaw);
   const mouth = (p) => ({ x: p.x + facing.x * MOUTH, y: p.y + facing.y * MOUTH, z: p.z });

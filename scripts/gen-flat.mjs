@@ -39,6 +39,9 @@ const name = argOf('name', 'flat');
 const gap = Math.round(Number(argOf('gap', '8')) * 100);
 // 每块四周留白（m）：两块之间=2×pad，够走一条带子/一根管；行与行之间再多一条 gap。
 const pad = Math.round(Number(argOf('pad', '2.5')) * 100);
+// 同一行里块与块的额外净距（m）：只有 2×pad 时两台的机器只隔 5 m，
+// 侧面端口正对隔壁机器，带子根本出不来（实测一半的链接卡在这里）。
+const bseg = Math.round(Number(argOf('bseg', '0')) * 100);
 // 目标长宽（m）：一层里的行按这个宽度横拼，拼满换层。不传就取最宽的那一行（最省地）。
 const sizeArg = Math.round(Number(argOf('size', '0')) * 100);
 const flatMode = process.argv.includes('--flat');
@@ -354,11 +357,11 @@ function layoutRow(row) {
     const n = b.plain ? b.n : b.tpl.count;
     if (segRate > 0 && segRate + n * per > CAP) x += SEG;
     b.rowX = x;
-    x += b.w;
+    x += b.w + bseg;
     segRate += n * per;
     d = Math.max(d, b.d);
   }
-  row.w = x;
+  row.w = Math.max(0, x - bseg);
   row.d = d;
   return row;
 }
@@ -782,10 +785,10 @@ const rings = entries.flatMap((e) =>
 );
 const transport = transportOn
   ? addTransport(schema, game, { entries, layers, layerRect, poles: power.poles, rings, serial })
-  : { belts: [], nodes: [], pipes: [], holes: [], problems: [], stats: { links: 0, belts: 0, splitters: 0, mergers: 0, length: 0 } };
+  : { belts: [], nodes: [], pipes: [], lifts: [], passthroughs: [], holes: [], problems: [], stats: { links: 0, belts: 0, splitters: 0, mergers: 0, length: 0 } };
 if (transport.problems.length) {
   console.warn(`连线提示（${transport.problems.length} 条）：`);
-  for (const p of transport.problems.slice(0, 12)) console.warn(`  ${p}`);
+  for (const p of transport.problems.slice(0, process.env.VERBOSE ? Infinity : 12)) console.warn(`  ${p}`);
 }
 
 const floorTiles = new Map();
@@ -818,6 +821,18 @@ const signs = entries.map((e) => {
     serial: serial(),
   });
 });
+// 接口墙：每根对外管线立一块牌，写"输入/输出 物料 流量"
+for (const it of transport.interface ?? []) {
+  const item = game.recipes[it.item]?.name ?? it.item;
+  signs.push(
+    addSign(SIGN, {
+      position: { x: it.pos.x, y: it.pos.y - 150, z: it.pos.z },
+      name: `${it.dir === 'in' ? '输入' : '输出'} ${item}`,
+      label: `${Math.round(it.flow)}/min`,
+      serial: serial(),
+    }),
+  );
+}
 const floors = [...floorTiles.values()];
 const boundsAll = [
   { minX: bounds.minX, minY: bounds.minY, maxX: bounds.maxX, maxY: bounds.maxY },
@@ -831,7 +846,7 @@ bounds.minX = outBounds.minX;
 bounds.minY = outBounds.minY;
 bounds.maxX = outBounds.maxX;
 bounds.maxY = outBounds.maxY;
-const allEntries = [...entries, ...power.poles, ...power.wires, ...signs, ...floors, ...transport.nodes, ...transport.belts, ...(transport.pipes ?? [])];
+const allEntries = [...entries, ...power.poles, ...power.wires, ...signs, ...floors, ...transport.nodes, ...transport.belts, ...(transport.lifts ?? []), ...(transport.passthroughs ?? []), ...(transport.pipes ?? [])];
 
 const blueprint = assemble(schema, game, allEntries, { bounds, z: Math.ceil(zTop / 800) + 1 });
 const { sbp, cfg } = write(blueprint);
@@ -936,7 +951,10 @@ if (badRefs.length) bad.push(`引用了不存在的组件 ${badRefs.length} 个�
 if (broken.length) bad.push(`引用后缀丢失 ${broken.length} 处（${broken.slice(0, 2).join(' , ')}）`);
 if (settings.length) bad.push(`配方/时钟/台数不符 ${settings.length} 处（${settings.slice(0, 2).join(' , ')}）`);
 // 块内不许留低档带子/管道/泵：高流量工段会卡在 60/min
+// 只查块模板自带的（块间物流的升降机按实际流量选级，小流量用 Mk1 是正常的）
+const blockNames = new Set(entries.flatMap((e) => e.objects.map((o) => o.instanceName)));
 const weak = back.objects.filter((o) => {
+  if (!blockNames.has(o.instanceName)) return false;
   const cls = (o.typePath ?? '').split('.').pop();
   return /^Build_ConveyorBeltMk[1-5]_C$/.test(cls) || /^Build_ConveyorLiftMk[1-5]_C$/.test(cls) || cls === 'Build_Pipeline_C' || cls === 'Build_PipelinePump_C';
 });
@@ -976,7 +994,8 @@ for (const [i, layer] of layers.entries()) {
 console.log(
   `模板 ${cache.size} 种 / 对象 ${back.objects.length} / 地板 ${floors.length} 块 / 电线杆 ${power.stats.poles} 根 / 电线 ${power.stats.wires} 根 / ` +
     `传送带 ${transport.stats.belts} 根（${Math.round(transport.stats.length / 100)} m）/ 分流器 ${transport.stats.splitters} / 合流器 ${transport.stats.mergers} / 同层链接 ${transport.stats.links} / ` +
-    `管道 ${transport.stats.pipes ?? 0} 根（${Math.round((transport.stats.pipeLength ?? 0) / 100)} m，对外开口 ${transport.stats.pipeOpen ?? 0}）/ 液体链接 ${transport.stats.fluidLinks ?? 0} / 穿楼板 ${(transport.holes ?? []).length} 处`,
+    `管道 ${transport.stats.pipes ?? 0} 根（${Math.round((transport.stats.pipeLength ?? 0) / 100)} m，对外开口 ${transport.stats.pipeOpen ?? 0}）/ 液体链接 ${transport.stats.fluidLinks ?? 0} / ` +
+    `升降机 ${(transport.lifts ?? []).length} 台（跨层 ${transport.stats.crossLayer ?? 0} 条）/ 穿楼板 ${(transport.holes ?? []).length} 处`,
 );
 if (skipped.length) console.warn(`跳过 ${skipped.length} 个工段（没有可用样本）：\n  ${skipped.join('\n  ')}`);
 if (bad.length) {
