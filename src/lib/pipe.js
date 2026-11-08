@@ -116,7 +116,7 @@ export function addPipes(schema, { links, serial }) {
         piece.kind === 'lift'
           ? [buildPipe(schema, { path: splinePath([piece.a, piece.b]), serial: serial(), item: link.item })]
           : splitPolyline(piece.pts, MAX_PIPE, { corners: false }).map((pts) =>
-              buildPipe(schema, { path: splinePath(pts, { radius: 200 }), serial: serial(), item: link.item }),
+              buildPipe(schema, { path: splinePath(pts, { radius: 0 }), serial: serial(), item: link.item }),
             );
       if (!chain.length) continue;
       for (let i = 0; i < chain.length - 1; i++) connect(schema, chain[i], END, chain[i + 1], START);
