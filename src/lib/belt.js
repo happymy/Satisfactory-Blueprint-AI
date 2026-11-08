@@ -231,7 +231,7 @@ function chop(points, max = MAX_BELT) {
     while (used + segLen > max && segLen > 1e-6) {
       // 切点落在离拐点不到 50 cm 的地方会切出一小截废段（游戏会改写走向）：
       // 这点余量并进当前这根（实测单根上限 5600，超 50 cm 无妨）
-      if (max - used < 50) break;
+      if (max - used < 50 || segLen - (max - used) < 50) break;
       const t = (max - used) / segLen;
       if (t <= 1e-6) {
         emit(current);
