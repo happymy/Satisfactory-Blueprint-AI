@@ -6,6 +6,8 @@
 // 每轮把所有线全部拆掉重布，重叠的格子 hist 加一；几轮后自然收敛到"每格一条线"。
 // 这样先布先得的问题消失，也就不用靠"加大机器盒子"去逼出走廊。
 const CELL = 100;
+// 口本身被机器盒子罩住时，最多沿朝向穿出这么多米再起步（模板盒比真实网格大一圈）
+const SPILL = 800;
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 export function makeGrid({ bounds, blocks = [], poles = [], cell = CELL }) {
@@ -14,19 +16,28 @@ export function makeGrid({ bounds, blocks = [], poles = [], cell = CELL }) {
   const nx = Math.round((bounds.maxX - bounds.minX) / cell) + 1;
   const ny = Math.round((bounds.maxY - bounds.minY) / cell) + 1;
   const blocked = new Uint8Array(nx * ny);
-  // 机器格属于哪个块（-2 = 不是机器，例如电线杆/分合流器）：
-  // 端口整排埋在自己块里是模板密排的必然结果（参考蓝图 tempz1 也一样），
-  // 所以走自己的块算合法，走过别人的块不行。
-  const owner = new Int16Array(nx * ny).fill(-2);
+  // 机器格：`blocked` 是机器**本体**（带子绝对不能进），`ring` 是本体外扩 1 m 的净距带
+  // （带子可以走，但加代价绕开）。端口就长在机器边界上，出口第一格必然落在净距带里，
+  // 把它当硬墙会让所有端口都"出不去"；本体当墙既能穿过净距带出线，又不会穿机器。
+  const ring = new Uint8Array(nx * ny);
   // 障碍的种类（只为诊断用）：1 机器 / 2 电线杆 / 3 分合流器 / 4 已布的线
   const KIND = ['', '机器', '电线杆', '分合流器', '线'];
   const kind = new Uint8Array(nx * ny);
+  // 诊断用：这一格是哪台机器占的（-1 = 不是机器）
+  const who = new Int32Array(nx * ny).fill(-1);
+  const whoNames = [];
+  const whoOf = (name) => {
+    if (!name) return -1;
+    let i = whoNames.indexOf(name);
+    if (i < 0) i = whoNames.push(name) - 1;
+    return i;
+  };
   // line = 已经布好的线占的格子：这类障碍不能从上面跨过去（跨过去就是交叉），
   // 机器/节点的占地可以跨——端口本来就在自己机器被放大的占地里。
   const line = new Uint8Array(nx * ny);
   const at = (ix, iy) => ix - minIx + (iy - minIy) * nx;
   const inside = (ix, iy) => ix >= minIx && ix < minIx + nx && iy >= minIy && iy < minIy + ny;
-  const fill = (rect, grow = 0, what = 1, own = -2) => {
+  const fill = (rect, grow = 0, what = 1, hard = true, name = null) => {
     const x0 = Math.ceil((rect.minX - grow) / cell);
     const x1 = Math.floor((rect.maxX + grow) / cell);
     const y0 = Math.ceil((rect.minY - grow) / cell);
@@ -34,14 +45,22 @@ export function makeGrid({ bounds, blocks = [], poles = [], cell = CELL }) {
     for (let ix = x0; ix <= x1; ix++)
       for (let iy = y0; iy <= y1; iy++)
         if (inside(ix, iy)) {
-          blocked[at(ix, iy)] = 1;
-          kind[at(ix, iy)] = what;
-          owner[at(ix, iy)] = own;
+          const k = at(ix, iy);
+          if (hard) blocked[k] = 1;
+          else if (!blocked[k]) ring[k] = 1;
+          kind[k] = what;
+          if (what === 1) who[k] = whoOf(name);
         }
   };
-  for (const b of blocks) fill(b, 0, 1, b.own ?? -2);
+  for (const b of blocks) {
+    fill(b, 0, 1, false, b.who); // 外扩盒 = 净距带
+    if (b.core) fill(b.core, 0, 1, true, b.who);
+    else fill(b, 0, 1, true, b.who); // 没给本体就整块当墙（分合流器/竖井等）
+  }
   for (const p of poles) fill({ minX: p.x - 100, minY: p.y - 100, maxX: p.x + 100, maxY: p.y + 100 }, 0, 2);
-  const free = (ix, iy) => inside(ix, iy) && blocked[at(ix, iy)] === 0;
+  // 「空」= 不在机器本体、也不在净距带里：节点/竖井落点和端口正面都按这个判。
+  // 走线（A*）另有规则：本体是墙，净距带只加代价。
+  const free = (ix, iy) => inside(ix, iy) && blocked[at(ix, iy)] === 0 && ring[at(ix, iy)] === 0;
   const block = (ix, iy, asLine = false, what = 3) => {
     if (!inside(ix, iy)) return;
     const k = at(ix, iy);
@@ -97,37 +116,49 @@ export function makeGrid({ bounds, blocks = [], poles = [], cell = CELL }) {
 
   const aheadFail = { why: '' }; // 诊断：上一次 freeAhead 为什么失败
   /**
-   * 端口正前方那一格（带子必须沿端口朝向进出）。
-   * 先取 3 m 外那一格：贴着脸走会把同一面墙上其它端口的门口堵死，
-   * 留出 3 m 再转弯，隔壁口才有地方出来。3 m 被占就退 2 m、1 m。
-   * 再不行就沿法线一直走到 16 m：模板里的机器是零间隙密排的（和参考蓝图 tempz1 一样），
-   * 端口往往整排埋在自家块里，出线距离实测 7~15 m。这一段只穿自家块内部，
-   * 参考蓝图自己的带子/管子也是这么穿出去的；再往外 A* 就只走空地了。
+   * 端口正前方 lead 米处那一格。这一路上不能有机器**本体**：带子不能穿机器。
+   * 净距带里可以走（端口本来就长在机器边界上，第一格必然在净距带里），
+   * 否则每个端口都会"出不去"。
+   *
+   * 例外：模板里的机器/分合流器是按真实网格摆的，盒子（clearance）比网格大一圈，
+   * 常把口本身罩在盒子里（如精炼厂的口在盒内 3 m、楼层上的分合流器 21 m 高）。
+   * 这种口沿朝向直线穿出盒子起步——否则整块模板的链接全部"口被堵"。
+   * 只要口自己没被罩住，就严格按 lead 查，不会多穿任何机器。
    */
-  const freeAhead = (pos, facing, { lead = 3, maxCells = 24, own = null } = {}) => {
+  const freeAhead = (pos, facing, { lead = 3, self = null } = {}) => {
     aheadFail.why = '';
-    const cellAt = (d) => ({ ix: ixOf(pos.x) + facing.x * d, iy: iyOf(pos.y) + facing.y * d });
-    // 自家的块算能走：端口整排埋在自己块里，只能穿出去
-    const open = (k) => blocked[k] === 0 || (own && (owner[k] === own[0] || owner[k] === own[1]));
-    // 先退到 3/2/1 m：那几格如果空着就直接出
-    for (let d = lead; d >= 1; d--) {
-      const c = cellAt(d);
-      if (inside(c.ix, c.iy) && open(at(c.ix, c.iy))) return c;
+    const ix0 = ixOf(pos.x);
+    const iy0 = iyOf(pos.y);
+    const spill = inside(ix0, iy0) && blocked[at(ix0, iy0)] !== 0 && kind[at(ix0, iy0)] === 1;
+    if (spill) {
+      for (let d = 1; d <= SPILL; d++) {
+        const ix = ix0 + facing.x * d;
+        const iy = iy0 + facing.y * d;
+        if (!inside(ix, iy)) {
+          aheadFail.why = `越界@${d}m`;
+          return null;
+        }
+        if (blocked[at(ix, iy)] === 0) return { ix, iy };
+      }
+      aheadFail.why = `盒子>${SPILL}m`;
+      return null;
     }
-    // 再往外挪：机器/节点占地可以跨，别的线不算硬墙（按 usage 代价让开）
-    for (let d = lead + 1; d <= maxCells; d++) {
-      const c = cellAt(d);
+    let c = null;
+    for (let d = 1; d <= lead; d++) {
+      c = { ix: ix0 + facing.x * d, iy: iy0 + facing.y * d };
       if (!inside(c.ix, c.iy)) {
         aheadFail.why = `越界@${d}m`;
         return null;
       }
-      if (open(at(c.ix, c.iy))) return c;
+      const k = at(c.ix, c.iy);
+      if (blocked[k] !== 0) {
+        const n = whoNames[who[k]];
+        const tag = n ? `${String(n).replace(/^Build_|_C_\d+$/g, '')}${n === self ? '<自己>' : ''}` : '';
+        aheadFail.why = `${KIND[kind[k]]}${tag ? `(${tag})` : ''}@${d}m`;
+        return null;
+      }
     }
-    // 都没出去：报最远处那格是谁挡的
-    const far = cellAt(maxCells);
-    const kk = inside(far.ix, far.iy) ? kind[at(far.ix, far.iy)] : 0;
-    aheadFail.why = `${KIND[kk] || '越界'}@${maxCells}m内`;
-    return null;
+    return c;
   };
 
   /** 一整排 count 个节点的落点：沿 dir 排（每个节点 2×2 m，间距 400）。 */
@@ -146,11 +177,19 @@ export function makeGrid({ bounds, blocks = [], poles = [], cell = CELL }) {
   /** 节点（2×2 m）占的 4 格：(ix..ix+1, iy..iy+1)，节点中心在那块的正中。 */
   const OCC = (ix, iy) => [[ix, iy], [ix + 1, iy], [ix, iy + 1], [ix + 1, iy + 1]];
   const nodeCenter = (ix, iy) => ({ x: (ix + 1) * cell, y: (iy + 1) * cell });
+  /**
+   * 节点（2×2 m）能不能落在这里：四个边的口是它的接线起点，外面**那一圈格子必须真空着**，
+   * 否则带子从口里 1 m 就是机器本体（实测 183 处分流器 / 91 处合流器死在这）。
+   */
+  const SKIRT = [[-1, 0], [-1, 1], [2, 0], [2, 1], [0, -1], [1, -1], [0, 2], [1, 2]];
+  const nodeFits = (ix, iy) =>
+    OCC(ix, iy).every(([x, y]) => free(x, y)) && SKIRT.every(([dx, dy]) => inside(ix + dx, iy + dy) && !blocked[at(ix + dx, iy + dy)]);
+
   /** 离 pos 最近的“能放下一个 2×2 m 节点”的位置，占下后返回该点（节点中心）。 */
   const claim = (pos, maxR = 6) => {
     const cx = ixOf(pos.x);
     const cy = iyOf(pos.y);
-    const fits = (ix, iy) => OCC(ix, iy).every(([x, y]) => free(x, y));
+    const fits = nodeFits;
     for (let r = 0; r <= maxR; r++) {
       let best = null;
       let bestD = Infinity;
@@ -204,7 +243,9 @@ export function makeGrid({ bounds, blocks = [], poles = [], cell = CELL }) {
         queue.push(x2, y2);
       }
     }
-    // 从节点边上一格起沿 dir 能连续走多远（已布的线也算墙：压过去就是交叉）
+    // 从节点边上一格起沿 dir 能连续走多远（已布的线也算墙：压过去就是交叉）。
+    // 机器**本体**是墙，净距带可以走（和 A* 同一套规则），否则 5 m 宽的过道里
+    // 节点只有两面能出线，三进口的合流器永远找不到位置。
     const run = (x0, y0, dx, dy) => {
       let n = 0;
       for (let d = 0; d < ring; d++) {
@@ -226,9 +267,8 @@ export function makeGrid({ bounds, blocks = [], poles = [], cell = CELL }) {
       for (let dy = -maxR; dy <= maxR; dy++) {
         const ix = si + dx;
         const iy = sj + dy;
-        if (!OCC(ix, iy).every(([x, y]) => free(x, y))) continue;
-        const runs = {};
-        for (const [dx2, dy2] of DIRS) runs[`${dx2},${dy2}`] = Math.max(...cellsOf(ix, iy, dx2, dy2).map(([x, y]) => run(x, y, dx2, dy2)));
+        if (!nodeFits(ix, iy)) continue;
+        const runs = {};        for (const [dx2, dy2] of DIRS) runs[`${dx2},${dy2}`] = Math.max(...cellsOf(ix, iy, dx2, dy2).map(([x, y]) => run(x, y, dx2, dy2)));
         // 单一的那个口（分流器的进 / 合流器的出）朝哪都行，带子会拐；朝回端口那面最省事
         for (const [bx, by] of DIRS) {
           const back = cellsOf(ix, iy, bx, by);
@@ -237,7 +277,8 @@ export function makeGrid({ bounds, blocks = [], poles = [], cell = CELL }) {
             .map(([x, y]) => runs[`${x},${y}`])
             .sort((a, b) => b - a);
           const natural = bx === -facing.x && by === -facing.y ? 2.5 : 0;
-          const score = vals.slice(0, need).reduce((n, v) => n + v, 0) - 0.12 * Math.hypot(dx, dy) + natural;
+          // 口外第一格空着还不够：带子要直着出去 2 m 才能转弯，跑不满 2 格的口重罚
+          const score = vals.slice(0, need).reduce((n, v) => n + (v >= 2 ? v : v - 20), 0) - 0.12 * Math.hypot(dx, dy) + natural;
           if (!best || score > best.score) best = { score, ix, iy, runs, back: { x: bx, y: by } };
         }
       }
@@ -248,7 +289,7 @@ export function makeGrid({ bounds, blocks = [], poles = [], cell = CELL }) {
   };
 
   return {
-    free, nearestFree, freeAhead, aheadFail, claim, claimRun, nodeSpot, block, cell1, ixOf, iyOf, bounds, blocked, at, nx, ny, minIx, minIy, owner,
+    free, nearestFree, freeAhead, aheadFail, claim, claimRun, nodeSpot, block, cell1, ixOf, iyOf, bounds, blocked, ring, kind, at, nx, ny, minIx, minIy,
     kindAt: (ix, iy) => (inside(ix, iy) ? kind[at(ix, iy)] : -1), KIND, usage, hist, stamp, cell,
   };
 }
@@ -289,12 +330,8 @@ function heap() {
 }
 
 /** A*：两个栅格点之间，返回拐点折线（世界坐标）。线是软代价，机器是硬墙。 */
-export function routeCells(grid, s, t, { turnPenalty = 1.2, histW = 1, presW = 4, own = null } = {}) {
-  const { nx, minIx, minIy, blocked, hist, usage, owner } = grid;
-  const own0 = own?.[0] ?? -1;
-  const own1 = own?.[1] ?? -1;
-  // 自己的块（端口所在的那个块）可以穿过去，别人的块是硬墙
-  const wall = (k) => blocked[k] !== 0 && owner[k] !== own0 && owner[k] !== own1;
+export function routeCells(grid, s, t, { turnPenalty = 1.2, histW = 1, presW = 4, ringW = 6 } = {}) {
+  const { nx, minIx, minIy, blocked, ring, hist, usage } = grid;
   const key = (ix, iy) => ix - minIx + (iy - minIy) * nx;
   const size = nx * Math.max(1, grid.ny);
   const g = new Float64Array(size).fill(Infinity);
@@ -323,10 +360,10 @@ export function routeCells(grid, s, t, { turnPenalty = 1.2, histW = 1, presW = 4
       if (ix < minIx || iy < minIy) continue;
       const k = key(ix, iy);
       if (k < 0 || k >= size) continue;
-      if (wall(k) || done[k]) continue;
+      if (blocked[k] || done[k]) continue;
       // 转弯加代价：不加的话等代价路径会走成阶梯，带子碎成一片
       const turn = dirIn[cur.k] >= 0 && dirIn[cur.k] !== di ? turnPenalty : 0;
-      const ng = g[cur.k] + 1 + turn + hist[k] * histW + usage[k] * presW;
+      const ng = g[cur.k] + 1 + turn + hist[k] * histW + usage[k] * presW + (ring[k] ? ringW : 0);
       if (ng >= g[k] - 1e-9) continue;
       g[k] = ng;
       came[k] = cur.k;
@@ -351,16 +388,45 @@ export function routeCells(grid, s, t, { turnPenalty = 1.2, histW = 1, presW = 4
  * 返回 [{x,y}]（含两端真实端口位置），失败返回 null。
  */
 export function orthoPath(grid, from, to, { lead = 3, ...cost } = {}) {
-  const own = cost.own ?? null;
   // 接口墙的口（entity 为 null）没有实体、也没有"必须沿朝向出线"的约束：
   // 正前方被机器挡住就从最近的一个空格起头，管子从墙口歪着出去看不出来。
-  const pick = (p) => grid.freeAhead(p.pos, p.facing, { lead, own }) ?? (p.entity ? null : grid.nearestFree(p.pos, 8));
+  // 先试完整 lead；口外 2~3 m 有机器本体时退到 1 m 起步（带子从口里出来就转，
+  // 游戏允许，只是不好看）。节点塞在机器缝里时只有 1 m 空间，不退这一步整条链接就废了。
+  const pick = (p) => {
+    for (const l of lead > 1 ? [lead, 1] : [lead]) {
+      const c = grid.freeAhead(p.pos, p.facing, { lead: l, self: p.self ?? null });
+      if (c) return c;
+    }
+    return p.entity ? null : grid.nearestFree(p.pos, 8);
+  };
   const s = pick(from);
   const t = pick(to);
+  // 两个口面对面、只隔 1~4 m（典型：机器出口 ↔ 旁边的合流器进口）：中间根本没有空格，
+  // A* 起不了步，但游戏里这根带子就是直接连过去。沿直线查一下没穿机器本体就行。
+  const hop = facingHop(grid, from, to);
+  if (hop) return hop;
   if (!s || !t) return null;
   const mid = routeCells(grid, s, t, cost);
   if (!mid) return null;
   return compress([{ x: from.pos.x, y: from.pos.y }, ...mid, { x: to.pos.x, y: to.pos.y }]);
+}
+
+/** 两个口正对、距离 1~4 m、直线上没有机器本体 → 直接两点连过去。 */
+function facingHop(grid, from, to) {
+  const dx = to.pos.x - from.pos.x;
+  const dy = to.pos.y - from.pos.y;
+  const d = Math.hypot(dx, dy);
+  if (d < 100 || d > 400) return null;
+  const ux = dx / d;
+  const uy = dy / d;
+  if (from.facing.x * ux + from.facing.y * uy < 0.7) return null;
+  if (to.facing.x * -ux + to.facing.y * -uy < 0.7) return null;
+  for (let f = 0.25; f < 0.8; f += 0.125) {
+    const ix = grid.ixOf(from.pos.x + dx * f);
+    const iy = grid.iyOf(from.pos.y + dy * f);
+    if (grid.blocked[grid.at(ix, iy)]) return null; // 中间夹着机器本体
+  }
+  return [{ x: from.pos.x, y: from.pos.y }, { x: to.pos.x, y: to.pos.y }];
 }
 
 /**
@@ -430,7 +496,7 @@ export function negotiate(grid, nets, { rounds = 10, turnPenalty = 1.2, histW = 
     grid.usage.fill(0);
     const paths = [];
     for (const n of nets) {
-      const p = orthoPath(grid, n.from, n.to, { lead: n.lead, turnPenalty, histW, presW, own: n.own });
+      const p = orthoPath(grid, n.from, n.to, { lead: n.lead, turnPenalty, histW, presW });
       paths.push(p);
       if (p) addUsage(grid, p, ++id);
     }

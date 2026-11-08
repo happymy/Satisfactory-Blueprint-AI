@@ -26,13 +26,21 @@ const FLUID_HINT = /pipe/i;
 const PIPE_HOST = /^(Build_Pipeline|Build_PipePump|Build_PipeJunction)/;
 const IGNORE = /Inventory|Power|Wire|Holo|Indicator|Text|Mesh/i;
 
-const qYaw = (q) => 2 * Math.atan2(q?.z ?? 0, q?.w ?? 1);
-/** 绕 z 轴旋转一个水平向量（模板里的建筑都只有 yaw）。 */
-const rotZ = (q, v) => {
-  const t = qYaw(q);
-  const c = Math.cos(t);
-  const s = Math.sin(t);
-  return { x: v.x * c - v.y * s, y: v.x * s + v.y * c, z: v.z };
+// 管件（泵 / 十字交汇）会被存成 Y-180 甚至带俯仰的四元数，只取 yaw 会把端口位置算反
+// （z、w 都是浮点尘埃时 atan2 还会在 0 和 π 之间乱跳）。端口偏移一律走完整四元数。
+const rotQ = (q, v) => {
+  const x = q?.x ?? 0;
+  const y = q?.y ?? 0;
+  const z = q?.z ?? 0;
+  const w = q?.w ?? 1;
+  const xx = x * x;
+  const yy = y * y;
+  const zz = z * z;
+  return {
+    x: (1 - 2 * (yy + zz)) * v.x + 2 * (x * y - w * z) * v.y + 2 * (x * z + w * y) * v.z,
+    y: 2 * (x * y + w * z) * v.x + (1 - 2 * (xx + zz)) * v.y + 2 * (y * z - w * x) * v.z,
+    z: 2 * (x * z - w * y) * v.x + 2 * (y * z + w * x) * v.y + (1 - 2 * (xx + yy)) * v.z,
+  };
 };
 const snap = (v) => {
   const ax = Math.abs(v.x) >= Math.abs(v.y);
@@ -51,7 +59,7 @@ function port(name, host, localOffset, kind, dir) {
   if (!facing) return null;
   return { name, host, pos, facing, kind, dir };
 }
-const rotateVec = (host, v) => rotZ(host.transform.rotation, v);
+const rotateVec = (host, v) => rotQ(host.transform.rotation, v);
 const isFree = (comp) => !comp?.properties?.mConnectedComponent?.value?.pathName;
 
 /**

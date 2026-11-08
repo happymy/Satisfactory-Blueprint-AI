@@ -73,15 +73,35 @@ export function addBelts(schema, game, { links, serial }) {
       continue;
     }
     const points = dedupe(link.points);
+    // 两端 20~30 cm 的尾巴（栅格抖动留下的）游戏会改写走向：并进端点
+    while (points.length > 2 && dist(points.at(-1), points.at(-2)) < 50) points.splice(-2, 1);
+    while (points.length > 2 && dist(points[0], points[1]) < 50) points.splice(1, 1);
     if (points.length < 2) {
       problems.push(`走线不足两个点（${link.from.entity.className} → ${link.to.entity.className}）`);
       continue;
     }
 
-    const chain = splitPolyline(points).map((pts) =>
-      buildBelt(schema, sample, { path: splinePath(pts), serial: serial() }),
-    );
+    const chain = splitPolyline(points, MAX_BELT, { corners: false }).map((pts) => {
+      const nodes = splinePath(pts);
+      // 圆角切点 / 切分余量会留下 20~30 cm 的样条点，游戏会把这段改写走向：
+      // 中间点离后一点不到 50 cm 就并掉（首尾保留）
+      for (let i = nodes.length - 2; i > 0; i--) if (dist(nodes[i].p, nodes[i + 1].p) < 50) nodes.splice(i, 1);
+      return buildBelt(schema, sample, { path: nodes, serial: serial() });
+    });
     if (!chain.length) continue;
+    if (process.env.SLOPE_DEBUG) {
+      for (const b of chain) {
+        const sp = b.objects[0].properties.mSplineData.values.map((v) => v.properties.Location.value);
+        for (let i = 1; i < sp.length; i++) {
+          const dh = Math.hypot(sp[i].x - sp[i - 1].x, sp[i].y - sp[i - 1].y);
+          const dz = Math.abs(sp[i].z - sp[i - 1].z);
+          if (dh > 1 && dz / dh > 0.705)
+            console.error(
+              `STEEP2 ${b.instanceName.split('.').pop()} ${Math.round(dh)}cm ${(dz / dh).toFixed(2)} 源=${points.map((p) => `(${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)})`).join(' ')}`,
+            );
+        }
+      }
+    }
     // 段与段首尾相接
     for (let i = 0; i < chain.length - 1; i++) {
       connect(schema, chain[i], OUTPUT, chain[i + 1], INPUT);
@@ -107,8 +127,9 @@ export function addBelts(schema, game, { links, serial }) {
 }
 
 /**
- * 折线在**每个拐点**断开：一段直线一根带子（参考蓝图 992 根里 842 根就是两点直段，
- * 直角靠带子之间的接缝完成，带子本身不弯）。超长的直段再按长度上限切。
+ * 折线切段：默认（corners=true）在每个拐点断开，一段直线一根带子；
+ * 带子走 corners=false —— 一根带子含拐点、由 splinePath 圆角平滑（直角弯不断开）。
+ * 超长的直段再按长度上限切。
  */
 export function splitPolyline(points, max = MAX_BELT, { corners = true } = {}) {
   if (!corners) return chop(points, max);
@@ -160,6 +181,9 @@ function chop(points, max = MAX_BELT) {
     let a = points[i - 1];
     let segLen = dist(a, points[i]);
     while (used + segLen > max && segLen > 1e-6) {
+      // 切点落在离拐点不到 50 cm 的地方会切出一小截废段（游戏会改写走向）：
+      // 这点余量并进当前这根（实测单根上限 5600，超 50 cm 无妨）
+      if (max - used < 50) break;
       const t = (max - used) / segLen;
       if (t <= 1e-6) {
         emit(current);
@@ -180,6 +204,35 @@ function chop(points, max = MAX_BELT) {
   }
   emit(current);
   return parts;
+}
+
+/**
+ * 控制点 → 真实曲线采样（Hermite；切线就是 Leave/ArriveTangent）。
+ * 游戏渲染和校验的是这条样条，不是控制点之间的弦 —— 数交叉、量坡度都要按它算。
+ */
+export function sampleSpline(nodes, step = 50) {
+  const out = [];
+  for (let i = 1; i < nodes.length; i++) {
+    const a = nodes[i - 1];
+    const b = nodes[i];
+    const d = dist(a.p, b.p);
+    const n = Math.max(2, Math.ceil(d / step));
+    for (let k = i === 1 ? 0 : 1; k <= n; k++) {
+      const s = k / n;
+      const s2 = s * s;
+      const s3 = s2 * s;
+      const h00 = 2 * s3 - 3 * s2 + 1;
+      const h10 = s3 - 2 * s2 + s;
+      const h01 = -2 * s3 + 3 * s2;
+      const h11 = s3 - s2;
+      out.push({
+        x: h00 * a.p.x + h10 * a.leave.x + h01 * b.p.x + h11 * b.arrive.x,
+        y: h00 * a.p.y + h10 * a.leave.y + h01 * b.p.y + h11 * b.arrive.y,
+        z: h00 * a.p.z + h10 * a.leave.z + h01 * b.p.z + h11 * b.arrive.z,
+      });
+    }
+  }
+  return out;
 }
 
 const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
@@ -222,8 +275,13 @@ export function splinePath(points, { radius = 300 } = {}) {
       });
       continue;
     }
-    const r = Math.min(radius, dist(points[i - 1], points[i]) * 0.4, dist(points[i], points[i + 1]) * 0.4);
-    if (r < 1) {
+    // 圆角半径不能把段吃光：两侧各退 r 后中间要留 ≥60 cm，圆角本身的弦也要 ≥50 cm
+    // （r ≥ 40 → 弦 56 cm），否则相邻两个圆角把 1 m 的段切成 1~20 cm 的残段，
+    // 游戏会改写走向（实测 7 根）。不够就干脆不圆角 —— 拐点仍在同一根带子里，不会断。
+    const lenIn = dist(points[i - 1], points[i]);
+    const lenOut = dist(points[i], points[i + 1]);
+    const r = Math.min(radius, (lenIn - 60) / 2, (lenOut - 60) / 2);
+    if (r < 40) {
       nodes.push({
         p: points[i],
         arrive: scale(uIn, dist(points[i - 1], points[i]) / 2),
@@ -231,8 +289,10 @@ export function splinePath(points, { radius = 300 } = {}) {
       });
       continue;
     }
-    const a = { x: points[i].x - uIn.x * r, y: points[i].y - uIn.y * r, z: points[i].z };
-    const b = { x: points[i].x + uOut.x * r, y: points[i].y + uOut.y * r, z: points[i].z };
+    // 切点必须落在**各自那段的三维直线**上（z 也跟着退），
+    // 否则把整段的爬升压到退后的那一小截里，坡度直接爆表（实测 326 根带子报"太陡"）。
+    const a = { x: points[i].x - uIn.x * r, y: points[i].y - uIn.y * r, z: points[i].z - uIn.z * r };
+    const b = { x: points[i].x + uOut.x * r, y: points[i].y + uOut.y * r, z: points[i].z + uOut.z * r };
     nodes.push({ p: a, arrive: scale(uIn, dist(nodes.at(-1).p, a) / 2), leave: scale(uIn, r * 0.55) });
     nodes.push({ p: b, arrive: scale(uOut, r * 0.55), leave: scale(uOut, dist(b, points[i + 1]) / 2) });
   }
@@ -244,7 +304,64 @@ export function splinePath(points, { radius = 300 } = {}) {
       leave: ZERO,
     });
   }
+  redistributeZ(points, nodes);
   return nodes;
+}
+
+/**
+ * 圆角把路径在水平方向缩短了（直角处折线走 2r，圆弧只走 πr/2），
+ * 而 z 是按折线长度分配的 —— 拐弯处的爬升被压进更短的弧线里，坡度 0.65 涨到 0.92，
+ * 游戏直接报"太陡"。这里按**实际曲线**的水平弧长重分一次 z：弧长用弦长·(θ/2)/sin(θ/2) 计，
+ * 整条再拉伸回原总长（保证末端 z 还是端口高度），起点 z 不变。
+ */
+function redistributeZ(points, nodes) {
+  const hz = [0];
+  for (let i = 1; i < points.length; i++) {
+    const h = Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+    // 竖直段（竖管/竖井）水平不前进：按水平长度重分会把整根的爬升抹平，直接不动它
+    if (h < 0.5 * Math.hypot(h, points[i].z - points[i - 1].z)) return;
+    hz.push(hz[i - 1] + h);
+  }
+  const totalH = hz.at(-1);
+  if (!(totalH > 1) || nodes.length < 2) return;
+
+  const hs = [0];
+  for (let i = 1; i < nodes.length; i++) {
+    const a = nodes[i - 1];
+    const b = nodes[i];
+    const chord = Math.hypot(b.p.x - a.p.x, b.p.y - a.p.y);
+    const la = Math.hypot(a.leave.x, a.leave.y);
+    const lb = Math.hypot(b.arrive.x, b.arrive.y);
+    let k = 1;
+    if (la > 1e-6 && lb > 1e-6) {
+      const cos = (a.leave.x * b.arrive.x + a.leave.y * b.arrive.y) / (la * lb);
+      const th = Math.acos(Math.max(-1, Math.min(1, cos)));
+      if (th > 1e-3) k = th / 2 / Math.sin(th / 2);
+    }
+    hs.push(hs[i - 1] + chord * k);
+  }
+  const scale = totalH / hs.at(-1);
+
+  const zAt = (h) => {
+    let j = 1;
+    while (j < hz.length - 1 && hz[j] < h) j++;
+    const t = Math.max(0, Math.min(1, (h - hz[j - 1]) / Math.max(1e-6, hz[j] - hz[j - 1])));
+    return points[j - 1].z + (points[j].z - points[j - 1].z) * t;
+  };
+  for (let i = 0; i < nodes.length; i++) nodes[i].p = { ...nodes[i].p, z: zAt(hs[i] * scale) };
+  // 切线也要跟着改：原来切线的 z 分量按旧坡度算，比新的段内坡度陡，
+  // 样条在节点之间就会先冲高再回落，局部坡度照样爆表（实测 50 根报太陡）。
+  for (let i = 1; i < nodes.length; i++) {
+    const a = nodes[i - 1];
+    const b = nodes[i];
+    const hx = Math.hypot(b.p.x - a.p.x, b.p.y - a.p.y);
+    if (hx < 1e-6) continue;
+    const slope = (b.p.z - a.p.z) / hx;
+    const lz = Math.hypot(a.leave.x, a.leave.y);
+    if (lz > 1e-6) a.leave.z = slope * lz;
+    const az = Math.hypot(b.arrive.x, b.arrive.y);
+    if (az > 1e-6) b.arrive.z = slope * az;
+  }
 }
 
 function buildBelt(schema, sample, { path, serial }) {

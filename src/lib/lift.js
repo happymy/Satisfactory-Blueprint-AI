@@ -1,15 +1,14 @@
 // 垂直传送带升降机：跨层搬运。
 //
-// 两端是 ConveyorAny0（进）与 ConveyorAny1（出）：**进端在 actor 原点，出端在原点 + mTopTransform.Translation**
-// （真实样本 `1 冶炼器.sbp` 里进端接上游输出、出端接下游输入，两个方向都验证过）。
-// 端口（嘴）在端点前方：实测真实蓝图里机器端口比升降机原点沿朝向远 300 cm（Mk5 yaw0、Mk1 yaw180 各 100+ 例），
-// 这是波纹管伸出的长度；带子端点写在嘴的位置，方向与 yaw 一致。
+// 嘴的位置由真实样本反推（`1 冶炼器` / `tempz1` / `1234 2` / 本行基线，共 500+ 台）：
+//   · 嘴就在 actor 的竖轴上（**没有**水平偏移），z 分别是 origin.z 与 origin.z + mTopTransform.Translation.z；
+//   · `ConveyorAny0` 在 origin 端、`ConveyorAny1` 在顶端 —— 但 `mIsReversed`（下行）会把两者**对调**：
+//     倒置机的 ConveyorAny0 在顶端。按固定的“Any0 在下”接线，倒置机全错（实测 169 台带子悬空）。
 import { cloneSample } from './blueprint.js';
 
 const LIFT_PATH = (n) =>
   `/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk${n}/Build_ConveyorLiftMk${n}.Build_ConveyorLiftMk${n}_C`;
 
-export const MOUTH = 300; // 端点 → 嘴的水平距离
 export const PASSTHROUGH_PATH =
   '/Game/FactoryGame/Buildable/Factory/FoundationPassthrough/Build_FoundationPassthrough_Lift.Build_FoundationPassthrough_Lift_C';
 
@@ -64,7 +63,9 @@ export function buildLift(schema, { level, bottom, top, serial, yaw = 0, reverse
   }
 
   const facing = yawFacing(yaw);
-  const mouth = (p) => ({ x: p.x + facing.x * MOUTH, y: p.y + facing.y * MOUTH, z: p.z });
+  // 下行（mIsReversed）时高端是 ConveyorAny0：两端对调，位置不再加水平偏移
+  const head = reversed ? top : bottom;
+  const tail = reversed ? bottom : top;
 
   return {
     objects,
@@ -73,8 +74,8 @@ export function buildLift(schema, { level, bottom, top, serial, yaw = 0, reverse
     level,
     kind: 'lift',
     ports: {
-      inp: { name: 'ConveyorAny0', pos: mouth(bottom), dir: facing.dir },
-      out: { name: 'ConveyorAny1', pos: mouth({ ...top, z: bottom.z + dz }), dir: facing.dir },
+      inp: { name: 'ConveyorAny0', pos: { x: head.x, y: head.y, z: head.z }, dir: facing.dir },
+      out: { name: 'ConveyorAny1', pos: { x: tail.x, y: tail.y, z: tail.z }, dir: facing.dir },
     },
   };
 }
