@@ -73,7 +73,10 @@ export function makeGrid({ bounds, blocks = [], poles = [], cell = CELL }) {
   const iyOf = (y) => Math.round(y / cell);
 
   // 协商拥塞用的每格状态：usage = 本轮被几条线用，hist = 历次重叠累积。
+  // pad = 本轮被几条线的**两侧 1 m** 覆盖（带子宽 2 m）：只进代价，不算重叠，
+  // 否则垂直交叉点旁边那一格会被当成重叠，逼着线绕开交叉、反而撞出更多交叉。
   const usage = new Int16Array(nx * ny);
+  const pad = new Int16Array(nx * ny);
   const hist = new Int32Array(nx * ny);
   const stamp = new Int32Array(nx * ny);
 
@@ -290,7 +293,7 @@ export function makeGrid({ bounds, blocks = [], poles = [], cell = CELL }) {
 
   return {
     free, nearestFree, freeAhead, aheadFail, claim, claimRun, nodeSpot, block, cell1, ixOf, iyOf, bounds, blocked, ring, kind, at, nx, ny, minIx, minIy,
-    kindAt: (ix, iy) => (inside(ix, iy) ? kind[at(ix, iy)] : -1), KIND, usage, hist, stamp, cell,
+    kindAt: (ix, iy) => (inside(ix, iy) ? kind[at(ix, iy)] : -1), KIND, usage, pad, hist, stamp, cell,
   };
 }
 
@@ -331,7 +334,7 @@ function heap() {
 
 /** A*：两个栅格点之间，返回拐点折线（世界坐标）。线是软代价，机器是硬墙。 */
 export function routeCells(grid, s, t, { turnPenalty = 1.2, histW = 1, presW = 4, ringW = 6 } = {}) {
-  const { nx, minIx, minIy, blocked, ring, hist, usage } = grid;
+  const { nx, minIx, minIy, blocked, ring, hist, usage, pad } = grid;
   const key = (ix, iy) => ix - minIx + (iy - minIy) * nx;
   const size = nx * Math.max(1, grid.ny);
   const g = new Float64Array(size).fill(Infinity);
@@ -363,7 +366,7 @@ export function routeCells(grid, s, t, { turnPenalty = 1.2, histW = 1, presW = 4
       if (blocked[k] || done[k]) continue;
       // 转弯加代价：不加的话等代价路径会走成阶梯，带子碎成一片
       const turn = dirIn[cur.k] >= 0 && dirIn[cur.k] !== di ? turnPenalty : 0;
-      const ng = g[cur.k] + 1 + turn + hist[k] * histW + usage[k] * presW + (ring[k] ? ringW : 0);
+      const ng = g[cur.k] + 1 + turn + hist[k] * histW + usage[k] * presW + pad[k] * presW * 0.5 + (ring[k] ? ringW : 0);
       if (ng >= g[k] - 1e-9) continue;
       g[k] = ng;
       came[k] = cur.k;
@@ -403,6 +406,8 @@ export function orthoPath(grid, from, to, { lead = 3, ...cost } = {}) {
   const t = pick(to);
   // 两个口面对面、只隔 1~4 m（典型：机器出口 ↔ 旁边的合流器进口）：中间根本没有空格，
   // A* 起不了步，但游戏里这根带子就是直接连过去。沿直线查一下没穿机器本体就行。
+  // 实测给这条直线也加拥塞检查会更糟（带子 1435→1605 根、交叉 130→171）：
+  // 这类短接头本来就没地方绕，逼它绕只会绕到别人身上。
   const hop = facingHop(grid, from, to);
   if (hop) return hop;
   if (!s || !t) return null;
@@ -434,13 +439,28 @@ function facingHop(grid, from, to) {
  * 带子 2 m 宽、栅格 1 m，按"每格一条线"收口本来就是乐观估计，够用。
  */
 export function addUsage(grid, pts, stampId) {
-  const { usage, stamp, nx, ny, minIx, minIy } = grid;
+  const { usage, pad, stamp, nx, ny, minIx, minIy } = grid;
   const cell = grid.cell ?? 100;
   if (nx * ny !== usage.length) return;
+  // 带子宽 2 m：沿法线那一格也被它罩着。只记进 pad（纯代价），平行线自然会隔 2 m，
+  // 但垂直交叉不会因此被当成重叠。
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1];
     const b = pts[i];
-    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (cell / 2)));
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    let ox = 0;
+    let oy = 0;
+    if (len > 1e-6) {
+      let px = -(b.y - a.y) / len;
+      let py = (b.x - a.x) / len;
+      if (px < -1e-9 || (Math.abs(px) < 1e-9 && py < 0)) {
+        px = -px;
+        py = -py;
+      }
+      ox = Math.round(px);
+      oy = Math.round(py);
+    }
+    const n = Math.max(1, Math.ceil(len / (cell / 2)));
     for (let k = 0; k <= n; k++) {
       const t = k / n;
       const ix = Math.round((a.x + (b.x - a.x) * t) / cell);
@@ -450,6 +470,14 @@ export function addUsage(grid, pts, stampId) {
       if (stamp[idx] === stampId) continue;
       stamp[idx] = stampId;
       usage[idx]++;
+      // 带子宽 2 m：法线那一格也算它的占位。实测两侧都标会让线到处绕：
+      // 带子 1435→1605 根、交叉 130→171，只换来 1 m 平行线 38→33 处，不值。
+      // 只标一侧（方向无关，固定取法线正方向），另一侧靠 usage 兜着。
+      const x = ix + ox;
+      const y = iy + oy;
+      if (ox || oy) {
+        if (x >= minIx && y >= minIy && x < minIx + nx && y < minIy + ny) pad[x - minIx + (y - minIy) * nx]++;
+      }
     }
   }
 }
@@ -494,6 +522,7 @@ export function negotiate(grid, nets, { rounds = 10, turnPenalty = 1.2, histW = 
   let id = 0;
   for (let round = 0; round < rounds; round++) {
     grid.usage.fill(0);
+    grid.pad.fill(0);
     const paths = [];
     for (const n of nets) {
       const p = orthoPath(grid, n.from, n.to, { lead: n.lead, turnPenalty, histW, presW });
@@ -509,6 +538,7 @@ export function negotiate(grid, nets, { rounds = 10, turnPenalty = 1.2, histW = 
   }
   // 把最优解重新记进 usage，后面的批次（低层/短跳）会按代价让开
   grid.usage.fill(0);
+  grid.pad.fill(0);
   for (const p of best.paths) if (p) addUsage(grid, p, ++id);
   return best;
 }

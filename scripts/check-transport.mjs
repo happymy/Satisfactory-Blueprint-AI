@@ -2,6 +2,7 @@
 // 用法: node scripts/check-transport.mjs tmp/gen/nuke.sbp
 import fs from 'node:fs';
 import { Parser } from '@etothepii/satisfactory-file-parser';
+import { findBeltOverlaps } from '../src/lib/belt.js';
 
 const file = process.argv[2] ?? 'tmp/gen/nuke.sbp';
 const di = process.argv.indexOf('--diff');
@@ -404,3 +405,55 @@ for (const o of bp.objects) {
 }
 console.log(`[升降机嘴] ${liftBad} 处（>250 cm）`);
 for (const w of liftWorst.sort((a, b) => b.d - a.d).slice(0, 6)) console.log(`  ${w.n} ↔ ${w.pn} 偏差 ${Math.round(w.d)} cm`);
+
+// ---- 7) 升降机竖轴：井道（原点↔顶端之间）被别的带子/管道横穿 —— 游戏里那根竖管是实体
+const shafts = [];
+for (const o of bp.objects) {
+  if (!/ConveyorLiftMk/.test(o.typePath ?? '')) continue;
+  const t = o.transform.translation;
+  const top = o.properties?.mTopTransform?.value?.properties?.Translation?.value ?? { x: 0, y: 0, z: 0 };
+  const r = rot(o.transform.rotation, top);
+  shafts.push({ name: o.instanceName, x: t.x, y: t.y, zlo: Math.min(t.z, t.z + r.z), zhi: Math.max(t.z, t.z + r.z) });
+}
+const SCELL = 200;
+const sBuckets = new Map();
+for (const s of shafts) {
+  const k = `${Math.floor(s.x / SCELL)},${Math.floor(s.y / SCELL)}`;
+  if (!sBuckets.has(k)) sBuckets.set(k, []);
+  sBuckets.get(k).push(s);
+}
+let shaftBad = 0;
+const shaftWorst = [];
+for (const it of items) {
+  let n = 0;
+  let hitShaft = null;
+  for (const p of it.curve) {
+    const cx = Math.floor(p.x / SCELL);
+    const cy = Math.floor(p.y / SCELL);
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++) {
+        for (const s of sBuckets.get(`${cx + dx},${cy + dy}`) ?? []) {
+          if (p.z < s.zlo + 60 || p.z > s.zhi - 60) continue;
+          if (Math.hypot(p.x - s.x, p.y - s.y) >= 100) continue;
+          // 自己连着的升降机不算（带子本来就从它的嘴里出来）
+          if (it.linked.some((c) => c.startsWith(s.name + '.'))) continue;
+          n++;
+          hitShaft ??= s;
+        }
+      }
+  }
+  if (n) {
+    shaftBad++;
+    shaftWorst.push({ n, it: it.o.instanceName.split('.').pop(), s: hitShaft.name.split('.').pop() });
+  }
+}
+console.log(`[竖轴被穿] ${shaftBad} 根带子/管道（离升降机竖轴 <100 cm 且高度在井道内）`);
+for (const w of shaftWorst.sort((a, b) => b.n - a.n).slice(0, 6)) console.log(`  #${w.it} × 升降机 #${w.s}：${w.n} 个采样点`);
+
+// ---- 8) 并排侵占：同高度平行段横向间距 <200 cm（带子宽 200，再近就压上了）
+const beltObjs = items.filter((i) => i.kind === 'belt').map((i) => ({ className: cls(i.o), instanceName: i.o.instanceName, objects: [i.o] }));
+// 只比同一平面：相邻两档差 80 cm，是刻意分层，不算侵占（zTol 120 会把它们算进来）
+const side = findBeltOverlaps(beltObjs, { pad: 200, zTol: 40 });
+const hard = side.filter((s) => Number(/只差 (-?\d+)/.exec(s)?.[1] ?? 999) < 100).length;
+console.log(`[并排侵占] ${side.length} 处（横向 <200 cm 且同向重叠；其中 <100 cm 硬压 ${hard} 处）`);
+for (const s of side.slice(0, 6)) console.log(`  ${s}`);

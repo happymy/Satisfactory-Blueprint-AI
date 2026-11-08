@@ -20,7 +20,7 @@
 //     一条管线一个口，按物料分组排队，方便从外面接。
 import fs from 'node:fs';
 import { cloneSample } from './blueprint.js';
-import { addBelts, rotateXY, sampleSpline, splinePath, splitPolyline } from './belt.js';
+import { addBelts, rotateXY } from './belt.js';
 import { addPipes } from './pipe.js';
 import { buildLift, pickLiftLevel, placePassthrough, setLiftPassthroughs } from './lift.js';
 import { collectPorts, MERGER_PATH, SPLITTER_PATH } from './ports.js';
@@ -38,8 +38,10 @@ const FLUIDS = new Set([
 // 档间只差 80 cm：8 m 宽的带子抬 80 cm 只要 1.6 m 平段（26.5°，游戏上限 35°），
 // 实测参考蓝图 tempz1 的带子层间距就是 0.6~0.8 m。80 > 审计的 60 cm 判据，交叉不会被算成碰撞。
 const BANDS = [0, 80, 160]; // 三档（值是档高，栅格每档一张；档 0 的栅格留着当"整层地形"用）
-const RAMP = 160; // 抬一档所需的水平长度（80/160 = 26.5°）
 const NEGOTIATE_ROUNDS = 25;
+// 转弯代价：等代价时 A* 会走成阶梯，一段 10 m 的路能拐 6 次、碎成 7 根带子。
+// 抬高转弯代价，路径自然变成"长直段 + 少数拐角"，横平竖直也才看得过去。
+const TURN_PENALTY = 8;
 // 已被别的线占的格子值多少「绕路」：原来 4，绕 4 格就宁可直接穿过去，
 // 实测同 band 残重叠 711 格（同平面 XY 重叠 = 实打实的穿模）。
 const PRES_W = 30;
@@ -143,8 +145,8 @@ const boxOf = (o, machineByPath, grow = 100) => {
  */
 // 33° → 28°：圆角把直角切成圆弧后，坡上那一段的水平投影缩短到 1/1.27，
 // 局部坡度会涨到名义值的 1.27 倍（0.65 实测 0.83，游戏报"太陡"）。0.5×1.27 = 0.63 留余量。
-const SLOPE = 0.5;
 const MIN_STEP = 100; // 段短于 1 m 时游戏会改写走向
+const VSTEP_MIN = 150; // 竖直段两侧至少留的直段（升降机要落在直段中间）
 
 /** 去掉“近重合 + 近共线”的中间点：否则高度只能在这几厘米里完成，坡度必然爆表。 */
 const cleanPath = (pts) => {
@@ -165,248 +167,233 @@ const cleanPath = (pts) => {
   return out;
 };
 
-// 交叉驼峰：两条同高度的线在 XY 相交时，抬其中一条 +80 cm（前后各留 0.65 的引坡）。
-// 只改一条线的局部折线，比整条换平面省长度，游戏里就是一座小桥。
-//
-// 判定必须落在**真实曲线**上：圆角会把直角切掉 1 m 多，控制点之间并不相交，
-// 曲线却真的撞上了（实测折线上 0 处、曲线上 130 处）。
-const HUMP_H = 80;
-const HUMP_FLAT = 100;
-// 引坡平均坡度留足余量：样条在坡底/坡顶会冲高，实测平均 0.5 的引坡峰值 0.58，仍低于 35°。
-const HUMP_SLOPE = 0.5;
-const HUMP_RAMP = Math.ceil(HUMP_H / HUMP_SLOPE) + 30;
+// 交叉驼峰：两条同高度的线在 XY 相交时，把其中一条抬起来 —— 抬升与落下都是**竖直段**
+// （带子 = 升降机、管道 = 竖管），中间是一段平顶，游戏里就是一座"门"形小桥。
+// 抬升高度取 240：巡航平面都是 80 的整数倍，240 离任何一条巡航平面都 ≥ 80（审计判据 60）。
+const HUMP_H = 240;
+const HUMP_HALF = 200; // 平顶半宽：游戏最小转弯半径 2 m，桥面至少留两个 2 m 才像样
+const HUMP_ROOM = 200; // 竖直段到直段端头的净距
+
+/** 折线里的水平直段（竖直段跳过）。 */
+const runsOf = (points) => {
+  const out = [];
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1];
+    const b = points[i];
+    if (Math.hypot(b.x - a.x, b.y - a.y) < 1) continue;
+    if (Math.abs(b.z - a.z) > 1) continue;
+    out.push({ a, b, i });
+  }
+  return out;
+};
+
+const segCross = (A, B) => {
+  const cross = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  const x1 = cross(A.a, A.b, B.a);
+  const x2 = cross(A.a, A.b, B.b);
+  const x3 = cross(B.a, B.b, A.a);
+  const x4 = cross(B.a, B.b, A.b);
+  if (!(x1 * x2 < 0 && x3 * x4 < 0)) return null;
+  const den = (A.b.x - A.a.x) * (B.b.y - B.a.y) - (A.b.y - A.a.y) * (B.b.x - B.a.x);
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((B.a.x - A.a.x) * (B.b.y - B.a.y) - (B.a.y - A.a.y) * (B.b.x - B.a.x)) / den;
+  return { x: A.a.x + (A.b.x - A.a.x) * t, y: A.a.y + (A.b.y - A.a.y) * t, t };
+};
+
+/**
+ * 在 link 的交叉点 at 处塞一座"门"形驼峰：
+ *   …平走(z) → 竖升(z+H) → 平顶(z+H) → 竖降(z) → 平走(z)…
+ * 只在交叉点所在的水平直段里插；两侧净距不够就放弃（换另一条线抬）。
+ */
+function insertHump(link, at) {
+  const P = link.points;
+  for (let i = 1; i < P.length; i++) {
+    const a = P[i - 1];
+    const b = P[i];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 1 || Math.abs(b.z - a.z) > 1) continue;
+    const t = ((at.x - a.x) * dx + (at.y - a.y) * dy) / (len * len);
+    if (t <= 0 || t >= 1) continue;
+    if (Math.hypot(at.x - (a.x + dx * t), at.y - (a.y + dy * t)) > 2) continue;
+    const u = len * t;
+    if (u < HUMP_HALF + HUMP_ROOM || len - u < HUMP_HALF + HUMP_ROOM) return false;
+    const ux = dx / len;
+    const uy = dy / len;
+    const p = (d, z) => ({ x: a.x + ux * d, y: a.y + uy * d, z });
+    P.splice(
+      i,
+      0,
+      p(u - HUMP_HALF, a.z),
+      p(u - HUMP_HALF, a.z + HUMP_H),
+      p(u + HUMP_HALF, a.z + HUMP_H),
+      p(u + HUMP_HALF, a.z),
+    );
+    return true;
+  }
+  return false;
+}
+
+/** 同高度（z 差 ≤60）、XY 相交的两条水平直段。 */
+function findCrossings(links) {
+  const runs = [];
+  for (const l of links) if (l.points?.length >= 2) for (const r of runsOf(l.points)) runs.push({ ...r, l });
+  const out = [];
+  for (let i = 0; i < runs.length; i++)
+    for (let j = i + 1; j < runs.length; j++) {
+      const A = runs[i];
+      const B = runs[j];
+      if (A.l === B.l) continue;
+      if (Math.abs(A.a.z - B.a.z) > 60) continue;
+      const at = segCross(A, B);
+      if (at) out.push({ A, B, at });
+    }
+  return out;
+}
 
 function addCrossingHumps(links) {
-  const usable = links.filter((l) => l.points?.length >= 2);
-  const curves = new Map();
-  // 必须按**出厂时的切段方式**采样：addBelts 会先 dedupe、削掉两端 <50 cm 的尾巴，
-  // 再按单根上限切成几段、每段各自 splinePath。少算这几步就会漏掉切段处的拐角交叉
-  // （实测驼峰后自查剩 19 处，审计却还有 39 处）。
-  const rebuild = (l) => {
-    const pts = dedupe(l.points);
-    while (pts.length > 2 && Math.hypot(pts.at(-1).x - pts.at(-2).x, pts.at(-1).y - pts.at(-2).y) < 50) pts.splice(-2, 1);
-    while (pts.length > 2 && Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) < 50) pts.splice(1, 1);
-    curves.set(
-      l,
-      // 管子出厂时圆角半径是 200（pipe.js），带子是默认 300 —— 半径不同、拐角形状就不同
-      splitPolyline(pts, undefined, { corners: false }).map((p) => sampleSpline(splinePath(p, { radius: l.kind === 'pipe' ? 200 : 300 }), 50)),
-    );
-  };
-  for (const l of usable) rebuild(l);
-
-  const detect = () => {
-    const segs = [];
-    const buckets = new Map();
-    for (const l of usable) {
-      for (const pts of curves.get(l)) {
-        for (let i = 1; i < pts.length; i++) {
-          const a = pts[i - 1];
-          const b = pts[i];
-          const idx = segs.length;
-          segs.push({ a, b, l });
-          for (let x = Math.floor(Math.min(a.x, b.x) / 500); x <= Math.floor(Math.max(a.x, b.x) / 500); x++)
-            for (let y = Math.floor(Math.min(a.y, b.y) / 500); y <= Math.floor(Math.max(a.y, b.y) / 500); y++) {
-              const k = `${x},${y}`;
-              let list = buckets.get(k);
-              if (!list) buckets.set(k, (list = []));
-              list.push(idx);
-            }
-        }
-      }
-    }
-    const out = [];
-    const seen = new Set();
-    const cross = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
-    for (const list of buckets.values()) {
-      for (let i = 0; i < list.length; i++)
-        for (let j = i + 1; j < list.length; j++) {
-          const ia = list[i];
-          const ib = list[j];
-          const key = ia < ib ? `${ia},${ib}` : `${ib},${ia}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          const A = segs[ia];
-          const B = segs[ib];
-          if (A.l === B.l) continue;
-          if (Math.abs(A.a.z - B.a.z) > 60 || Math.abs(A.b.z - B.b.z) > 60) continue;
-          const x1 = cross(A.a, A.b, B.a);
-          const x2 = cross(A.a, A.b, B.b);
-          const x3 = cross(B.a, B.b, A.a);
-          const x4 = cross(B.a, B.b, A.b);
-          if (!(x1 * x2 < 0 && x3 * x4 < 0)) continue;
-          const den = (A.b.x - A.a.x) * (B.b.y - B.a.y) - (A.b.y - A.a.y) * (B.b.x - B.a.x);
-          const tp = ((B.a.x - A.a.x) * (B.b.y - B.a.y) - (B.a.y - A.a.y) * (B.b.x - B.a.x)) / den;
-          const at = { x: A.a.x + (A.b.x - A.a.x) * tp, y: A.a.y + (A.b.y - A.a.y) * tp };
-          // 接缝不算交叉：同一条链里两根带子首尾相接，交点落在共用的端点上
-          const nearEnd = (s) => Math.hypot(at.x - s.a.x, at.y - s.a.y) < 5 || Math.hypot(at.x - s.b.x, at.y - s.b.y) < 5;
-          if (nearEnd(A) || nearEnd(B)) continue;
-          out.push({ A, B, at });
-        }
-    }
-    return out;
-  };
-
-  // 把驼峰塞进折线：按**折线弧长**切出「引坡—平顶—引坡」四段，平顶罩住交叉点。
-  // 早先只往“最近的那一段直线”里塞，可交叉点常常正好落在拐角上（实测剩下的 37 处
-  // 全在离采样段端点 5~28 cm 处 = 拐角圆弧上），那段放不下引坡就放弃了。
-  // 按弧长切就能让平顶跨过拐角：拐角处先抬到顶、转过弯再降下来，游戏里照样是座小桥。
-  const insertHump = (link, at) => {
-    const pts = link.points;
-    if (pts.length < 2) return false;
-    const cum = [0];
-    for (let i = 1; i < pts.length; i++)
-      cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
-    const total = cum.at(-1);
-    let best = null;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i];
-      const b = pts[i + 1];
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const len = Math.hypot(dx, dy);
-      if (len < 1) continue;
-      const t = Math.max(0, Math.min(1, ((at.x - a.x) * dx + (at.y - a.y) * dy) / (len * len)));
-      const d = Math.hypot(at.x - (a.x + dx * t), at.y - (a.y + dy * t));
-      if (!best || d < best.d) best = { i, t, d };
-    }
-    if (!best || best.d > 400) return false;
-    const uAt = cum[best.i] + best.t * (cum[best.i + 1] - cum[best.i]);
-    const half = HUMP_FLAT / 2;
-    const u1 = uAt - half - HUMP_RAMP;
-    const u4 = uAt + half + HUMP_RAMP;
-    if (u1 < 0 || u4 > total) return false; // 交叉点贴着链路尽头，抬不起来
-    const lift = (u) =>
-      u <= u1 || u >= u4 ? 0 : u < uAt - half ? (u - u1) / HUMP_RAMP : u <= uAt + half ? 1 : (u4 - u) / HUMP_RAMP;
-    // 断点离已有点太近（<60 cm）就并到那个点上，否则又造出一堆残段
-    const us = [...cum];
-    for (const u of [u1, uAt - half, uAt + half, u4]) if (!us.some((v) => Math.abs(v - u) < 60)) us.push(u);
-    us.sort((a, b) => a - b);
-    const pointAt = (u) => {
-      let j = 1;
-      while (j < cum.length - 1 && cum[j] < u) j++;
-      const seg = cum[j] - cum[j - 1];
-      const t = seg < 1e-6 ? 0 : (u - cum[j - 1]) / seg;
-      const a = pts[j - 1];
-      const b = pts[j];
-      return {
-        x: a.x + (b.x - a.x) * t,
-        y: a.y + (b.y - a.y) * t,
-        z: a.z + (b.z - a.z) * t + HUMP_H * lift(u),
-      };
-    };
-    const lifts = us.map(lift);
-    link.points = us.map(pointAt);
-    // 叠桥会变成 160 cm 的陡坡（实测 16 根报太陡）：生成后自查一遍坡度，超了就整座撤回。
-    // 只看驼峰改过的那几段 —— 原来的折线自己就陡的地方不该赖到驼峰头上。
-    for (let i = 1; i < link.points.length; i++) {
-      if (lifts[i] === 0 && lifts[i - 1] === 0) continue;
-      const a = link.points[i - 1];
-      const b = link.points[i];
-      const dh = Math.hypot(b.x - a.x, b.y - a.y);
-      if (dh > 1 && Math.abs(b.z - a.z) / dh > 0.55) {
-        link.points = pts;
-        return false;
-      }
-    }
-    return true;
-  };
-
-  let before = 0;
+  const before = findCrossings(links).length;
   let made = 0;
   for (let round = 0; round < 8; round++) {
-    const found = detect();
-    if (!round) before = found.length;
+    const found = findCrossings(links);
     if (!found.length) break;
-    // 同一轮里两座桥要隔开（叠在一起就是 160 cm 陡坡）；跨轮的叠桥由生成后的坡度自查兜住
-    const recent = new Map();
     let fixed = 0;
     for (const c of found) {
-      const room = (s) => Math.min(Math.hypot(c.at.x - s.a.x, c.at.y - s.a.y), Math.hypot(c.at.x - s.b.x, c.at.y - s.b.y));
-      for (const s of [c.A, c.B].sort((x, y) => room(y) - room(x))) {
-        const list = recent.get(s.l) ?? [];
-        if (list.some((p) => Math.hypot(p.x - c.at.x, p.y - c.at.y) < 400)) continue;
+      // 抬"直段更长"的那条：竖直段要落在直段中间
+      const room = (s) =>
+        Math.min(Math.hypot(c.at.x - s.a.x, c.at.y - s.a.y), Math.hypot(c.at.x - s.b.x, c.at.y - s.b.y));
+      const order = room(c.B) > room(c.A) ? [c.B, c.A] : [c.A, c.B];
+      for (const s of order) {
         if (!insertHump(s.l, c.at)) continue;
-        list.push(c.at);
-        recent.set(s.l, list);
-        fixed++;
-        made++;
+        s.l.humped = true;
+        fixed += 1;
+        made += 1;
         break;
       }
     }
-    for (const l of usable) rebuild(l);
     if (!fixed) break;
   }
-  const left = detect();
-  if (process.env.HUMP_DEBUG) {
-    for (const c of left) {
-      const room = (s) => Math.min(Math.hypot(c.at.x - s.a.x, c.at.y - s.a.y), Math.hypot(c.at.x - s.b.x, c.at.y - s.b.y));
-      console.error(
-        `  剩 ${c.A.l.kind ?? '?'}×${c.B.l.kind ?? '?'} @(${Math.round(c.at.x)},${Math.round(c.at.y)}) z${Math.round(c.A.a.z)} 端点距 ${Math.round(room(c.A))}/${Math.round(room(c.B))} 段数 ${c.A.l.points.length}/${c.B.l.points.length}`,
-      );
-    }
-  }
-  return { before, made, after: left.length };
+  return { before, made, after: findCrossings(links).length };
 }
 
-const profilePath = (pts, z0, z1, planeX, planeY) => {
+/** 驼峰塞不下的交叉：把整条线抬到 plane+240（竖段位置不变，只改高度）。 */
+function shiftCrossings(links) {
+  let moved = 0;
+  for (let round = 0; round < 4; round++) {
+    const found = findCrossings(links);
+    if (!found.length) break;
+    let fixed = 0;
+    for (const c of found) {
+      for (const l of [c.A.l, c.B.l]) {
+        if (!l.raw || l.humped || l.shifted) continue;
+        const p = stairPath(l.raw, l.z0, l.z1, l.px + HUMP_H, l.py + HUMP_H);
+        if (!p) continue;
+        l.points = p;
+        l.shifted = true;
+        fixed += 1;
+        moved += 1;
+        break;
+      }
+    }
+    if (!fixed) break;
+  }
+  return moved;
+}
+
+/**
+ * 折线 → 带高度：**每段按自己的方向挑巡航平面**（沿 X 的段走 px、沿 Y 的段走 py），
+ * 方向变了就在拐角前用一段竖直跳换平面。这样任意两条垂直相交的线永远差 80 cm，
+ * 不会出现"同一高度交叉"。
+ * 竖直段只能落在水平直段中间（两侧各留 VSTEP_MIN）：升降机两个嘴在同一根竖轴上，
+ * 上下两截带子必须沿同一条直线进出。段太短放不下就留在这个平面，下一段再换。
+ */
+const stairPath = (pts, z0, z1, px, py) => {
   const P = cleanPath(pts);
   if (P.length < 2) return null;
   const lens = P.slice(1).map((b, i) => Math.hypot(b.x - P[i].x, b.y - P[i].y));
-  const total = lens.reduce((a, b) => a + b, 0);
-  if (total < 1) return null;
-  // 整条直线斜接：拐角处高度连续，坡度只看总长（够长才合法）
-  const linear = () => {
-    if (Math.abs(z1 - z0) > SLOPE * total) return null;
-    let acc = 0;
-    return P.map((p, i) => {
-      if (i) acc += lens[i - 1];
-      return { x: p.x, y: p.y, z: i === P.length - 1 ? z1 : z0 + ((z1 - z0) * acc) / total };
-    });
+  const n = lens.length;
+  if (lens.reduce((a, b) => a + b, 0) < 1) return null;
+  const startD = [];
+  let acc = 0;
+  for (let i = 0; i < n; i++) {
+    startD.push(acc);
+    acc += lens[i];
+  }
+  const total = acc;
+  const at = (d) => {
+    let a = 0;
+    for (let i = 0; i < n; i++) {
+      if (a + lens[i] >= d - 1e-6 || i === n - 1) {
+        const t = lens[i] < 1e-6 ? 0 : (d - a) / lens[i];
+        return { x: P[i].x + (P[i + 1].x - P[i].x) * t, y: P[i].y + (P[i + 1].y - P[i].y) * t };
+      }
+      a += lens[i];
+    }
+    return { x: P.at(-1).x, y: P.at(-1).y };
   };
-  if (!planeX) return linear();
-  // 单段路径也要能"爬上去、平走、落回来"：原来 last 恒为 true，plane 参数完全无效，
-  // 两点直线全部贴在端口高度上，和另一档的线在同一 XY 撞成穿模（实测 160 处交叉全是这种）。
-  if (P.length === 2) {
-    const a = P[0];
-    const b = P[1];
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const top = Math.abs(dx) >= Math.abs(dy) ? planeX : planeY;
-    const need = Math.abs(top - z0) / SLOPE;
-    const back = Math.abs(z1 - top) / SLOPE;
-    if (need >= MIN_STEP && back >= MIN_STEP && need + back + 2 * MIN_STEP <= total) {
-      const at = (t) => ({ x: a.x + dx * t, y: a.y + dy * t });
-      return [
-        { x: a.x, y: a.y, z: z0 },
-        { ...at(need / total), z: top },
-        { ...at((total - back) / total), z: top },
-        { x: b.x, y: b.y, z: z1 },
-      ];
+  const steps = [];
+  let h = z0;
+  let last = -1e9; // 上一个竖直段的弧长位置
+  const put = (d, to) => {
+    steps.push({ d, from: h, to });
+    h = to;
+    last = d;
+  };
+  const room = (d) => d >= last + VSTEP_MIN;
+  for (let i = 0; i < n; i++) {
+    // 最后一段直接贴目标高度（进端口），不在这一段里抬
+    const alongX = Math.abs(P[i + 1].x - P[i].x) >= Math.abs(P[i + 1].y - P[i].y);
+    const want = i === n - 1 ? z1 : Math.max((alongX ? px : py) || px || py || 0, z0, z1);
+    if (Math.abs(want - h) < 1) continue;
+    // 抬/落在段尾前 VSTEP_MIN（拐角本身就在新平面上）；首段抬早一点，别贴着端口高度跑长路
+    const dEnd = startD[i] + lens[i] - VSTEP_MIN;
+    const dStart = startD[i] + VSTEP_MIN;
+    const opts = i === 0 ? [dStart, dEnd] : [dEnd, dStart];
+    for (const d of opts) {
+      if (d <= startD[i] + 1 || d >= startD[i] + lens[i] - 1 || !room(d)) continue;
+      put(d, want);
+      break;
     }
-    return linear();
   }
-  const out = [{ x: P[0].x, y: P[0].y, z: z0 }];
+  // 收尾：落到目标端口高度。优先落在最后一段的段尾前；塞不下就落在段尾（= 端口正上方，
+  // 升降机直接竖到端口）——否则带子会悬在巡航平面上，接不上端口（实测 7 处差 4.6~23.8 m）。
+  if (Math.abs(z1 - h) > 1) {
+    for (let i = n - 1; i >= 0 && Math.abs(z1 - h) > 1; i--) {
+      const end = startD[i] + lens[i];
+      for (const d of [end - VSTEP_MIN, startD[i] + VSTEP_MIN, end, startD[i]]) {
+        if (d < startD[i] - 1 || d > end + 1 || !room(d)) continue;
+        put(d, z1);
+        break;
+      }
+    }
+  }
+  const out = [];
+  const emit = (p, z) => {
+    const lastP = out.at(-1);
+    if (lastP && Math.hypot(p.x - lastP.x, p.y - lastP.y) < 1e-6 && Math.abs(z - lastP.z) < 1e-6) return;
+    out.push({ x: p.x, y: p.y, z });
+  };
+  let si = 0;
   let z = z0;
-  for (let i = 0; i < lens.length; i++) {
-    const a = P[i];
-    const b = P[i + 1];
-    const len = lens[i];
-    const last = i === lens.length - 1;
-    const top = last ? z1 : Math.abs(b.x - a.x) >= Math.abs(b.y - a.y) ? planeX : planeY;
-    const need = Math.abs(top - z) / SLOPE; // 走完这个高差需要的水平长度
-    if (need > len) {
-      // 这一段放不下：能爬多少爬多少，下一段接着爬（坡度仍然合法）
-      if (last) return linear();
-      z += Math.sign(top - z) * SLOPE * len;
-      out.push({ x: b.x, y: b.y, z });
-      continue;
+  const flush = (d) => {
+    while (si < steps.length && steps[si].d <= d + 1e-6) {
+      const s = steps[si];
+      si += 1;
+      emit(at(s.d), s.from);
+      emit(at(s.d), s.to);
+      z = s.to;
     }
-    z = top;
-    // 只在两侧都还留得下 1 m 时才插坡脚点：否则会切出 20~30 cm 的短段（游戏不认）
-    if (need >= MIN_STEP && len - need >= MIN_STEP)
-      out.push({ x: a.x + ((b.x - a.x) * need) / len, y: a.y + ((b.y - a.y) * need) / len, z });
-    out.push({ x: b.x, y: b.y, z });
+  };
+  emit(P[0], z0);
+  flush(0);
+  let d = 0;
+  for (let i = 1; i < P.length; i++) {
+    d += lens[i - 1];
+    flush(d);
+    emit(P[i], z);
   }
+  flush(total);
   return out;
 };
 
@@ -537,10 +524,23 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
     if (g.freeAhead(p.pos, p.facing, { lead: 1, self: p.host?.instanceName ?? null })) return 1;
     return -1;
   };
+  // 端口挑法：先看"口外通不通"（lead 3 > 1 > 堵），再挑**离块两侧（±Y 边）最近**的那个 ——
+  // 块与块在 X 方向紧贴，只有 ±Y 面朝走廊，中间的口出来就是隔壁块的机器。
+  const edgeDist = (e, p) => {
+    const b = e.bounds;
+    if (!b) return 0;
+    return Math.min(Math.abs(p.pos.y - b.minY), Math.abs(p.pos.y - b.maxY));
+  };
   const pick = (e, list) => {
     if (!list?.length) return null;
-    for (let i = list.length - 1; i >= 0; i--) if (mouthLead(e, list[i]) === 3) return list.splice(i, 1)[0];
-    for (let i = list.length - 1; i >= 0; i--) if (mouthLead(e, list[i]) === 1) return list.splice(i, 1)[0];
+    const ranked = list
+      .map((p, i) => ({ p, i, lead: mouthLead(e, p), edge: edgeDist(e, p) }))
+      .filter((r) => r.lead > 0)
+      .sort((a, b) => b.lead - a.lead || a.edge - b.edge);
+    if (ranked.length) {
+      list.splice(ranked[0].i, 1);
+      return ranked[0].p;
+    }
     const p = list.pop();
     if (process.env.PORT_DEBUG) console.error(`PORT_FALLBACK ${e.step.item} ${p.name} host ${String(p.host?.instanceName).split('.').pop()} ${grids[e.layer]?.base ? grids[e.layer].base.aheadFail.why : ''}`);
     return p;
@@ -1130,8 +1130,6 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
   }
 
   const straightOf = (a, b) => Math.hypot(b.pos.x - a.pos.x, b.pos.y - a.pos.y);
-  const pathLen = (pts) =>
-    pts ? pts.slice(1).reduce((n, p, i) => n + Math.hypot(p.x - pts[i].x, p.y - pts[i].y), 0) : 0;
   // 每一层先算一个"最高端口"，巡航平面从它往上一档一档排：
   //   plane(li, band) = 层底 + ceil((最高端口-层底)/80)*80 + band*80
   // 同一层同一档的线全落在同一平面上，两条线只要 XY 相交就一定差 80 cm（审计判据 60 cm）。
@@ -1158,6 +1156,25 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
     const dy = Math.abs(b.pos.y - a.pos.y);
     return dx >= dy ? 1 : 2;
   };
+  // 端口格是禁区：另一条线正好压在这个口上，两根带子就在同一高度撞在一起
+  // （实测 713 处这种 T 形重叠）。用 hist 加一笔软代价（不走 usage：它每轮清零），
+  // A* 会主动绕开，绕不开也不会因此断链。
+  for (const e of entries) {
+    const g = grids[e.layer];
+    if (!g) continue;
+    const c = portCache.get(e);
+    for (const p of [...c.solidIn, ...c.solidOut, ...c.fluidIn, ...c.fluidOut]) {
+      for (const band of g.bands) {
+        const ix = band.ixOf(p.pos.x);
+        const iy = band.iyOf(p.pos.y);
+        if (ix < band.minIx || iy < band.minIy || ix >= band.minIx + band.nx || iy >= band.minIy + band.ny) continue;
+        band.hist[band.at(ix, iy)] += 4;
+      }
+    }
+  }
+
+  // 按档分栅格：同一档的线才争用（同档同平面，共格=真重叠）；不同档差 80 cm，
+  // 竖直交叉是允许的，不参与争用。实测合成一张栅格反而更差（交叉 51 → 96）。
   const byGrid = new Map();
   for (const j of jobs) {
     for (const leg of j.legs) {
@@ -1168,22 +1185,70 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
       byGrid.get(key).push(leg);
     }
   }
-  for (const [key, legs] of byGrid) {
-    const [li, band] = key.split('|').map(Number);
-    const grid = grids[li]?.bands[band];
-    if (!grid) continue;
-    legs.sort((a, b) => straightOf(a.from, a.to) - straightOf(b.from, b.to));
-    const res = negotiate(
-      grid,
-      legs.map((l) => ({ from: l.from, to: l.to, lead: l.lead })),
-      { rounds: NEGOTIATE_ROUNDS, presW: PRES_W },
-    );
-    legs.forEach((l, i) => (l.pts = res.paths[i]));
-    out.stats.overlap = (out.stats.overlap ?? 0) + res.over;
-    if (process.env.ROUTE_DEBUG) {
-      const failed = res.paths.filter((p) => !p).length;
-      console.error(`  L${li} band${band}：${legs.length} 条，残重叠 ${res.over}，没路径 ${failed}，栅格 ${grid.nx}x${grid.ny}`);
+  const routeAll = () => {
+    for (const [key, legs] of byGrid) {
+      const [li, band] = key.split('|').map(Number);
+      const grid = grids[li]?.bands[band];
+      if (!grid) continue;
+      legs.sort((a, b) => straightOf(a.from, a.to) - straightOf(b.from, b.to));
+      const res = negotiate(
+        grid,
+        legs.map((l) => ({ from: l.from, to: l.to, lead: l.lead })),
+        { rounds: NEGOTIATE_ROUNDS, presW: PRES_W, turnPenalty: TURN_PENALTY },
+      );
+      legs.forEach((l, i) => (l.pts = res.paths[i]));
+      out.stats.overlap = (out.stats.overlap ?? 0) + res.over;
+      if (process.env.ROUTE_DEBUG) {
+        const failed = res.paths.filter((p) => !p).length;
+        console.error(`  L${li} band${band}：${legs.length} 条，残重叠 ${res.over}，没路径 ${failed}，栅格 ${grid.nx}x${grid.ny}`);
+      }
     }
+  };
+  routeAll();
+  // 升降机井道是实体，别的线不能横穿。竖段位置只有布完才定，所以走第二遍：
+  // 把上一遍算出的竖轴格加成软障碍（hist），再重布一次 —— 井道不会被穿，自己的线照样过。
+  // 一遍不够：重布后竖段会挪位置，新井道又没人避。反复三轮，旧的也一直记着。
+  for (let pass = 0; pass < 3; pass++) {
+    const shaftCells = new Map();
+    for (const j of jobs) {
+      for (const leg of j.legs) {
+        if (!leg.pts) continue;
+        const p = planeOf(leg.li, leg.band);
+        const z = stairPath(leg.pts, leg.from.pos.z, leg.to.pos.z, p, p);
+        if (!z) continue;
+        for (let i = 1; i < z.length; i++) {
+          if (Math.hypot(z[i].x - z[i - 1].x, z[i].y - z[i - 1].y) > 1 || Math.abs(z[i].z - z[i - 1].z) < 1) continue;
+          const zlo = Math.min(z[i - 1].z, z[i].z);
+          const zhi = Math.max(z[i - 1].z, z[i].z);
+          // 井道穿楼板：竖段跨过的**每一层每一档**都要标，否则上层/邻层的线在别的栅格里
+          // 照样从井道旁边 1 m 擦过去（跨层 83 条，竖轴被穿一直下不来）。
+          for (let li2 = 0; li2 < layers.length; li2++) {
+            for (let b2 = 0; b2 < BANDS.length; b2++) {
+              const grid = grids[li2]?.bands[b2];
+              if (!grid) continue;
+              const p2 = planeOf(li2, b2);
+              if (p2 < zlo - 1 || p2 > zhi + 1) continue;
+              const ix = grid.ixOf(z[i].x);
+              const iy = grid.iyOf(z[i].y);
+              if (ix < grid.minIx || iy < grid.minIy || ix >= grid.minIx + grid.nx || iy >= grid.minIy + grid.ny) continue;
+              // 升降机是 2×2 m 的实体：只标轴心那一格，别的线从旁边 1 m 擦过去照样穿模
+              // （审计口径 <100 cm）。轴心 + 四邻一起标，软代价 30/格，绕不过去时还能过。
+              // 试过 ±2 m（5×5）：带子 1600→2006、交叉 114→168、竖轴被穿 45→74，全面变差。
+              for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                const x = ix + dx;
+                const y = iy + dy;
+                if (x < grid.minIx || y < grid.minIy || x >= grid.minIx + grid.nx || y >= grid.minIy + grid.ny) continue;
+                shaftCells.set(`${li2}|${b2}|${x}|${y}`, { grid, idx: grid.at(x, y) });
+              }
+            }
+          }
+        }
+      }
+    }
+    if (!shaftCells.size) break;
+    for (const { grid, idx } of shaftCells.values()) grid.hist[idx] += 30;
+    routeAll();
+    if (process.env.ROUTE_DEBUG) console.error(`[井道] 第 ${pass + 1} 轮 ${shaftCells.size} 格加成障碍，重布一遍`);
   }
 
   let why = '';
@@ -1218,30 +1283,16 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
         } else bad = '栅格上绕不过去';
         break;
       }
-      // 抬到走线平面的条件：这条路够长，放得下"爬上去 + 落回来"两个坡
-      const px = planeOf(leg.li, 1);
-      const py = planeOf(leg.li, 2);
-      const dzMax = Math.max(Math.abs(py - leg.from.pos.z), Math.abs(py - leg.to.pos.z));
-      const rampNeed = Math.max(RAMP, Math.ceil(dzMax / SLOPE));
-      const up = pathLen(leg.pts) >= 2 * rampNeed + 200;
-      // 抬不上去就贴着端口的高度整条斜过去（仍然是直线坡，只是不巡航到平面）。
-      // 但两张 band 栅格各自独立：两条贴端口高度的线在同一 XY 相交时 z 完全相同，
-      // 游戏里就是实打实的穿模（实测 125 处交叉全是这种）。band2 的线整条抬 70 cm
-      // 让开（两端各 108 cm 坡，0.65 坡度），差 70 > 审计的 60 cm 判据。
-      let z = up ? profilePath(leg.pts, leg.from.pos.z, leg.to.pos.z, px, py) : null;
-      // 抬不上去（路太短放不下到平面的坡）时只能贴端口高度整条斜过去。
-      // 两张 band 栅格各自独立，两条贴端口高度的线在同一 XY 相交时 z 完全相同，
-      // 游戏里就是实打实的穿模。band2 整条抬 70 cm 让开（坡长 108 cm，0.65 坡度），
-      // 差 70 > 审计的 60 cm 判据。
-      if (!z && leg.band === 2 && Math.abs(leg.to.pos.z - leg.from.pos.z) < 80) {
-        const lift = leg.from.pos.z + 70;
-        z = profilePath(leg.pts, leg.from.pos.z, leg.to.pos.z, lift, lift);
-      }
-      if (!z) z = profilePath(leg.pts, leg.from.pos.z, leg.to.pos.z, 0, 0);
+      // 整条线用一个平面：沿 X 的线走 1 档、沿 Y 的走 2 档，两条不同方向的线差 80 cm
+      const px = planeOf(leg.li, leg.band);
+      const py = px;
+      const z = stairPath(leg.pts, leg.from.pos.z, leg.to.pos.z, px, py);
       if (!z) {
-        bad = '路太短放不下坡';
+        bad = '走线太短';
         break;
       }
+      leg.px = px;
+      leg.py = py;
       parts.push(z);
       out.stats.bands[leg.band] = (out.stats.bands[leg.band] ?? 0) + 1;
     }
@@ -1266,19 +1317,33 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
           );
       }
     }
-    if (r.kind === 'belt') beltLinks.push({ points: pts, flow: r.flow, from: r.from, to: r.to, kind: 'belt' });
-    else pipeLinks.push({ points: pts, flow: r.flow, item: r.item, kind: 'pipe', from: r.from?.entity ? r.from : null, to: r.to?.entity ? r.to : null });
+    const link =
+      r.kind === 'belt'
+        ? { points: pts, flow: r.flow, from: r.from, to: r.to, kind: 'belt' }
+        : { points: pts, flow: r.flow, item: r.item, kind: 'pipe', from: r.from?.entity ? r.from : null, to: r.to?.entity ? r.to : null };
+    // 直段太短塞不下驼峰时，退而把整条线抬到第三层（plane + 240）：
+    // 竖段位置已经选好，重算一遍高度就行，不需要额外长度。
+    if (j.legs.length === 1) {
+      const leg = j.legs[0];
+      link.raw = leg.pts.map((p) => ({ x: p.x, y: p.y }));
+      link.z0 = leg.from.pos.z;
+      link.z1 = leg.to.pos.z;
+      link.px = leg.px;
+      link.py = leg.py;
+    }
+    (r.kind === 'belt' ? beltLinks : pipeLinks).push(link);
   }
 
-  // 交叉处做驼峰：同高度的两条线在 XY 相交时，抬其中一条 +80 cm（前后各留 0.65 的引坡），
-  // 游戏里就是一座小桥，比整条线换平面省长度。
+  // 交叉处做"门"形驼峰：同高度的两条线在 XY 相交时，抬其中一条 +240 cm
+  // （两端各一段竖直升降、中间 3 m 平顶），游戏里就是一座小桥。
   const hump = addCrossingHumps([...beltLinks, ...pipeLinks]);
+  const shifted = shiftCrossings([...beltLinks, ...pipeLinks]);
   if (process.env.ROUTE_DEBUG)
-    console.error(`[驼峰] 交叉 ${hump.before} 处 → 抬了 ${hump.made} 处，剩 ${hump.after} 处`);
+    console.error(`[驼峰] 交叉 ${hump.before} 处 → 驼峰 ${hump.made} / 整条抬高 ${shifted} → 剩 ${hump.after} 处`);
 
   const belt = addBelts(schema, game, { links: beltLinks, serial });
   out.belts = belt.belts;
-  out.lifts = lifts;
+  out.lifts = [...lifts, ...belt.lifts];
   out.passthroughs = passthroughs;
   out.problems.push(...belt.problems);
   out.stats.belts = belt.stats.belts;

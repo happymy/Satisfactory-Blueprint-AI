@@ -5,7 +5,7 @@
 // 超过单根上限（实测 5600 cm）时按段切开，段间首尾相接。
 import fs from 'node:fs';
 import { cloneSample } from './blueprint.js';
-import { connect, splinePath, splitPolyline } from './belt.js';
+import { connect, splinePath, splitPolyline, splitVertical } from './belt.js';
 
 const SAMPLE = (() => {
   // 统一升到 Mk2（600/min）：低档管在 250% 时钟下会卡流量
@@ -45,16 +45,22 @@ export function addPipes(schema, { links, serial }) {
       problems.push('管道走线不足两个点');
       continue;
     }
-    const chain = splitPolyline(points, MAX_PIPE, { corners: false }).map((pts) =>
-      buildPipe(schema, { path: splinePath(pts, { radius: 200 }), serial: serial() }),
-    );
-    if (!chain.length) continue;
-    for (let i = 0; i < chain.length - 1; i++) {
-      connect(schema, chain[i], END, chain[i + 1], START);
+    // 横平竖直：水平段一根根直管，竖直段单独一根竖管（游戏里就是竖着走的管）
+    let prev = link.from?.entity ? { entity: link.from.entity, port: link.from.port } : null;
+    for (const piece of splitVertical(points)) {
+      const chain =
+        piece.kind === 'lift'
+          ? [buildPipe(schema, { path: splinePath([piece.a, piece.b]), serial: serial() })]
+          : splitPolyline(piece.pts, MAX_PIPE, { corners: false }).map((pts) =>
+              buildPipe(schema, { path: splinePath(pts, { radius: 200 }), serial: serial() }),
+            );
+      if (!chain.length) continue;
+      for (let i = 0; i < chain.length - 1; i++) connect(schema, chain[i], END, chain[i + 1], START);
+      if (prev) connect(schema, prev.entity, prev.port, chain[0], START);
+      prev = { entity: chain.at(-1), port: END };
+      pipes.push(...chain);
     }
-    if (link.from?.entity) connect(schema, link.from.entity, link.from.port, chain[0], START);
-    if (link.to?.entity) connect(schema, chain.at(-1), END, link.to.entity, link.to.port);
-    pipes.push(...chain);
+    if (prev && link.to?.entity) connect(schema, prev.entity, prev.port, link.to.entity, link.to.port);
   }
 
   return {

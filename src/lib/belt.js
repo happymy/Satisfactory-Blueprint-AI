@@ -5,6 +5,7 @@
 // 位移的一半（真实蓝图实测：300 cm 的带子切线是 150；斜段按 3D 长度算）。
 // 整条折线长度超过单根带子上限（真实蓝图实测最长 5600 cm）时按段切开，首尾相接。
 import { cloneSample } from './blueprint.js';
+import { buildLift, pickLiftLevel } from './lift.js';
 
 const MAX_BELT = 5000;
 
@@ -63,6 +64,7 @@ const dedupe = (points) =>
  */
 export function addBelts(schema, game, { links, serial }) {
   const belts = [];
+  const lifts = [];
   const problems = [];
 
   for (const link of links) {
@@ -81,42 +83,37 @@ export function addBelts(schema, game, { links, serial }) {
       continue;
     }
 
-    const chain = splitPolyline(points, MAX_BELT, { corners: false }).map((pts) => {
-      const nodes = splinePath(pts);
-      // 圆角切点 / 切分余量会留下 20~30 cm 的样条点，游戏会把这段改写走向：
-      // 中间点离后一点不到 50 cm 就并掉（首尾保留）
-      for (let i = nodes.length - 2; i > 0; i--) if (dist(nodes[i].p, nodes[i + 1].p) < 50) nodes.splice(i, 1);
-      return buildBelt(schema, sample, { path: nodes, serial: serial() });
-    });
-    if (!chain.length) continue;
-    if (process.env.SLOPE_DEBUG) {
-      for (const b of chain) {
-        const sp = b.objects[0].properties.mSplineData.values.map((v) => v.properties.Location.value);
-        for (let i = 1; i < sp.length; i++) {
-          const dh = Math.hypot(sp[i].x - sp[i - 1].x, sp[i].y - sp[i - 1].y);
-          const dz = Math.abs(sp[i].z - sp[i - 1].z);
-          if (dh > 1 && dz / dh > 0.705)
-            console.error(
-              `STEEP2 ${b.instanceName.split('.').pop()} ${Math.round(dh)}cm ${(dz / dh).toFixed(2)} 源=${points.map((p) => `(${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)})`).join(' ')}`,
-            );
+    // 横平竖直：水平段是一根根直带子，竖直段换升降机（带子不能竖着爬）
+    let prev = link.from?.entity ? { entity: link.from.entity, port: link.from.port } : null;
+    for (const piece of splitVertical(points)) {
+      if (piece.kind === 'lift') {
+        const lift = makeLift(schema, game, piece, link, serial);
+        if (!lift) {
+          problems.push(`升降机建不出来（${link.from.entity.className} → ${link.to.entity.className}）`);
+          continue;
         }
+        if (prev) connect(schema, prev.entity, prev.port, lift, lift.ports.inp.name);
+        lifts.push(lift);
+        prev = { entity: lift, port: lift.ports.out.name };
+        continue;
       }
+      const chain = splitPolyline(piece.pts, MAX_BELT, { corners: false }).map((pts) =>
+        buildBelt(schema, sample, { path: splinePath(pts), serial: serial() }),
+      );
+      if (!chain.length) continue;
+      for (let i = 0; i < chain.length - 1; i++) connect(schema, chain[i], OUTPUT, chain[i + 1], INPUT);
+      if (prev) connect(schema, prev.entity, prev.port, chain[0], INPUT);
+      prev = { entity: chain.at(-1), port: OUTPUT };
+      belts.push(...chain);
     }
-    // 段与段首尾相接
-    for (let i = 0; i < chain.length - 1; i++) {
-      connect(schema, chain[i], OUTPUT, chain[i + 1], INPUT);
-    }
-    // 两头接机器端口
-    if (link.from?.entity) connect(schema, link.from.entity, link.from.port, chain[0], INPUT);
-    if (link.to?.entity) connect(schema, chain.at(-1), OUTPUT, link.to.entity, link.to.port);
-
-    belts.push(...chain);
+    if (prev && link.to?.entity) connect(schema, prev.entity, prev.port, link.to.entity, link.to.port);
     link.speed = speed;
-    if (process.env.TRACE) console.error('belt', Math.round(chain.reduce((n, b) => n + b.length, 0)), points.length);
+    if (process.env.TRACE) console.error('belt', Math.round(belts.reduce((n, b) => n + b.length, 0)), points.length);
   }
 
   return {
     belts,
+    lifts,
     problems,
     stats: {
       belts: belts.length,
@@ -124,6 +121,57 @@ export function addBelts(schema, game, { links, serial }) {
       levels: belts.reduce((m, b) => ({ ...m, [b.level]: (m[b.level] ?? 0) + 1 }), {}),
     },
   };
+}
+
+/**
+ * 折线按"竖直段"拆件：水平折线一根/串带子，竖直段一台升降机。
+ * 升降机两个嘴同向（都在 actor 竖轴上、朝同一面），所以竖直段只能落在直段中间；
+ * 相邻两段的方向就是升降机的 yaw。
+ */
+export function splitVertical(points) {
+  const pieces = [];
+  let run = [points[0]];
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1];
+    const b = points[i];
+    if (Math.hypot(b.x - a.x, b.y - a.y) < 1 && Math.abs(b.z - a.z) > 1) {
+      pieces.push({ kind: 'belt', pts: run });
+      pieces.push({ kind: 'lift', a, b });
+      run = [b];
+    } else run.push(b);
+  }
+  pieces.push({ kind: 'belt', pts: run });
+  for (let i = 0; i < pieces.length; i++) {
+    const p = pieces[i];
+    if (p.kind !== 'lift') continue;
+    const before = pieces.slice(0, i).reverse().find((q) => q.kind === 'belt' && q.pts.length >= 2);
+    const after = pieces.slice(i + 1).find((q) => q.kind === 'belt' && q.pts.length >= 2);
+    const seg = before ? [before.pts.at(-2), before.pts.at(-1)] : [after.pts[0], after.pts[1]];
+    const dx = seg[1].x - seg[0].x;
+    const dy = seg[1].y - seg[0].y;
+    const l = Math.hypot(dx, dy);
+    p.dir = l < 1e-6 ? { x: 1, y: 0 } : { x: dx / l, y: dy / l };
+  }
+  return pieces.filter((p) => p.kind === 'lift' || p.pts.length >= 2);
+}
+
+function makeLift(schema, game, { a, b, dir }, link, serial) {
+  const up = b.z > a.z;
+  const bottom = { x: a.x, y: a.y, z: Math.min(a.z, b.z) };
+  const top = { x: a.x, y: a.y, z: Math.max(a.z, b.z) };
+  const yaw = Math.round((Math.atan2(dir.y, dir.x) * 180) / Math.PI);
+  try {
+    return buildLift(schema, {
+      level: pickLiftLevel(game, link.flow),
+      bottom,
+      top,
+      serial: serial(),
+      yaw,
+      reversed: !up,
+    });
+  } catch {
+    return null;
+  }
 }
 
 /**
