@@ -353,8 +353,29 @@ export function splinePath(points, { radius = 300 } = {}) {
     });
   }
   redistributeZ(points, nodes);
+  clampTangents(nodes);
   return nodes;
 }
+
+/**
+ * 切线模长不许超过相邻节点间距的一半 —— 人类蓝图就是这个口径（100 cm 的段用 50）。
+ * 超了三次样条会冲出节点、绕成小圈：实测最差 1223 倍，管道看着像断成一团。
+ * 只缩模长不改方向，z 分量一起缩。
+ */
+function clampTangents(nodes) {
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    const prev = nodes[i - 1];
+    const next = nodes[i + 1];
+    if (prev) n.arrive = clampTo(n.arrive, dist(prev.p, n.p) / 2);
+    if (next) n.leave = clampTo(n.leave, dist(n.p, next.p) / 2);
+  }
+}
+
+const clampTo = (v, max) => {
+  const m = Math.hypot(v.x, v.y, v.z);
+  return m > max && m > 1e-6 ? scale(v, max / m) : v;
+};
 
 /**
  * 圆角把路径在水平方向缩短了（直角处折线走 2r，圆弧只走 πr/2），
