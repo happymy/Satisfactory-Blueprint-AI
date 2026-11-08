@@ -35,9 +35,9 @@ const FLUIDS = new Set([
 
 // 走线高度档（cm，相对端口高度）。这是 PCB 的"走线层"：
 //   1 = 沿 X 的主干     2 = 沿 Y 的主干     （0 = 端口平面，只作为"抬不上去"时的退路）
-// 档间只差 80 cm：8 m 宽的带子抬 80 cm 只要 1.6 m 平段（26.5°，游戏上限 35°），
-// 实测参考蓝图 tempz1 的带子层间距就是 0.6~0.8 m。80 > 审计的 60 cm 判据，交叉不会被算成碰撞。
-const BANDS = [0, 80, 160]; // 三档（值是档高，栅格每档一张；档 0 的栅格留着当"整层地形"用）
+// 档间差 200 cm：老的电池蓝图实测走线高度按 2 m 步进（150/250/550/750/950/1150），
+// 200 远大于审计的 60 cm 判据，垂直交叉的两条线不可能被算成碰撞。
+const BANDS = [0, 200, 400]; // 三档（值是档高，栅格每档一张；档 0 的栅格留着当"整层地形"用）
 const NEGOTIATE_ROUNDS = 25;
 // 转弯代价：等代价时 A* 会走成阶梯，一段 10 m 的路能拐 6 次、碎成 7 根带子。
 // 抬高转弯代价，路径自然变成"长直段 + 少数拐角"，横平竖直也才看得过去。
@@ -167,10 +167,48 @@ const cleanPath = (pts) => {
   return out;
 };
 
+// 45° 切角：老的电池蓝图实测 16 段斜线，长 264~287 cm（2×2 m 的对角线 283）。
+// 水平直角拐点沿两边各退 200 cm，插一段 45° 斜线，再被 splinePath 圆成弧。
+const CHAMFER = 200;
+
+/**
+ * 水平直角拐点切 45°。竖直段旁边的拐点不切（升降机两个嘴必须落在直段中间），
+ * 两侧直段各留 ≥ CHAMFER + MIN_STEP，切完还剩 1 m 直段。
+ * 一段两头都切时两头各吃 200，所以这一段的长度要 ≥ 500 —— 否则两个切点会互相越过，
+ * 折线在拐角处倒退 100 cm（实测：300 cm 的台阶被切成了 45° 的锯齿）。
+ */
+export function chamferCorners(pts) {
+  if (pts.length < 3) return pts;
+  const out = [pts[0]];
+  let taken = 0; // 当前这一段开头已经被上一个切角吃掉多少
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = pts[i - 1];
+    const p = pts[i];
+    const b = pts[i + 1];
+    const hIn = Math.hypot(p.x - a.x, p.y - a.y);
+    const hOut = Math.hypot(b.x - p.x, b.y - p.y);
+    const flat = Math.abs(p.z - a.z) < 1 && Math.abs(b.z - p.z) < 1;
+    if (flat && hIn - taken >= CHAMFER + MIN_STEP && hOut >= CHAMFER + MIN_STEP) {
+      const uIn = { x: (p.x - a.x) / hIn, y: (p.y - a.y) / hIn };
+      const uOut = { x: (b.x - p.x) / hOut, y: (b.y - p.y) / hOut };
+      if (Math.abs(uIn.x * uOut.y - uIn.y * uOut.x) > 0.99) {
+        out.push({ x: p.x - uIn.x * CHAMFER, y: p.y - uIn.y * CHAMFER, z: p.z });
+        out.push({ x: p.x + uOut.x * CHAMFER, y: p.y + uOut.y * CHAMFER, z: p.z });
+        taken = CHAMFER;
+        continue;
+      }
+    }
+    out.push(p);
+    taken = 0;
+  }
+  out.push(pts.at(-1));
+  return out;
+}
+
 // 交叉驼峰：两条同高度的线在 XY 相交时，把其中一条抬起来 —— 抬升与落下都是**竖直段**
 // （带子 = 升降机、管道 = 竖管），中间是一段平顶，游戏里就是一座"门"形小桥。
-// 抬升高度取 240：巡航平面都是 80 的整数倍，240 离任何一条巡航平面都 ≥ 80（审计判据 60）。
-const HUMP_H = 240;
+// 抬升高度取 300：巡航平面是 200 的整数倍，300 离任何一条巡航平面都 ≥ 100（审计判据 60）。
+const HUMP_H = 300;
 const HUMP_HALF = 200; // 平顶半宽：游戏最小转弯半径 2 m，桥面至少留两个 2 m 才像样
 const HUMP_ROOM = 200; // 竖直段到直段端头的净距
 
@@ -1131,8 +1169,8 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
 
   const straightOf = (a, b) => Math.hypot(b.pos.x - a.pos.x, b.pos.y - a.pos.y);
   // 每一层先算一个"最高端口"，巡航平面从它往上一档一档排：
-  //   plane(li, band) = 层底 + ceil((最高端口-层底)/80)*80 + band*80
-  // 同一层同一档的线全落在同一平面上，两条线只要 XY 相交就一定差 80 cm（审计判据 60 cm）。
+  //   plane(li, band) = 层底 + ceil((最高端口-层底)/200)*200 + band*200
+  // 同一层同一档的线全落在同一平面上，两条线只要 XY 相交就一定差 200 cm（审计判据 60 cm）。
   // 之前按 max(z0,z1)+band 算，两端口高度差 20 cm 就能让不同档撞到同一个 z。
   const planeTop = new Map();
   for (const j of jobs) {
@@ -1145,10 +1183,10 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
   const planeOf = (li, band) => {
     if (!band) return 0;
     const base = layers[li]?.base ?? 0;
-    const off = Math.ceil((planeTop.get(li) ?? 0) / 80) * 80;
-    return base + off + band * 80;
+    const off = Math.ceil((planeTop.get(li) ?? 0) / 200) * 200;
+    return base + off + band * 200;
   };
-  // 方向分工：沿 X 的走 band 1，沿 Y 的走 band 2，两者差 80 cm。
+  // 方向分工：沿 X 的走 band 1，沿 Y 的走 band 2，两者差 200 cm。
   // 档位只看方向：沿 X 走 1 档、沿 Y 走 2 档。抬不抬得起来要等路径出来再看长度
   // （端口直线距离 5 m、路却绕了 20 m 的链接很多，按距离判会把它按在端口平面上一路平推，跟别的线打架）。
   const bandOf = (a, b) => {
@@ -1338,6 +1376,8 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
   // （两端各一段竖直升降、中间 3 m 平顶），游戏里就是一座小桥。
   const hump = addCrossingHumps([...beltLinks, ...pipeLinks]);
   const shifted = shiftCrossings([...beltLinks, ...pipeLinks]);
+  // 拐角切 45°：放在驼峰之后，驼峰自己的竖直段不会被切
+  for (const link of [...beltLinks, ...pipeLinks]) link.points = chamferCorners(link.points);
   if (process.env.ROUTE_DEBUG)
     console.error(`[驼峰] 交叉 ${hump.before} 处 → 驼峰 ${hump.made} / 整条抬高 ${shifted} → 剩 ${hump.after} 处`);
 
