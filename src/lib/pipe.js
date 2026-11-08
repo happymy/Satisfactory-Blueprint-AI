@@ -28,6 +28,70 @@ const MAX_PIPE = 5000;
 const START = 'PipelineConnection0';
 const END = 'PipelineConnection1';
 
+// 一网一色：老的电池蓝图里颜色跟着介质走（3 条管网 3 个色卡，跨全高不变）。
+// 用 Custom 色卡写死 RGB，保证每种介质一个固定、肉眼可辨的颜色；没登记的介质保持默认色。
+const SWATCH = '/Game/FactoryGame/Buildable/-Shared/Customization/Swatches/';
+const FLUID_RGB = {
+  water: [0.16, 0.45, 0.72],
+  'crude-oil': [0.06, 0.06, 0.07],
+  fuel: [0.72, 0.45, 0.12],
+  'heavy-oil-residue': [0.32, 0.24, 0.13],
+  'polymer-resin': [0.42, 0.2, 0.55],
+  'alumina-solution': [0.78, 0.75, 0.66],
+  'sulfuric-acid': [0.72, 0.68, 0.1],
+  'nitric-acid': [0.62, 0.16, 0.5],
+  'nitrogen-gas': [0.36, 0.62, 0.6],
+};
+
+function paint(actor, item) {
+  const rgb = FLUID_RGB[item];
+  if (!rgb) return;
+  actor.properties.mCustomizationData = {
+    type: 'StructProperty',
+    name: 'mCustomizationData',
+    propertyTagType: {
+      name: 'StructProperty',
+      children: [{ name: 'FactoryCustomizationData', children: [{ name: '/Script/FactoryGame', children: [] }] }],
+    },
+    value: {
+      type: 'FactoryCustomizationData',
+      properties: {
+        SwatchDesc: {
+          type: 'ObjectProperty',
+          name: 'SwatchDesc',
+          propertyTagType: { name: 'ObjectProperty', children: [] },
+          value: { levelName: '', pathName: `${SWATCH}SwatchDesc_Custom.SwatchDesc_Custom_C` },
+        },
+        OverrideColorData: {
+          type: 'StructProperty',
+          name: 'OverrideColorData',
+          propertyTagType: {
+            name: 'StructProperty',
+            children: [
+              { name: 'FactoryCustomizationColorSlot', children: [{ name: '/Script/FactoryGame', children: [] }] },
+            ],
+          },
+          value: {
+            type: 'FactoryCustomizationColorSlot',
+            properties: {
+              PrimaryColor: {
+                type: 'StructProperty',
+                name: 'PrimaryColor',
+                propertyTagType: {
+                  name: 'StructProperty',
+                  children: [{ name: 'LinearColor', children: [{ name: '/Script/CoreUObject', children: [] }] }],
+                },
+                flags: 8,
+                value: { r: rgb[0], g: rgb[1], b: rgb[2], a: 1 },
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+}
+
 const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
 
 /**
@@ -50,9 +114,9 @@ export function addPipes(schema, { links, serial }) {
     for (const piece of splitVertical(points)) {
       const chain =
         piece.kind === 'lift'
-          ? [buildPipe(schema, { path: splinePath([piece.a, piece.b]), serial: serial() })]
+          ? [buildPipe(schema, { path: splinePath([piece.a, piece.b]), serial: serial(), item: link.item })]
           : splitPolyline(piece.pts, MAX_PIPE, { corners: false }).map((pts) =>
-              buildPipe(schema, { path: splinePath(pts, { radius: 200 }), serial: serial() }),
+              buildPipe(schema, { path: splinePath(pts, { radius: 200 }), serial: serial(), item: link.item }),
             );
       if (!chain.length) continue;
       for (let i = 0; i < chain.length - 1; i++) connect(schema, chain[i], END, chain[i + 1], START);
@@ -81,10 +145,11 @@ const dedupe = (points) =>
       Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y, p.z - points[i - 1].z) > 25,
   );
 
-function buildPipe(schema, { path, serial }) {
+function buildPipe(schema, { path, serial, item }) {
   const origin = path[0].p;
   const { objects, instanceName, className } = cloneSample(SAMPLE, { serial, position: origin });
   const actor = objects[0];
+  paint(actor, item);
   const tpl = actor.properties.mSplineData.values[0];
   actor.properties.mSplineData.values = path.map((node) => {
     const p = structuredClone(tpl);
