@@ -306,7 +306,12 @@ const portWorld = (compName) => {
     const hi = { x: t.x + r.x, y: t.y + r.y, z: t.z + r.z };
     const rev = !!host.properties?.mIsReversed?.value;
     const atOrigin = (portName === 'ConveyorAny0') !== rev;
-    return atOrigin ? { x: t.x, y: t.y, z: t.z } : hi;
+    const base = atOrigin ? { x: t.x, y: t.y, z: t.z } : hi;
+    // 嘴的外沿在轴线外 200 cm：真实蓝图 40% 的带子接在外沿、60% 接在轴心，游戏两种都认
+    const yaw = atOrigin
+      ? yawOf(host.properties?.mTopTransform?.value?.properties?.Rotation?.value ?? host.transform.rotation)
+      : yawOf(host.transform.rotation);
+    return { ...base, alt: { x: base.x + 200 * Math.cos(yaw), y: base.y + 200 * Math.sin(yaw), z: base.z } };
   }
   if (table?.[portName]) {
     const r = rot(host.transform.rotation, table[portName]);
@@ -334,7 +339,8 @@ for (const it of items) {
     if (!target) continue;
     const w = portWorld(target);
     if (!w) continue;
-    const dist = Math.hypot(w.x - e.p.x, w.y - e.p.y, w.z - e.p.z);
+    const dTo = (p) => Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z);
+    const dist = w.alt ? Math.min(dTo(e.p), dTo(w.alt)) : dTo(e.p);
     if (dist > 20) {
       bad++;
       worst.push({ d: dist, it: it.o.instanceName.split('.').pop(), port: short(target), w, p: e.p });
@@ -367,7 +373,8 @@ for (const it of items) {
     const a = it.pts[i - 1];
     const b = it.pts[i];
     const dh = Math.hypot(b.x - a.x, b.y - a.y);
-    if (dh < 50 && Math.abs(b.z - a.z) < 1) shortSeg.set(n, Math.round(dh));
+    // 0 cm 段是折角拆出来的重合节点对（真实蓝图就这么写，775 处），不算残段
+    if (dh < 50 && Math.abs(b.z - a.z) < 1 && Math.hypot(dh, b.z - a.z) > 1) shortSeg.set(n, Math.round(dh));
   }
 }
 console.log(`[坡度过陡] ${steep.size} 根（上限 35°）`);
