@@ -285,7 +285,6 @@ export function sampleSpline(nodes, step = 50) {
 
 const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
 const scale = (v, k) => ({ x: v.x * k, y: v.y * k, z: v.z * k });
-const ZERO = { x: 0, y: 0, z: 0 };
 /** 单位向量（含 z）：斜带子的切线要跟上升角一致；水平段的 z=0，与已验证的形状完全一致。 */
 const unit3 = (a, b) => {
   const dx = b.x - a.x;
@@ -305,16 +304,32 @@ export function splinePath(points, { radius = 300 } = {}) {
   const dirs = [];
   for (let i = 0; i < n - 1; i++) dirs.push(unit3(points[i], points[i + 1]));
 
+  // 折角 → 两个重合节点，各自切向连续（真实蓝图全是这个手法：零长段两端切线都是 1 cm）。
+  // 单节点 arrive≠leave 时游戏会把带子拧转、把管道拉断 —— 实测 v9 带子 750 处、管道 1090 处。
   const nodes = [];
+  const kink = (i, uIn, uOut) => {
+    nodes.push({
+      p: points[i],
+      arrive: scale(uIn, dist(points[i - 1], points[i]) / 2),
+      leave: scale(uIn, 1),
+    });
+    nodes.push({
+      p: points[i],
+      arrive: scale(uOut, 1),
+      leave: scale(uOut, dist(points[i], points[i + 1]) / 2),
+    });
+  };
+
   nodes.push({
     p: points[0],
-    arrive: ZERO,
+    // 首尾没有相邻段，切线取 1 cm 同向（真实蓝图也是这样，写 0 会被游戏当"自动"重算）
+    arrive: scale(dirs[0], 1),
     leave: scale(dirs[0], dist(points[0], points[1]) / 2),
   });
   for (let i = 1; i < n - 1; i++) {
     const uIn = dirs[i - 1];
     const uOut = dirs[i];
-    const straight = uIn.x * uOut.x + uIn.y * uOut.y > 0.9999;
+    const straight = uIn.x * uOut.x + uIn.y * uOut.y + uIn.z * uOut.z > 0.9999;
     if (straight) {
       nodes.push({
         p: points[i],
@@ -330,11 +345,7 @@ export function splinePath(points, { radius = 300 } = {}) {
     const lenOut = dist(points[i], points[i + 1]);
     const r = Math.min(radius, (lenIn - 60) / 2, (lenOut - 60) / 2);
     if (r < 40) {
-      nodes.push({
-        p: points[i],
-        arrive: scale(uIn, dist(points[i - 1], points[i]) / 2),
-        leave: scale(uOut, dist(points[i], points[i + 1]) / 2),
-      });
+      kink(i, uIn, uOut);
       continue;
     }
     // 切点必须落在**各自那段的三维直线**上（z 也跟着退），
@@ -349,7 +360,7 @@ export function splinePath(points, { radius = 300 } = {}) {
     nodes.push({
       p: points[last],
       arrive: scale(dirs[last - 1], dist(nodes.at(-1).p, points[last]) / 2),
-      leave: ZERO,
+      leave: scale(dirs[last - 1], 1),
     });
   }
   redistributeZ(points, nodes);
@@ -367,8 +378,9 @@ function clampTangents(nodes) {
     const n = nodes[i];
     const prev = nodes[i - 1];
     const next = nodes[i + 1];
-    if (prev) n.arrive = clampTo(n.arrive, dist(prev.p, n.p) / 2);
-    if (next) n.leave = clampTo(n.leave, dist(n.p, next.p) / 2);
+    // 重合节点（折角拆出来的零长段）不夹：夹到 0 会让那一端的切向消失
+    if (prev && dist(prev.p, n.p) > 1e-6) n.arrive = clampTo(n.arrive, dist(prev.p, n.p) / 2);
+    if (next && dist(n.p, next.p) > 1e-6) n.leave = clampTo(n.leave, dist(n.p, next.p) / 2);
   }
 }
 
