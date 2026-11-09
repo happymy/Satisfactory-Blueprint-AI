@@ -898,6 +898,9 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
     blockRiser(spot.x, spot.y, la, lb);
     const F = spot.tag;
     const yaw = yawOf(F);
+    // 另一头的嘴朝消费端：顶端嘴的方向跟下端独立（真实蓝图 9 台里 4 台顶端朝向不同），
+    // 两端都用同一个朝向时，带子会从井道里反向穿出去（v9 实测的升降机接口错位）。
+    const Fb = axis({ x: part.to.pos.x - spot.x, y: part.to.pos.y - spot.y });
     const level = pickLiftLevel(game, part.flow);
     const zA = part.from.pos.z;
     const zB = part.to.pos.z;
@@ -917,6 +920,8 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
         serial: serial(),
         reversed: down,
         yaw,
+        // 只有真正露在外面的那个嘴才改朝向：上行看末段的顶端，下行看首段的顶端
+        topYaw: i === (down ? 0 : stops.length - 2) ? yawOf(down ? F : Fb) : yaw,
       }),
     );
     const at = new Map();
@@ -944,11 +949,11 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
     // 下行：上端的 ConveyorAny1 是进、下端的 ConveyorAny0 是出
     const first = segs[0];
     const last = segs.at(-1);
-    const mouthAt = (seg, name) => ({
+    const mouthAt = (seg, name, facing) => ({
       entity: seg,
       port: name,
       pos: (name === 'ConveyorAny0' ? seg.ports.inp : seg.ports.out).pos,
-      facing: F,
+      facing,
     });
     if (process.env.MOUTH_DEBUG) {
       for (const seg of segs) {
@@ -961,8 +966,8 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
     // 每段的 origin 都在高端（上段是 zA，下段是上一层地板）：两种方向都是 ConveyorAny0 进、ConveyorAny1 出
     const headPort = 'ConveyorAny0';
     const tailPort = 'ConveyorAny1';
-    routes.push({ kind: 'belt', from: part.from, to: mouthAt(first, headPort), flow: part.flow, la, lb: la, item: part.item });
-    routes.push({ kind: 'belt', from: mouthAt(last, tailPort), to: part.to, flow: part.flow, la: lb, lb, item: part.item });
+    routes.push({ kind: 'belt', from: part.from, to: mouthAt(first, headPort, F), flow: part.flow, la, lb: la, item: part.item });
+    routes.push({ kind: 'belt', from: mouthAt(last, tailPort, Fb), to: part.to, flow: part.flow, la: lb, lb, item: part.item });
     out.stats.crossLayer = (out.stats.crossLayer ?? 0) + 1;
     return true;
   };
@@ -1217,6 +1222,7 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
   for (const j of jobs) {
     for (const leg of j.legs) {
       leg.band = bandOf(leg.from, leg.to);
+      leg.kind = j.r.kind;
       leg.lead = straightOf(leg.from, leg.to) < 500 ? 1 : 3;
       const key = `${leg.li}|${leg.band}`;
       if (!byGrid.has(key)) byGrid.set(key, []);
@@ -1228,7 +1234,12 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
       const [li, band] = key.split('|').map(Number);
       const grid = grids[li]?.bands[band];
       if (!grid) continue;
-      legs.sort((a, b) => straightOf(a.from, a.to) - straightOf(b.from, b.to));
+      // 管道优先占位：同一档里先排管道，传送带随后绕开（用户要求的"先管后带"）
+      legs.sort(
+        (a, b) =>
+          (a.kind === 'pipe' ? 0 : 1) - (b.kind === 'pipe' ? 0 : 1) ||
+          straightOf(a.from, a.to) - straightOf(b.from, b.to),
+      );
       const res = negotiate(
         grid,
         legs.map((l) => ({ from: l.from, to: l.to, lead: l.lead })),

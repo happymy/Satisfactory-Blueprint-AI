@@ -29,11 +29,22 @@ export function yawFacing(yaw) {
   return { ...f, dir };
 }
 
+/** 四元数再绕 z 转 deg 度（建筑只有 yaw，q = q_delta ⊗ q）。 */
+function yawMul(q, deg) {
+  const t = ((deg % 360) * Math.PI) / 180 / 2;
+  const s = Math.sin(t);
+  const c = Math.cos(t);
+  const out = { x: c * q.x - s * q.y, y: c * q.y + s * q.x, z: c * q.z + s * q.w, w: c * q.w - s * q.z };
+  const len = Math.hypot(out.x, out.y, out.z, out.w) || 1;
+  return { x: out.x / len, y: out.y / len, z: out.z / len, w: out.w / len };
+}
+
 /**
  * 一台从 bottom 升到 top 的升降机。
- * yaw 0 → 两端嘴都朝 +x（竖井在东侧、带子从东边接进来/接出去）。
+ * yaw 0 → 下端嘴朝 +x（带子从东边接进来）；顶端嘴另有 topYaw，
+ * 真实蓝图里顶端朝向与主体独立（9 台里 4 台不同），不写就默认跟主体一致。
  */
-export function buildLift(schema, { level, bottom, top, serial, yaw = 0, reversed = false }) {
+export function buildLift(schema, { level, bottom, top, serial, yaw = 0, topYaw = yaw, reversed = false }) {
   const sample = schema.buildings?.[LIFT_PATH(level)];
   if (!sample) throw new Error(`schema 里没有 ConveyorLiftMk${level} 的样本`);
   const { objects, instanceName, className } = cloneSample(sample, { serial, position: bottom, yaw });
@@ -41,8 +52,10 @@ export function buildLift(schema, { level, bottom, top, serial, yaw = 0, reverse
   const dz = top.z - bottom.z;
   const topTransform = actor.properties.mTopTransform.value;
   topTransform.properties.Translation.value = { x: 0, y: 0, z: dz };
-  // 顶端朝向跟主体一致（样本里的 Rotation 是"折返段"的朝向，不能照抄）
-  if (topTransform.properties.Rotation) topTransform.properties.Rotation.value = { ...actor.transform.rotation };
+  // 顶端朝向：样本里的 Rotation 是"折返段"的朝向，不能照抄；按 topYaw 相对主体 yaw 转过去
+  if (topTransform.properties.Rotation) {
+    topTransform.properties.Rotation.value = yawMul(actor.transform.rotation, topYaw - yaw);
+  }
   // 默认"下端进、上端出"；reversed 时物料从上端（ConveyorAny1）进、下端出
   if (reversed) {
     const props = actor.properties;
