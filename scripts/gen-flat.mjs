@@ -41,7 +41,10 @@ const gap = Math.round(Number(argOf('gap', '8')) * 100);
 const pad = Math.round(Number(argOf('pad', '2.5')) * 100);
 // 同一行里块与块的额外净距（m）：只有 2×pad 时两台的机器只隔 5 m，
 // 侧面端口正对隔壁机器，带子根本出不来（实测一半的链接卡在这里）。
-const bseg = Math.round(Number(argOf('bseg', '0')) * 100);
+// 4 m 是双排骨架下实测最好的一档：交叉 88→59、并排侵占 567→497（对比 0 m）。
+const bseg = Math.round(Number(argOf('bseg', '4')) * 100);
+// 背对背双排之间（进料走廊）的净距（m）：万能工厂实测 14 m，里面并排走两条进料总线。
+const corridor = Math.round(Number(argOf('corridor', '16')) * 100);
 // 目标长宽（m）：一层里的行按这个宽度横拼，拼满换层。不传就取最宽的那一行（最省地）。
 const sizeArg = Math.round(Number(argOf('size', '0')) * 100);
 const flatMode = process.argv.includes('--flat');
@@ -515,6 +518,9 @@ for (const [li, layer] of layers.entries()) {
   let y = 0;
   for (const [si, shelf] of layer.pack.shelves.entries()) {
     let x = 0;
+    // 背对背双排：奇数带整排转 180°，让它的进料侧（不翻时朝 +Y）翻成朝 -Y，
+    // 和上面那条不翻的带夹住中间的 corridor —— 两排进料口都朝走廊，出料口都朝外。
+    const flip = si % 2 === 1;
     for (const row of shelf.rows) {
       for (const b of row.blocks) {
         const bx = x + pad + (b.rowX ?? 0);
@@ -535,6 +541,9 @@ for (const [li, layer] of layers.entries()) {
               clock: cs[i],
               fuel: b.fuel,
               position: { x: cx, y: cy, z: base },
+              // 裸机默认进料口朝 -Y；模板经 90° 后进料朝 +Y。统一成「不翻=进料 +Y」，
+              // 否则同一排里裸机和模板背对背，走廊一侧一半口朝外。
+              yaw: flip ? 0 : 180,
               serial: serial(),
             });
             expectedClocks.set(m.instanceName, cs[i]);
@@ -550,7 +559,11 @@ for (const [li, layer] of layers.entries()) {
           // 跟着 transform.rotation 一起转，端点仍然咬在机器口上。
           const cx = (t.minX + t.maxX) / 2;
           const cy = (t.minY + t.maxY) / 2;
-          const turn = (p) => ({ x: cx - (p.y - cy), y: cy + (p.x - cx) });
+          const turn = (p) => {
+            const q = { x: cx - (p.y - cy), y: cy + (p.x - cx) };
+            // flip = 再绕块中心转 180°，让这一排的进料口朝向双排中间的走廊
+            return flip ? { x: 2 * cx - q.x, y: 2 * cy - q.y } : q;
+          };
           const S = Math.SQRT1_2;
           const turnQ = (q) => {
             // 世界旋转 = q90 * q（绕 Z 轴 +90°），再归一化
@@ -559,10 +572,12 @@ for (const [li, layer] of layers.entries()) {
             const z = S * q.z + S * q.w;
             const w = S * q.w - S * q.z;
             const len = Math.hypot(x, y, z, w) || 1;
-            return { x: x / len, y: y / len, z: z / len, w: w / len };
+            const out = { x: x / len, y: y / len, z: z / len, w: w / len };
+            // 再叠 180°：q180 ⊗ q = (−qy, qx, qw, −qz)
+            return flip ? { x: -out.y, y: out.x, z: out.w, w: -out.z } : out;
           };
-          const dx = bx - (cx + cy - t.maxY);
-          const dy = by - (cy + t.minX - cx);
+          const dx = flip ? bx - (cx + t.minY - cy) : bx - (cx + cy - t.maxY);
+          const dy = flip ? by - (cy - t.maxX + cx) : by - (cy + t.minX - cx);
           const map = new Map();
           const upgrades = new Map();
           // 实例名分两段：实体本身（Build_X_C_123）和它的组件（…InventoryPotential / …Input0）。
@@ -651,7 +666,7 @@ for (const [li, layer] of layers.entries()) {
       }
       x += row.w; // 同一行里块紧挨着；行与行在 shelf 里横向紧贴
     }
-    y += shelf.d + gap;
+    y += shelf.d + (flip ? gap : corridor);
     layer.depth = y - gap;
   }
   layer.width = Math.max(...layer.pack.shelves.map((s) => s.w), 0);
