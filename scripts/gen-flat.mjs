@@ -48,6 +48,9 @@ const corridor = Math.round(Number(argOf('corridor', '16')) * 100);
 // 目标长宽（m）：一层里的行按这个宽度横拼，拼满换层。不传就取最宽的那一行（最省地）。
 const sizeArg = Math.round(Number(argOf('size', '0')) * 100);
 const flatMode = process.argv.includes('--flat');
+// 骨架模式：只摆机器 + 铺地基，不布任何线；块朝向统一（小蓝图端口朝西、裸机朝南），
+// 最南侧多留 2 个地基放多层总线。先让玩家粘贴确认布局，再做总线上的实际布线。
+const skeleton = process.argv.includes('--skeleton');
 const dir = argOf('dir', 'C:\\Users\\GAME\\AppData\\Local\\FactoryGame\\Saved\\SaveGames\\blueprints\\satble test2');
 
 const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
@@ -520,7 +523,7 @@ for (const [li, layer] of layers.entries()) {
     let x = 0;
     // 背对背双排：奇数带整排转 180°，让它的进料侧（不翻时朝 +Y）翻成朝 -Y，
     // 和上面那条不翻的带夹住中间的 corridor —— 两排进料口都朝走廊，出料口都朝外。
-    const flip = si % 2 === 1;
+    const flip = skeleton || si % 2 === 1;
     for (const row of shelf.rows) {
       for (const b of row.blocks) {
         const bx = x + pad + (b.rowX ?? 0);
@@ -786,8 +789,10 @@ for (const pole of power.poles) {
   if (li < 0) continue;
   layerRect[li] = merge(layerRect[li], { minX: t.x - 250, minY: t.y - 250, maxX: t.x + 250, maxY: t.y + 250 });
 }
+// ---- 骨架模式：最南侧（-Y）多留 2 个地基当多层总线通道（万能工厂规则）
+if (skeleton) for (const r of layerRect) if (r) r.minY -= 1600;
 // ---- 块间物流：同层固体先布线（走线用走廊空格，节点用分流/合流器）
-const transportOn = !process.argv.includes('--no-transport');
+const transportOn = !process.argv.includes('--no-transport') && !skeleton;
 // 裸机台四周那一圈地基是硬要求：竖管不能从那里穿下去
 const rings = entries.flatMap((e) =>
   (e.boxes ?? []).map((b) => ({
