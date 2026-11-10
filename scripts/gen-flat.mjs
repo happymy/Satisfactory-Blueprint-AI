@@ -434,13 +434,14 @@ function wrapRows(rows, maxW) {
   return out;
 }
 // 一层里把行横着拼：拼不下就换一条带（shelf）；不限宽就一行一条带（= 老的平面布局）
+// 不同产品之间留 1 个地基（gap）当进出料通道
 function shelfPack(rows, maxW) {
   const shelves = [];
   for (const row of rows) {
     const s = shelves[shelves.length - 1];
-    if (Number.isFinite(maxW) && s && s.w + row.w <= maxW) {
+    if (Number.isFinite(maxW) && s && s.w + gap + row.w <= maxW) {
       s.rows.push(row);
-      s.w += row.w;
+      s.w += gap + row.w;
       s.d = Math.max(s.d, row.d);
     } else {
       shelves.push({ rows: [row], w: row.w, d: row.d });
@@ -564,7 +565,8 @@ for (const [li, layer] of layers.entries()) {
     // 背对背双排：奇数带整排转 180°，让它的进料侧（不翻时朝 +Y）翻成朝 -Y，
     // 和上面那条不翻的带夹住中间的 corridor —— 两排进料口都朝走廊，出料口都朝外。
     const flip = skeleton || si % 2 === 1;
-    for (const row of shelf.rows) {
+    for (const [ri, row] of shelf.rows.entries()) {
+      if (ri) x += gap; // 不同产品之间留 1 个地基
       for (const b of row.blocks) {
         const bx = x + pad + (b.rowX ?? 0);
         const by = y + pad;
