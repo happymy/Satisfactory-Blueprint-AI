@@ -164,6 +164,19 @@ function loadTemplate(file, slug) {
   // 包围盒：带子按样条点算（否则长带子被算短），机器按净空盒算（否则相邻块会压在一起）
   const xs = [];
   const ys = [];
+  // 净空盒是机器的局部坐标，必须按机器自身朝向转成世界轴对齐盒：
+  // 直接取 max 半径会把长边算到短边上（22×10 的精炼厂被当成 22×22，块间凭空多 12 m）
+  const rotXY = (q, x, y) => {
+    if (!q) return { x, y };
+    const ix = q.w * x - q.z * y;
+    const iy = q.w * y + q.z * x;
+    const iz = q.x * y - q.y * x;
+    const iw = -q.x * x - q.y * y;
+    return {
+      x: ix * q.w - iw * q.x - iy * q.z + iz * q.y,
+      y: iy * q.w - iw * q.y + ix * q.z - iz * q.x,
+    };
+  };
   for (const o of bp.objects) {
     const t = o.transform?.translation;
     if (!t) continue;
@@ -179,10 +192,19 @@ function loadTemplate(file, slug) {
     const c = clearanceOf.get(o.typePath);
     // 地基原点也在中心、边长 800，会探出机器包围盒 400
     const isFloor = (o.typePath ?? '').includes('/Foundation/');
-    const hx = c ? Math.max(Math.abs(c.min.x), Math.abs(c.max.x)) * 100 : isFloor ? 400 : 100;
-    const hy = c ? Math.max(Math.abs(c.min.y), Math.abs(c.max.y)) * 100 : isFloor ? 400 : 100;
-    xs.push(t.x - hx, t.x + hx);
-    ys.push(t.y - hy, t.y + hy);
+    if (c) {
+      for (const cx of [c.min.x * 100, c.max.x * 100]) {
+        for (const cy of [c.min.y * 100, c.max.y * 100]) {
+          const r = rotXY(o.transform.rotation, cx, cy);
+          xs.push(t.x + r.x);
+          ys.push(t.y + r.y);
+        }
+      }
+    } else {
+      const h = isFloor ? 400 : 100;
+      xs.push(t.x - h, t.x + h);
+      ys.push(t.y - h, t.y + h);
+    }
   }
   const hasFloor = bp.objects.some((o) => (o.typePath ?? '').includes('/Foundation/'));
   // 模板自己的机器可能站在抬高平台上（粒子加速站就是 +7 m），层高必须按"机器顶"算，不能按模板原点
@@ -368,17 +390,22 @@ function layoutRow(row) {
   let x = 0;
   let d = 0;
   let seg = new Map();
+  let prev = null;
   for (const b of row.blocks) {
     const flows = flowsOf(b);
     const over = flows.some(([item, rate]) => (seg.get(item) ?? 0) + rate > (FLUIDS.has(item) ? CAP_FLUID : CAP));
     if (seg.size && over) {
       x += SEG;
       seg = new Map();
+      prev = null;
     }
+    // 同产品的机器贴机器：块自己的 pad 是给地基留的，两块贴上去地基重叠，机器净距就等于 bseg
+    if (prev) x -= 2 * pad;
     b.rowX = x;
     x += b.w + bseg;
     for (const [item, rate] of flows) seg.set(item, (seg.get(item) ?? 0) + rate);
     d = Math.max(d, b.d);
+    prev = b;
   }
   row.w = Math.max(0, x - bseg);
   row.d = d;
@@ -920,7 +947,12 @@ for (let i = 0; i < entries.length; i++) {
     const a = entries[i];
     const b = entries[j];
     if (a.base !== b.base) continue;
-    if (a.bounds.minX < b.bounds.maxX && b.bounds.minX < a.bounds.maxX && a.bounds.minY < b.bounds.maxY && b.bounds.minY < a.bounds.maxY) {
+    // 同产品的块故意贴在一起（地基重叠 2×pad、机器面相贴），不算压占
+    if (a.step.item === b.step.item) continue;
+    // 贴边不算压占（块宽带小数，边界会差 1e-13 cm）
+    const ox = Math.min(a.bounds.maxX, b.bounds.maxX) - Math.max(a.bounds.minX, b.bounds.minX);
+    const oy = Math.min(a.bounds.maxY, b.bounds.maxY) - Math.max(a.bounds.minY, b.bounds.minY);
+    if (ox > 1 && oy > 1) {
       bad.push(`分块 ${i}（${a.step.item}）与 ${j}（${b.step.item}）在第 ${a.layer} 层压占`);
     }
   }
