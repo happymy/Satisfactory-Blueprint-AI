@@ -24,6 +24,7 @@ import { addTransport } from '../src/lib/transport.js';
 
 const SIGN = JSON.parse(fs.readFileSync('src/data/sign.json', 'utf8'));
 const PIPE = JSON.parse(fs.readFileSync('src/data/pipe.json', 'utf8'));
+const ITEM_ZH = JSON.parse(fs.readFileSync('src/data/item-zh.json', 'utf8'));
 
 const argOf = (name, fallback = null) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -36,21 +37,22 @@ if (!csvFile) {
   process.exit(1);
 }
 const name = argOf('name', 'flat');
+// 骨架模式：只摆机器 + 铺地基，不布任何线；块朝向统一（小蓝图端口朝西、裸机朝南），
+// 最南侧多留 2 个地基放多层总线。先让玩家粘贴确认布局，再做总线上的实际布线。
+const skeleton = process.argv.includes('--skeleton');
 const gap = Math.round(Number(argOf('gap', '8')) * 100);
 // 每块四周留白（m）：两块之间=2×pad，够走一条带子/一根管；行与行之间再多一条 gap。
 const pad = Math.round(Number(argOf('pad', '2.5')) * 100);
 // 同一行里块与块的额外净距（m）：只有 2×pad 时两台的机器只隔 5 m，
 // 侧面端口正对隔壁机器，带子根本出不来（实测一半的链接卡在这里）。
 // 4 m 是双排骨架下实测最好的一档：交叉 88→59、并排侵占 567→497（对比 0 m）。
-const bseg = Math.round(Number(argOf('bseg', '4')) * 100);
+// 骨架模式不布线，同产品的机器紧挨着摆（用户规则：超流量才留间隔）。
+const bseg = Math.round(Number(argOf('bseg', skeleton ? '0' : '4')) * 100);
 // 背对背双排之间（进料走廊）的净距（m）：万能工厂实测 14 m，里面并排走两条进料总线。
 const corridor = Math.round(Number(argOf('corridor', '16')) * 100);
 // 目标长宽（m）：一层里的行按这个宽度横拼，拼满换层。不传就取最宽的那一行（最省地）。
 const sizeArg = Math.round(Number(argOf('size', '0')) * 100);
 const flatMode = process.argv.includes('--flat');
-// 骨架模式：只摆机器 + 铺地基，不布任何线；块朝向统一（小蓝图端口朝西、裸机朝南），
-// 最南侧多留 2 个地基放多层总线。先让玩家粘贴确认布局，再做总线上的实际布线。
-const skeleton = process.argv.includes('--skeleton');
 const dir = argOf('dir', 'C:\\Users\\GAME\\AppData\\Local\\FactoryGame\\Saved\\SaveGames\\blueprints\\satble test2');
 
 const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
@@ -353,18 +355,29 @@ const sizeOf = (b) => {
   return { w: b.w, d: b.d };
 };
 
-// ---- 行：一个产品一行，块横排；本段累计产出超过带子/管道上限才隔 1 个地基另起一段 ----
+// ---- 行：一个产品一行，块横排；同产品的机器紧挨着摆（不留间隔），
+// 只有本段里某样物料累计超过一根带子（1200）/ 一根管子（600）才隔 1 个地基另起一段 ----
 function layoutRow(row) {
-  const per = row.step.count ? row.step.rate / row.step.count : 0;
-  let x = 0;
-  let segRate = 0;
-  let d = 0;
-  for (const b of row.blocks) {
+  const total = row.step.count || 1;
+  // 本块要搬的每样物料流量：按本块台数占工段的比例摊
+  const flowsOf = (b) => {
     const n = b.plain ? b.n : b.tpl.count;
-    if (segRate > 0 && segRate + n * per > CAP) x += SEG;
+    const s = n / total;
+    return [...row.step.inputs, ...row.step.outputs].map((io) => [io.item, io.rate * s]);
+  };
+  let x = 0;
+  let d = 0;
+  let seg = new Map();
+  for (const b of row.blocks) {
+    const flows = flowsOf(b);
+    const over = flows.some(([item, rate]) => (seg.get(item) ?? 0) + rate > (FLUIDS.has(item) ? CAP_FLUID : CAP));
+    if (seg.size && over) {
+      x += SEG;
+      seg = new Map();
+    }
     b.rowX = x;
     x += b.w + bseg;
-    segRate += n * per;
+    for (const [item, rate] of flows) seg.set(item, (seg.get(item) ?? 0) + rate);
     d = Math.max(d, b.d);
   }
   row.w = Math.max(0, x - bseg);
@@ -827,11 +840,11 @@ for (const [li, rect] of layerRect.entries()) {
   }
 }
 // ---- 输入指示牌：每块前面（-Y 边）立一块，写"输入物料 ×用量"
-const frontName = (item) => game.recipes[item]?.name ?? item;
+const frontName = (item) => ITEM_ZH[item] ?? game.recipes[item]?.name ?? item;
 const signs = entries.map((e) => {
   const share = e.clocks.reduce((a, c) => a + c, 0) / (e.step.clocks.reduce((a, c) => a + c, 0) || 1);
   const lines = e.step.inputs
-    .map((i) => `${frontName(i.item)} ×${Math.round(i.rate * share)}/min`)
+    .map((i) => `${frontName(i.item)} 每分钟 ${Math.round(i.rate * share)}`)
     .join('\n');
   const b = e.bounds;
   return addSign(SIGN, {
@@ -848,7 +861,7 @@ for (const it of transport.interface ?? []) {
     addSign(SIGN, {
       position: { x: it.pos.x, y: it.pos.y - 150, z: it.pos.z },
       name: `${it.dir === 'in' ? '输入' : '输出'} ${item}`,
-      label: `${Math.round(it.flow)}/min`,
+      label: `${Math.round(it.flow)}/分钟`,
       serial: serial(),
     }),
   );
