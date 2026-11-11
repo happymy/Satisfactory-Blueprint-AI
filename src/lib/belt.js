@@ -146,28 +146,35 @@ export function splitVertical(points) {
     if (p.kind !== 'lift') continue;
     const before = pieces.slice(0, i).reverse().find((q) => q.kind === 'belt' && q.pts.length >= 2);
     const after = pieces.slice(i + 1).find((q) => q.kind === 'belt' && q.pts.length >= 2);
-    const seg = before ? [before.pts.at(-2), before.pts.at(-1)] : [after.pts[0], after.pts[1]];
-    const dx = seg[1].x - seg[0].x;
-    const dy = seg[1].y - seg[0].y;
-    const l = Math.hypot(dx, dy);
-    p.dir = l < 1e-6 ? { x: 1, y: 0 } : { x: dx / l, y: dy / l };
+    // dirIn = 进升降机时的行进方向；dirOut = 出升降机后的行进方向
+    p.dirIn = before ? unit2(before.pts.at(-2), before.pts.at(-1)) : null;
+    p.dirOut = after ? unit2(after.pts[0], after.pts[1]) : null;
   }
   return pieces.filter((p) => p.kind === 'lift' || p.pts.length >= 2);
 }
 
-function makeLift(schema, game, { a, b, dir }, link, serial) {
-  const up = b.z > a.z;
-  const bottom = { x: a.x, y: a.y, z: Math.min(a.z, b.z) };
-  const top = { x: a.x, y: a.y, z: Math.max(a.z, b.z) };
-  const yaw = Math.round((Math.atan2(dir.y, dir.x) * 180) / Math.PI);
+const unit2 = (a, b) => {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const l = Math.hypot(dx, dy);
+  return l < 1e-6 ? null : { x: dx / l, y: dy / l };
+};
+
+function makeLift(schema, game, { a, b, dirIn, dirOut }, link, serial) {
+  const deg = (d) => Math.round((Math.atan2(d.y, d.x) * 180) / Math.PI);
+  // 嘴要朝着带子那一侧：入口嘴朝来向的反面，出口嘴朝去向（存档 624 处下端接嘴实测）
+  const inDir = dirIn ?? link.from?.facing ?? dirOut;
+  const outDir = dirOut ?? link.to?.facing ?? dirIn;
+  const yaw = inDir ? deg({ x: -inDir.x, y: -inDir.y }) : 0;
+  const topYaw = outDir ? deg(outDir) : yaw;
   try {
     return buildLift(schema, {
       level: pickLiftLevel(game, link.flow),
-      bottom,
-      top,
+      bottom: a,
+      top: b,
       serial: serial(),
       yaw,
-      reversed: !up,
+      topYaw,
     });
   } catch {
     return null;
@@ -296,9 +303,14 @@ const unit3 = (a, b) => {
 
 /**
  * 折线 → 样条点：每个拐点削成圆弧（沿两边各退 r 插入两个切点），
- * 切点切线沿各自那段的方向、模长 0.55r（圆角贝塞尔的标准系数），
- * 直段两端仍取「自己那段位移的一半」。
+ * 切点切线沿各自那段的方向。
+ *
+ * 切线是**导数**（Unreal 的 Hermite 口径，贝塞尔控制柄 = 切线/3），不是控制柄本身：
+ * 实测人类蓝图 90° 圆角 r=100 的两端切线是 1.6r（= 3 × 0.55r，正好是圆弧的控制柄系数）。
+ * 早先按"切线就是控制柄"写 0.55r，游戏渲染出来的圆角只有 1/3 大，看着像直角被啃掉一块。
  */
+const ARC_HANDLE = 1.65; // = 3 × 0.55
+
 export function splinePath(points, { radius = 300 } = {}) {
   const n = points.length;
   const dirs = [];
@@ -352,8 +364,8 @@ export function splinePath(points, { radius = 300 } = {}) {
     // 否则把整段的爬升压到退后的那一小截里，坡度直接爆表（实测 326 根带子报"太陡"）。
     const a = { x: points[i].x - uIn.x * r, y: points[i].y - uIn.y * r, z: points[i].z - uIn.z * r };
     const b = { x: points[i].x + uOut.x * r, y: points[i].y + uOut.y * r, z: points[i].z + uOut.z * r };
-    nodes.push({ p: a, arrive: scale(uIn, dist(nodes.at(-1).p, a) / 2), leave: scale(uIn, r * 0.55) });
-    nodes.push({ p: b, arrive: scale(uOut, r * 0.55), leave: scale(uOut, dist(b, points[i + 1]) / 2) });
+    nodes.push({ p: a, arrive: scale(uIn, dist(nodes.at(-1).p, a) / 2), leave: scale(uIn, r * ARC_HANDLE) });
+    nodes.push({ p: b, arrive: scale(uOut, ARC_HANDLE * r), leave: scale(uOut, dist(b, points[i + 1]) / 2) });
   }
   const last = n - 1;
   if (last >= 1) {
@@ -369,7 +381,8 @@ export function splinePath(points, { radius = 300 } = {}) {
 }
 
 /**
- * 切线模长不许超过相邻节点间距的一半 —— 人类蓝图就是这个口径（100 cm 的段用 50）。
+ * 切线模长不许超过相邻节点间距的 1.5 倍 —— 人类蓝图就是这个口径
+ * （100 cm 的段用 50；圆角两端 1.6r 对 1.41r 的弦，正好在限内）。
  * 超了三次样条会冲出节点、绕成小圈：实测最差 1223 倍，管道看着像断成一团。
  * 只缩模长不改方向，z 分量一起缩。
  */
@@ -379,8 +392,8 @@ function clampTangents(nodes) {
     const prev = nodes[i - 1];
     const next = nodes[i + 1];
     // 重合节点（折角拆出来的零长段）不夹：夹到 0 会让那一端的切向消失
-    if (prev && dist(prev.p, n.p) > 1e-6) n.arrive = clampTo(n.arrive, dist(prev.p, n.p) / 2);
-    if (next && dist(n.p, next.p) > 1e-6) n.leave = clampTo(n.leave, dist(n.p, next.p) / 2);
+    if (prev && dist(prev.p, n.p) > 1e-6) n.arrive = clampTo(n.arrive, dist(prev.p, n.p) * 1.5);
+    if (next && dist(n.p, next.p) > 1e-6) n.leave = clampTo(n.leave, dist(n.p, next.p) * 1.5);
   }
 }
 

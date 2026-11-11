@@ -1,9 +1,10 @@
 // 垂直传送带升降机：跨层搬运。
 //
-// 嘴的位置由真实样本反推（`1 冶炼器` / `tempz1` / `1234 2` / 本行基线，共 500+ 台）：
+// 嘴的位置由真实存档反推（1762 台升降机 + 828 处带子接嘴）：
 //   · 嘴就在 actor 的竖轴上（**没有**水平偏移），z 分别是 origin.z 与 origin.z + mTopTransform.Translation.z；
-//   · `ConveyorAny0` 在 origin 端、`ConveyorAny1` 在顶端 —— 但 `mIsReversed`（下行）会把两者**对调**：
-//     倒置机的 ConveyorAny0 在顶端。按固定的“Any0 在下”接线，倒置机全错（实测 169 台带子悬空）。
+//   · ConveyorAny0 在 origin 端（入口）、ConveyorAny1 在另一端（出口）；
+//   · 下行机不是倒着建：origin 在高端、dz 为负（存档里 mIsReversed 一台都没有）。
+//   · 下端嘴朝 yaw、带子躺在 yaw 那一侧；上端嘴朝 yaw + topYaw。
 import { cloneSample } from './blueprint.js';
 
 const LIFT_PATH = (n) =>
@@ -40,11 +41,18 @@ function yawMul(q, deg) {
 }
 
 /**
- * 一台从 bottom 升到 top 的升降机。
- * yaw 0 → 下端嘴朝 +x（带子从东边接进来）；顶端嘴另有 topYaw，
- * 真实蓝图里顶端朝向与主体独立（9 台里 4 台不同），不写就默认跟主体一致。
+ * 一台升降机：从入口端 bottom 通到出口端 top（top 可以比 bottom 低，dz 就是负的）。
+ *
+ * 真实存档 1762 台升降机实测：`mIsReversed` 一台都没有；下行机就是 origin 在高端、
+ * mTopTransform.Translation.z 为负（schema 里这台样本本身就是 dz=-800）。所以这里
+ * 一律「origin = 入口」，不再用 mIsReversed 把机器倒过来建。
+ *
+ * 两端嘴的朝向（1762 台 + 828 处接嘴实测）：嘴的朝向 = 接在这头的带子向外延伸的方向；
+ * 唯一的例外是 mTopTransform 那端——下行机（dz<0）要把朝向再翻 180°，存档里 103 台下行机
+ * 全是这个规律，照抄「向上那套」时井里的两段嘴会互相拧着、看着就是错位。
+ * yaw / topYaw 传的都按「带子向外延伸」给，翻转在这里做。
  */
-export function buildLift(schema, { level, bottom, top, serial, yaw = 0, topYaw = yaw, reversed = false }) {
+export function buildLift(schema, { level, bottom, top, serial, yaw = 0, topYaw = yaw }) {
   const sample = schema.buildings?.[LIFT_PATH(level)];
   if (!sample) throw new Error(`schema 里没有 ConveyorLiftMk${level} 的样本`);
   const { objects, instanceName, className } = cloneSample(sample, { serial, position: bottom, yaw });
@@ -52,33 +60,12 @@ export function buildLift(schema, { level, bottom, top, serial, yaw = 0, topYaw 
   const dz = top.z - bottom.z;
   const topTransform = actor.properties.mTopTransform.value;
   topTransform.properties.Translation.value = { x: 0, y: 0, z: dz };
-  // 顶端朝向：样本里的 Rotation 是"折返段"的朝向，不能照抄；按 topYaw 相对主体 yaw 转过去
+  const storedTopYaw = dz < 0 ? topYaw + 180 : topYaw;
+  // 顶端朝向：样本里的 Rotation 是"折返段"的朝向，不能照抄；按 storedTopYaw 相对主体 yaw 转过去
   if (topTransform.properties.Rotation) {
-    topTransform.properties.Rotation.value = yawMul(actor.transform.rotation, topYaw - yaw);
+    topTransform.properties.Rotation.value = yawMul(actor.transform.rotation, storedTopYaw - yaw);
   }
-  // 默认"下端进、上端出"；reversed 时物料从上端（ConveyorAny1）进、下端出
-  if (reversed) {
-    const props = actor.properties;
-    const rebuilt = {};
-    let done = false;
-    for (const [k, v] of Object.entries(props)) {
-      if (k === 'mIsReversed') continue;
-      rebuilt[k] = v;
-      if (k === 'mTopTransform') {
-        rebuilt.mIsReversed = { type: 'BoolProperty', name: 'mIsReversed', propertyTagType: { name: 'BoolProperty', children: [] }, value: true };
-        done = true;
-      }
-    }
-    if (!done) rebuilt.mIsReversed = { type: 'BoolProperty', name: 'mIsReversed', propertyTagType: { name: 'BoolProperty', children: [] }, value: true };
-    actor.properties = rebuilt;
-  } else {
-    delete actor.properties.mIsReversed;
-  }
-
-  const facing = yawFacing(yaw);
-  // 下行（mIsReversed）时高端是 ConveyorAny0：两端对调，位置不再加水平偏移
-  const head = reversed ? top : bottom;
-  const tail = reversed ? bottom : top;
+  delete actor.properties.mIsReversed;
 
   return {
     objects,
@@ -87,8 +74,8 @@ export function buildLift(schema, { level, bottom, top, serial, yaw = 0, topYaw 
     level,
     kind: 'lift',
     ports: {
-      inp: { name: 'ConveyorAny0', pos: { x: head.x, y: head.y, z: head.z }, dir: facing.dir },
-      out: { name: 'ConveyorAny1', pos: { x: tail.x, y: tail.y, z: tail.z }, dir: facing.dir },
+      inp: { name: 'ConveyorAny0', pos: { ...bottom }, dir: yawFacing(yaw).dir },
+      out: { name: 'ConveyorAny1', pos: { ...top }, dir: yawFacing(storedTopYaw).dir },
     },
   };
 }

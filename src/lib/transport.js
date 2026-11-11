@@ -910,25 +910,26 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
       ? [zA, ...layers.map((l) => l.base - 50).filter((z) => z < zA && z > zB), zB].sort((p, q) => q - p)
       : [zA, ...layers.map((l) => l.base - 50).filter((z) => z > zA && z < zB), zB].sort((p, q) => p - q);
     if (new Set(stops).size < 2) return false;
+    // 一段一台升降机，**从入口建到出口**：上行入口在下、下行入口在上（dz 为负），
+    // 和真实存档一致（origin = 入口，ConveyorAny0 = 入口）。这样上一段的出口和下一段的入口
+    // 正好落在同一个 z，串起来不会错位。
+    const lastSeg = stops.length - 2;
     const segs = stops.slice(1).map((s, i) =>
       buildLift(schema, {
         level,
-        // 一律按“下低上高”建：mIsReversed 才是方向。带负 dz 的倒置机虽然游戏里也有，
-        // 但两端嘴的朝向会跟着翻，接线容易错（样本里 rev=1 的 113 台有 109 台是正 dz）。
-        bottom: { x: spot.x, y: spot.y, z: Math.min(stops[i], s) },
-        top: { x: spot.x, y: spot.y, z: Math.max(stops[i], s) },
+        bottom: { x: spot.x, y: spot.y, z: stops[i] },
+        top: { x: spot.x, y: spot.y, z: s },
         serial: serial(),
-        reversed: down,
+        // yaw 是入口嘴（origin 端）带子向外延伸的方向，也就是来源那一侧；
+        // topYaw 是出口嘴那一端带子向外延伸的方向：只有最末一段才朝消费端，
+        // 井里的接缝一律朝来源侧，两段的嘴才在同一个方向、看不出错位。
         yaw,
-        // 只有真正露在外面的那个嘴才改朝向：上行看末段的顶端，下行看首段的顶端
-        topYaw: i === (down ? 0 : stops.length - 2) ? yawOf(down ? F : Fb) : yaw,
+        topYaw: i === lastSeg ? yawOf(Fb) : yaw,
       }),
     );
     const at = new Map();
     for (let i = 1; i < stops.length - 1; i++) {
-      // 地板孔的两个槽接"物理上在地板下/上"的那一段：下行时 segs[i] 在孔下方，
-      // 它的原点是高端（ConveyorAny0 = 进口）；上行时 segs[i-1] 在孔下方，顶端（ConveyorAny1 = 出口）在孔里。
-      // 真实样本 `3 构造器.sbp`（mIsReversed、top dz 为负）证实：下行时高端仍是 ConveyorAny0。
+      // 地板孔：孔下面是"终点在孔里"的那一段，上面是"起点在孔里"的那一段
       const below = down ? segs[i] : segs[i - 1];
       const above = down ? segs[i - 1] : segs[i];
       const hole = placePassthrough(schema, {
@@ -946,7 +947,6 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
       if (li > 0) holes.push({ x: spot.x, y: spot.y, layer: li });
     }
     lifts.push(...segs);
-    // 下行：上端的 ConveyorAny1 是进、下端的 ConveyorAny0 是出
     const first = segs[0];
     const last = segs.at(-1);
     const mouthAt = (seg, name, facing) => ({
@@ -963,11 +963,9 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
         );
       }
     }
-    // 每段的 origin 都在高端（上段是 zA，下段是上一层地板）：两种方向都是 ConveyorAny0 进、ConveyorAny1 出
-    const headPort = 'ConveyorAny0';
-    const tailPort = 'ConveyorAny1';
-    routes.push({ kind: 'belt', from: part.from, to: mouthAt(first, headPort, F), flow: part.flow, la, lb: la, item: part.item });
-    routes.push({ kind: 'belt', from: mouthAt(last, tailPort, Fb), to: part.to, flow: part.flow, la: lb, lb, item: part.item });
+    // 每段的 origin 都在入口：一律 ConveyorAny0 进、ConveyorAny1 出（上行下行都一样）
+    routes.push({ kind: 'belt', from: part.from, to: mouthAt(first, 'ConveyorAny0', F), flow: part.flow, la, lb: la, item: part.item });
+    routes.push({ kind: 'belt', from: mouthAt(last, 'ConveyorAny1', Fb), to: part.to, flow: part.flow, la: lb, lb, item: part.item });
     out.stats.crossLayer = (out.stats.crossLayer ?? 0) + 1;
     return true;
   };

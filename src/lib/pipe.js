@@ -25,6 +25,9 @@ const SAMPLE = (() => {
   return s;
 })();
 const MAX_PIPE = 5000;
+// 拐角圆角半径：实测人类蓝图（`学习 蓝图01.sbp`）单根管道内拐点前后各退 100 cm，
+// 两端切线 159.7 ≈ 1.6r。用 0（直角硬拼）时游戏渲染出来的管子看着是断的。
+const PIPE_RADIUS = 100;
 const START = 'PipelineConnection0';
 const END = 'PipelineConnection1';
 
@@ -116,7 +119,7 @@ export function addPipes(schema, { links, serial }) {
         piece.kind === 'lift'
           ? [buildPipe(schema, { path: splinePath([piece.a, piece.b]), serial: serial(), item: link.item })]
           : splitPolyline(piece.pts, MAX_PIPE, { corners: false }).map((pts) =>
-              buildPipe(schema, { path: splinePath(pts, { radius: 0 }), serial: serial(), item: link.item }),
+              buildPipe(schema, { path: splinePath(pts, { radius: PIPE_RADIUS }), serial: serial(), item: link.item }),
             );
       if (!chain.length) continue;
       for (let i = 0; i < chain.length - 1; i++) connect(schema, chain[i], END, chain[i + 1], START);
