@@ -1,17 +1,18 @@
 // 布线接口测试小蓝图：只验接口，不验产线。
 //
-// 四个场景 + 管道圆角，专门用来在游戏里粘贴后肉眼确认：
+// 五个场景 + 管道圆角，专门用来在游戏里粘贴后肉眼确认：
 //   1. 单台升降机：地面带子 → 上行 8 m → 上层带子
 //   2. 两台升降机跨一层楼：地面带子 → 上行 → 楼板孔 → 上行 → 上层带子（真实井道做法）
 //   3. 一台下行升降机：上层带子 → 下行 → 地面带子（origin 在高端、dz 为负）
 //   4. 管道 L 形 / Z 形：验拐角是不是连续圆弧（不是断开的直角）
+//   5. 两台升降机直接对接、不穿地基（照 `学习 蓝图01`：两个端头错开 4 m，互相登记）
 // 用法: node scripts/gen-interface-test.mjs [--name 名字] [--dir 蓝图目录]
 import fs from 'node:fs';
 import path from 'node:path';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { assemble, write } from '../src/lib/blueprint.js';
 import { addFloor } from '../src/lib/foundation.js';
-import { addBelts } from '../src/lib/belt.js';
+import { addBelts, connect } from '../src/lib/belt.js';
 import { addPipes } from '../src/lib/pipe.js';
 import { buildLift, placePassthrough, setLiftPassthroughs, yawFacing } from '../src/lib/lift.js';
 
@@ -76,7 +77,7 @@ const s2Upper = buildLift(schema, {
   top: { x: S2.x, y: S2.y, z: 1700 },
   serial: serial(),
   yaw: 180,
-  topYaw: 0, // 出口朝消费侧（东）
+  topYaw: 180, // 顶端嘴背对消费侧（上行井的顶端嘴要比出线方向反 180°）
 });
 const s2Hole = placePassthrough(schema, {
   position: { x: S2.x, y: S2.y, z: 850 },
@@ -88,6 +89,27 @@ setLiftPassthroughs(schema, s2Lower, { over: s2Hole });
 setLiftPassthroughs(schema, s2Upper, { under: s2Hole });
 // 二层楼板（只铺孔周围 2×2 块，够看清孔开在楼板里）
 const floor2 = addFloor(schema, { bounds: { minX: -2400, minY: -1600, maxX: -800, maxY: -800 }, base: 900, serial });
+
+// 场景 5：两台升降机直接对接、不穿地基（照 `学习 蓝图01` 的接法：两个端头错开 4 m 互相登记，
+// 底下那台的顶端嘴背对着上面那台，上面那台的下嘴朝着底下那台）。
+const S5 = { x: -3200, y: -2400, dx: 400 };
+const s5Lower = buildLift(schema, {
+  level: LIFT_LEVEL,
+  bottom: { x: S5.x, y: S5.y, z: 100 },
+  top: { x: S5.x, y: S5.y, z: 500 },
+  serial: serial(),
+  yaw: 180,
+  topYaw: 180, // 顶端嘴背对接过来的那台（它在东边）
+});
+const s5Upper = buildLift(schema, {
+  level: LIFT_LEVEL,
+  bottom: { x: S5.x + S5.dx, y: S5.y, z: 500 },
+  top: { x: S5.x + S5.dx, y: S5.y, z: 900 },
+  serial: serial(),
+  yaw: 180, // 下嘴朝着底下那台（它在西边）
+  topYaw: 180, // 顶端嘴背对出线方向（带子往东）
+});
+connect(schema, s5Lower, 'ConveyorAny1', s5Upper, 'ConveyorAny0');
 
 const beltLinks = [
   {
@@ -128,11 +150,40 @@ const beltLinks = [
       { x: -3400, y: -400, z: 100 },
     ],
   },
+  {
+    item: 'iron-plate',
+    flow: 780,
+    points: [
+      { x: -3600, y: S5.y, z: 100 },
+      { x: S5.x, y: S5.y, z: 100 },
+    ],
+    to: { entity: s5Lower, port: 'ConveyorAny0' },
+  },
+  {
+    item: 'iron-plate',
+    flow: 780,
+    from: { entity: s5Upper, port: 'ConveyorAny1' },
+    points: [
+      { x: S5.x + S5.dx, y: S5.y, z: 900 },
+      { x: -1800, y: S5.y, z: 900 },
+    ],
+  },
 ];
 const belt = addBelts(schema, game, { links: beltLinks, serial });
 
 // ---- 拼蓝图
-const entries = [...floor.tiles, ...floor2.tiles, ...belt.belts, ...belt.lifts, s2Lower, s2Upper, s2Hole, ...pipe.pipes];
+const entries = [
+  ...floor.tiles,
+  ...floor2.tiles,
+  ...belt.belts,
+  ...belt.lifts,
+  s2Lower,
+  s2Upper,
+  s2Hole,
+  s5Lower,
+  s5Upper,
+  ...pipe.pipes,
+];
 const blueprint = assemble(schema, game, entries, { bounds, z: 3 });
 const { sbp, cfg } = write(blueprint);
 fs.mkdirSync('tmp/gen', { recursive: true });
@@ -142,8 +193,9 @@ fs.writeFileSync(out.replace(/\.sbp$/, '.sbpcfg'), cfg);
 
 // ---- 自检：每台升降机两端都必须接上带子/楼板孔，端点重合、出线方向与嘴一致
 const problems = [...belt.problems, ...pipe.problems];
+const OPP = { east: 'west', west: 'east', south: 'north', north: 'south' };
 const r = (v) => Math.round(v * 10) / 10;
-const allLifts = [...belt.lifts, s2Lower, s2Upper];
+const allLifts = [...belt.lifts, s2Lower, s2Upper, s5Lower, s5Upper];
 const byName = new Map([...belt.belts, ...allLifts, s2Hole].map((e) => [e.instanceName, e]));
 // 楼板孔是单向记录的：孔记着上下两台升降机的哪个口，升降机那头是 null
 const holeLinks = new Map();
@@ -193,13 +245,21 @@ for (const lift of allLifts) {
       problems.push(`${port} 接到了不存在的 ${ref}`);
       continue;
     }
-    const ends = peer.kind === 'lift' ? [peer.ports.inp.pos, peer.ports.out.pos] : beltEnds(peer);
+    const peerPort = ref.split('.').at(-1);
+    const ends = peer.kind === 'lift'
+      ? [peerPort === 'ConveyorAny0' ? peer.ports.inp.pos : peer.ports.out.pos]
+      : beltEnds(peer);
     const d = Math.min(
       ...ends.map((e) => Math.hypot(e.x - mouth.x, e.y - mouth.y, e.z - mouth.z)),
     );
-    if (d > 1) problems.push(`${port} 与带子端点差 ${r(d)} cm（${peer.instanceName.split('.').pop()}）`);
+    // 升降机对升降机可以错开接（`学习 蓝图01` 里两个端头错开 400 cm），带子必须落在嘴上
+    const tol = peer.kind === 'lift' ? 450 : 1;
+    if (d > tol) problems.push(`${port} 与带子端点差 ${r(d)} cm（${peer.instanceName.split('.').pop()}）`);
     if (peer.kind === 'belt') {
-      const want = port === 'ConveyorAny0' ? lift.ports.inp.dir : lift.ports.out.dir;
+      const base = port === 'ConveyorAny0' ? lift.ports.inp.dir : lift.ports.out.dir;
+      // 上行井的顶端嘴要背对出线方向（游戏内实测），其余嘴都朝带子
+      const up = lift.ports.out.pos.z > lift.ports.inp.pos.z;
+      const want = port === 'ConveyorAny1' && up ? OPP[base] : base;
       const got = beltDirAt(peer, mouth);
       if (got && got !== want) problems.push(`${port} 嘴朝 ${want}、带子往 ${got} 走（差 180°，游戏里看着就是嘴拧反了）`);
     }

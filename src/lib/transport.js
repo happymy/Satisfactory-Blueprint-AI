@@ -921,10 +921,10 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
         top: { x: spot.x, y: spot.y, z: s },
         serial: serial(),
         // yaw 是入口嘴（origin 端）带子向外延伸的方向，也就是来源那一侧；
-        // topYaw 是出口嘴那一端带子向外延伸的方向：只有最末一段才朝消费端，
-        // 井里的接缝一律朝来源侧，两段的嘴才在同一个方向、看不出错位。
+        // topYaw 是远端嘴：上行井的顶端嘴要背对消费端（+180），下行井的底端嘴直接朝消费端；
+        // 井里的接缝一律朝来源侧（那几处嘴埋在楼板孔里，朝向不影响外观）。
         yaw,
-        topYaw: i === lastSeg ? yawOf(Fb) : yaw,
+        topYaw: i === lastSeg ? yawOf(Fb) + (down ? 0 : 180) : yaw,
       }),
     );
     const at = new Map();

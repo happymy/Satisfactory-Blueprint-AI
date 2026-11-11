@@ -166,7 +166,9 @@ function makeLift(schema, game, { a, b, dirIn, dirOut }, link, serial) {
   const inDir = dirIn ?? link.from?.facing ?? dirOut;
   const outDir = dirOut ?? link.to?.facing ?? dirIn;
   const yaw = inDir ? deg({ x: -inDir.x, y: -inDir.y }) : 0;
-  const topYaw = outDir ? deg(outDir) : yaw;
+  // 远端嘴：上行（出口在顶端）要**背对**出线方向，下行（出口在底端）才朝出线方向。
+  // 2026-11-11 游戏内两轮复测：上行井顶的嘴朝带子时整整反 180°；下行井底的嘴朝带子才对。
+  const topYaw = outDir ? deg(outDir) + (b.z > a.z ? 180 : 0) : yaw;
   try {
     return buildLift(schema, {
       level: pickLiftLevel(game, link.flow),
