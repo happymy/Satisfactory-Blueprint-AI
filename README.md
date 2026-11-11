@@ -201,13 +201,17 @@ node scripts/gen-flat.mjs "<CSV>" --name flat-nuclear --dir "blueprints\satble t
 ```
 scripts/
   gen-flat.mjs          分行多层大蓝图（当前主路径，--flat 退回单层）
+  gen-interface-test.mjs 小蓝图接口样本（升降机嘴 / 管道圆角，粘进游戏目测）
   check-layout.mjs      独立复核一张产物（层分布/地板/压占/净空/电线）
+  check-transport.mjs   几何审计（穿模/穿地板/交叉/端口错位/坡度/升降机嘴）
   gen.mjs               早期分层总线生成器（机器 + 带子 + 电 + 地板）
   extract.mjs           en-US.json → game.json（机器/配方/净空）
   extract-schema.mjs    真实蓝图 → schema.json（机器实体与组件样本）
   extract-ports.mjs     蓝图样条反推端口坐标 → ports.json
+  check-bus/chamfer/split.mjs   早期 gen.mjs 的总线/切角/分流自检
 src/lib/
   csv.js spec.js        CSV → 生产计划（工段、台数、时钟、依赖）
+  layout.js             分行多层布局（同产品成行、超 1200/600 分段）
   blueprint.js          机器构造 / 属性补写 / 组装 / 写入 / 自检
   foundation.js         整层地板（8 m 网格，可跳过穿孔砖）
   ports.js              块对外接口（带子口 / 管网口，按管网分组判进/出）
@@ -217,9 +221,12 @@ src/lib/
   transport.js          块间物流：同层固体带子 + 跨层液体管道
   sign.js power.js      输入指示牌 / 电线杆与电线
   bus.js splitter.js lift.js   早期 gen.mjs 用的总线/分流/升降机
-src/data/               game.json / schema.json / ports.json / pipe.json / sign.json
+src/data/               game.json / schema.json / ports.json / pipe.json / sign.json / item-zh.json
 doc/设计规划.md          格式证据、架构、里程碑
 doc/生成指南.md          换一份 CSV 的操作手册（参数/日志/验收/排查）
+doc/布线风格.md          tempz1 实测 + 多层 PCB 布线算法
+doc/布线规则-老电池蓝图.md  老的电池蓝图 实测（单条线的三维细节）
+doc/布线规则-万能工厂.md    万能工厂 / 连接学习 实测（总线与接口墙）
 ```
 
 ## 常用命令
