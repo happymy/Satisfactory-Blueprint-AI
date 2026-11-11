@@ -13,6 +13,7 @@ import { assemble, write } from '../src/lib/blueprint.js';
 import { addFloor } from '../src/lib/foundation.js';
 import { addBelts } from '../src/lib/belt.js';
 import { addPipes } from '../src/lib/pipe.js';
+import { yawFacing } from '../src/lib/lift.js';
 
 const argOf = (name, fallback = null) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -53,36 +54,38 @@ const pipeLinks = [
 const pipe = addPipes(schema, { links: pipeLinks, serial });
 
 // ---- 升降机：三条带子各走一个场景（flow 780 → Mk5）
+// z 起点 100 = 地基顶面（base=0）之上 1 m：真实蓝图里贴地带子和升降机 origin 都在 +100，
+// 摆在 0 会整个沉进地基里（游戏内复测踩过）。
 const beltLinks = [
   {
     item: 'iron-plate',
     flow: 780,
     points: [
-      { x: -3600, y: -2000, z: 0 },
-      { x: -2000, y: -2000, z: 0 },
-      { x: -2000, y: -2000, z: 800 },
-      { x: -1200, y: -2000, z: 800 },
+      { x: -3600, y: -2000, z: 100 },
+      { x: -2000, y: -2000, z: 100 },
+      { x: -2000, y: -2000, z: 900 },
+      { x: -1200, y: -2000, z: 900 },
     ],
   },
   {
     item: 'iron-plate',
     flow: 780,
     points: [
-      { x: -3600, y: -1200, z: 0 },
-      { x: -2400, y: -1200, z: 0 },
-      { x: -2400, y: -1200, z: 800 },
-      { x: -2400, y: -1200, z: 1600 },
-      { x: -1400, y: -1200, z: 1600 },
+      { x: -3600, y: -1200, z: 100 },
+      { x: -2400, y: -1200, z: 100 },
+      { x: -2400, y: -1200, z: 900 },
+      { x: -2400, y: -1200, z: 1700 },
+      { x: -1400, y: -1200, z: 1700 },
     ],
   },
   {
     item: 'iron-plate',
     flow: 780,
     points: [
-      { x: -600, y: -400, z: 800 },
-      { x: -2200, y: -400, z: 800 },
-      { x: -2200, y: -400, z: 0 },
-      { x: -3400, y: -400, z: 0 },
+      { x: -600, y: -400, z: 900 },
+      { x: -2200, y: -400, z: 900 },
+      { x: -2200, y: -400, z: 100 },
+      { x: -3400, y: -400, z: 100 },
     ],
   },
 ];
@@ -97,7 +100,7 @@ const out = `tmp/gen/${name}.sbp`;
 fs.writeFileSync(out, sbp);
 fs.writeFileSync(out.replace(/\.sbp$/, '.sbpcfg'), cfg);
 
-// ---- 自检：每台升降机两端都必须接上带子，且带子端点正好落在嘴上
+// ---- 自检：每台升降机两端都必须接上带子，且带子端点正好落在嘴上、出线方向与嘴一致
 const problems = [...belt.problems, ...pipe.problems];
 const r = (v) => Math.round(v * 10) / 10;
 const byName = new Map([...belt.belts, ...belt.lifts].map((e) => [e.instanceName, e]));
@@ -105,6 +108,22 @@ const beltEnds = (entity) => {
   const t = entity.objects[0].transform.translation;
   const pts = entity.objects[0].properties.mSplineData.values.map((v) => v.properties.Location.value);
   return [pts[0], pts.at(-1)].map((p) => ({ x: p.x + t.x, y: p.y + t.y, z: p.z + t.z }));
+};
+// 带子从端点 p 出发、前 150 cm 的方向（游戏里嘴就是朝这个方向开的口）
+const beltDirAt = (entity, p) => {
+  const t = entity.objects[0].transform.translation;
+  const pts = entity.objects[0].properties.mSplineData.values.map((v) => ({
+    x: v.properties.Location.value.x + t.x,
+    y: v.properties.Location.value.y + t.y,
+  }));
+  const fwd = Math.hypot(pts[0].x - p.x, pts[0].y - p.y) < Math.hypot(pts.at(-1).x - p.x, pts.at(-1).y - p.y);
+  const seq = fwd ? pts : [...pts].reverse();
+  let acc = 0;
+  for (let i = 1; i < seq.length; i++) {
+    acc += Math.hypot(seq[i].x - seq[i - 1].x, seq[i].y - seq[i - 1].y);
+    if (acc >= 150) return yawFacing((Math.atan2(seq[i].y - seq[0].y, seq[i].x - seq[0].x) * 180) / Math.PI).dir;
+  }
+  return null;
 };
 for (const lift of belt.lifts) {
   for (const port of ['ConveyorAny0', 'ConveyorAny1']) {
@@ -125,8 +144,21 @@ for (const lift of belt.lifts) {
       ...ends.map((e) => Math.hypot(e.x - mouth.x, e.y - mouth.y, e.z - mouth.z)),
     );
     if (d > 1) problems.push(`${port} 与带子端点差 ${r(d)} cm（${peer.instanceName.split('.').pop()}）`);
+    if (peer.kind === 'belt') {
+      const want = port === 'ConveyorAny0' ? lift.ports.inp.dir : lift.ports.out.dir;
+      const got = beltDirAt(peer, mouth);
+      if (got && got !== want) problems.push(`${port} 嘴朝 ${want}、带子往 ${got} 走（差 180°，游戏里看着就是嘴拧反了）`);
+    }
   }
 }
+
+// ---- 自检：带子和升降机不能沉进地基（地板顶面 z=0，真实蓝图里贴地线在 +100）
+const FLOOR_TOP = 0;
+const groundPts = [];
+for (const b of belt.belts) groundPts.push(...beltEnds(b));
+for (const l of belt.lifts) groundPts.push(l.ports.inp.pos, l.ports.out.pos);
+const sunk = groundPts.filter((p) => p.z < FLOOR_TOP + 100 - 1);
+if (sunk.length) problems.push(`有 ${sunk.length} 个端点低于地板顶面 +100（最低 ${r(Math.min(...sunk.map((p) => p.z)))}）`);
 
 // 回读：引用不许悬空、对象数要对得上
 const toAB = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);

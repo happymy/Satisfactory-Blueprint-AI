@@ -47,10 +47,11 @@ function yawMul(q, deg) {
  * mTopTransform.Translation.z 为负（schema 里这台样本本身就是 dz=-800）。所以这里
  * 一律「origin = 入口」，不再用 mIsReversed 把机器倒过来建。
  *
- * 两端嘴的朝向（1762 台 + 828 处接嘴实测）：嘴的朝向 = 接在这头的带子向外延伸的方向；
- * 唯一的例外是 mTopTransform 那端——下行机（dz<0）要把朝向再翻 180°，存档里 103 台下行机
- * 全是这个规律，照抄「向上那套」时井里的两段嘴会互相拧着、看着就是错位。
- * yaw / topYaw 传的都按「带子向外延伸」给，翻转在这里做。
+ * 两端嘴的朝向：嘴朝「接在这头的带子往外延伸」的方向，两端同一个规矩，dz 正负不影响。
+ * （2026-11-11 游戏内复测：下行机照早先的「dz<0 翻 180°」建，出口嘴正对着带子反方向、
+ * 差 180°；井里的接缝两段嘴也会互相拧着。真实蓝图里 yawT 与带子同向/反向各占一半，
+ * 说明存档里的朝向是玩家自己转的，不能拿来当规矩，以肉眼看到的连续性为准。）
+ * yaw / topYaw 都按「带子向外延伸」给，函数内不再做任何翻转。
  */
 export function buildLift(schema, { level, bottom, top, serial, yaw = 0, topYaw = yaw }) {
   const sample = schema.buildings?.[LIFT_PATH(level)];
@@ -60,10 +61,9 @@ export function buildLift(schema, { level, bottom, top, serial, yaw = 0, topYaw 
   const dz = top.z - bottom.z;
   const topTransform = actor.properties.mTopTransform.value;
   topTransform.properties.Translation.value = { x: 0, y: 0, z: dz };
-  const storedTopYaw = dz < 0 ? topYaw + 180 : topYaw;
-  // 顶端朝向：样本里的 Rotation 是"折返段"的朝向，不能照抄；按 storedTopYaw 相对主体 yaw 转过去
+  // 顶端朝向：样本里的 Rotation 是"折返段"的朝向，不能照抄；按 topYaw 相对主体 yaw 转过去
   if (topTransform.properties.Rotation) {
-    topTransform.properties.Rotation.value = yawMul(actor.transform.rotation, storedTopYaw - yaw);
+    topTransform.properties.Rotation.value = yawMul(actor.transform.rotation, topYaw - yaw);
   }
   delete actor.properties.mIsReversed;
 
@@ -75,7 +75,7 @@ export function buildLift(schema, { level, bottom, top, serial, yaw = 0, topYaw 
     kind: 'lift',
     ports: {
       inp: { name: 'ConveyorAny0', pos: { ...bottom }, dir: yawFacing(yaw).dir },
-      out: { name: 'ConveyorAny1', pos: { ...top }, dir: yawFacing(storedTopYaw).dir },
+      out: { name: 'ConveyorAny1', pos: { ...top }, dir: yawFacing(topYaw).dir },
     },
   };
 }
