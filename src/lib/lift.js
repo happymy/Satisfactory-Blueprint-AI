@@ -61,10 +61,19 @@ export function buildLift(schema, { level, bottom, top, serial, yaw = 0, topYaw 
   const dz = top.z - bottom.z;
   const topTransform = actor.properties.mTopTransform.value;
   topTransform.properties.Translation.value = { x: 0, y: 0, z: dz };
-  // 顶端朝向：样本里的 Rotation 是"折返段"的朝向，不能照抄；按 topYaw 相对主体 yaw 转过去
-  if (topTransform.properties.Rotation) {
-    topTransform.properties.Rotation.value = yawMul(actor.transform.rotation, topYaw - yaw);
+  // 顶端朝向：样本里的 Rotation 是"折返段"的朝向，不能照抄；按 topYaw 相对主体 yaw 转过去。
+  // Mk1/3/4 的样本里 mTopTransform 只有 Translation（UE 省了默认值）——缺 Rotation 时必须补上，
+  // 否则 topYaw 被静默丢掉，顶端嘴永远跟着主体朝来源侧，接上去的带子从井背穿出来
+  // （实测 总线18：1172 个顶端嘴里 1098 个差 180°）。
+  if (!topTransform.properties.Rotation) {
+    topTransform.properties.Rotation = {
+      type: 'StructProperty',
+      name: 'Rotation',
+      propertyTagType: { name: 'StructProperty', children: [{ name: 'Quat', children: [] }] },
+      value: { x: 0, y: 0, z: 0, w: 1 },
+    };
   }
+  topTransform.properties.Rotation.value = yawMul(actor.transform.rotation, topYaw - yaw);
   delete actor.properties.mIsReversed;
 
   return {

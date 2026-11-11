@@ -920,11 +920,13 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
         bottom: { x: spot.x, y: spot.y, z: stops[i] },
         top: { x: spot.x, y: spot.y, z: s },
         serial: serial(),
-        // yaw 是入口嘴（origin 端）带子向外延伸的方向，也就是来源那一侧；
-        // topYaw 是远端嘴：上行井的顶端嘴要背对消费端（+180），下行井的底端嘴直接朝消费端；
+        // yaw 是入口嘴（origin 端）带子向外延伸的方向，也就是来源那一侧。
+        // 远端嘴：实测 总线26（topYaw = yawOf(Fb)）上行顶端 554 个里 57 个对、497 个反；
+        // 改 +180 之后 554 个全反 —— 说明「朝消费端的直线方向」本来就不是带子离开嘴的方向，
+        // 这里先按实测更好的那一条写，别再加 180。
         // 井里的接缝一律朝来源侧（那几处嘴埋在楼板孔里，朝向不影响外观）。
         yaw,
-        topYaw: i === lastSeg ? yawOf(Fb) + (down ? 0 : 180) : yaw,
+        topYaw: i === lastSeg ? yawOf(Fb) : yaw,
       }),
     );
     const at = new Map();
@@ -1183,11 +1185,13 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
       planeTop.set(leg.li, Math.max(planeTop.get(leg.li) ?? 0, z));
     }
   }
-  const planeOf = (li, band) => {
+  // 管道整体再抬 120 cm：管道和带子同档时原来会落在同一个平面（实测 76 处带子/管道贴脸），
+  // 抬开一档的高度就互不干涉了（管道口径 ~50 cm，120 够穿）。
+  const planeOf = (li, band, kind) => {
     if (!band) return 0;
     const base = layers[li]?.base ?? 0;
     const off = Math.ceil((planeTop.get(li) ?? 0) / 200) * 200;
-    return base + off + band * 200;
+    return base + off + band * 200 + (kind === 'pipe' ? 120 : 0);
   };
   // 方向分工：沿 X 的走 band 1，沿 Y 的走 band 2，两者差 200 cm。
   // 档位只看方向：沿 X 走 1 档、沿 Y 走 2 档。抬不抬得起来要等路径出来再看长度
@@ -1260,7 +1264,7 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
     for (const j of jobs) {
       for (const leg of j.legs) {
         if (!leg.pts) continue;
-        const p = planeOf(leg.li, leg.band);
+        const p = planeOf(leg.li, leg.band, leg.kind);
         const z = stairPath(leg.pts, leg.from.pos.z, leg.to.pos.z, p, p);
         if (!z) continue;
         for (let i = 1; i < z.length; i++) {
@@ -1273,7 +1277,7 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
             for (let b2 = 0; b2 < BANDS.length; b2++) {
               const grid = grids[li2]?.bands[b2];
               if (!grid) continue;
-              const p2 = planeOf(li2, b2);
+              const p2 = planeOf(li2, b2, leg.kind);
               if (p2 < zlo - 1 || p2 > zhi + 1) continue;
               const ix = grid.ixOf(z[i].x);
               const iy = grid.iyOf(z[i].y);
@@ -1331,7 +1335,7 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
         break;
       }
       // 整条线用一个平面：沿 X 的线走 1 档、沿 Y 的走 2 档，两条不同方向的线差 80 cm
-      const px = planeOf(leg.li, leg.band);
+      const px = planeOf(leg.li, leg.band, leg.kind);
       const py = px;
       const z = stairPath(leg.pts, leg.from.pos.z, leg.to.pos.z, px, py);
       if (!z) {
