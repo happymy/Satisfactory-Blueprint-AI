@@ -1385,8 +1385,9 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
   // （两端各一段竖直升降、中间 3 m 平顶），游戏里就是一座小桥。
   const hump = addCrossingHumps([...beltLinks, ...pipeLinks]);
   const shifted = shiftCrossings([...beltLinks, ...pipeLinks]);
-  // 拐角切 45°：放在驼峰之后，驼峰自己的竖直段不会被切
-  for (const link of [...beltLinks, ...pipeLinks]) link.points = chamferCorners(link.points);
+  // 拐角切 45°：放在驼峰之后，驼峰自己的竖直段不会被切。
+  // 只管带子：管道走的是圆角样条，切 45° 反而把拐角拆成两个半径不足的小弯（游戏里看着是断的）。
+  for (const link of beltLinks) link.points = chamferCorners(link.points);
   if (process.env.ROUTE_DEBUG)
     console.error(`[驼峰] 交叉 ${hump.before} 处 → 驼峰 ${hump.made} / 整条抬高 ${shifted} → 剩 ${hump.after} 处`);
 

@@ -25,9 +25,12 @@ const SAMPLE = (() => {
   return s;
 })();
 const MAX_PIPE = 5000;
-// 拐角圆角半径：实测人类蓝图（`学习 蓝图01.sbp`）单根管道内拐点前后各退 100 cm，
-// 两端切线 159.7 ≈ 1.6r。用 0（直角硬拼）时游戏渲染出来的管子看着是断的。
+// 拐角圆角半径：实测人类蓝图（`学习 蓝图01.sbp`）90° 拐角前后各退 ~100 cm、切线 ~1.6r，
+// 渲染曲线的最小曲率半径 74~92 cm。这里按 100 做，不能再小：半径 0 = 零半径折角，
+// 游戏画出来管子是断的（之前给管道切 45°，253/380 根管的最小半径 <90 cm）。
 const PIPE_RADIUS = 100;
+// 圆角要放得下：一段两头都圆角时各吃 r，中间还得留 60 cm 直段
+const MIN_LEG = 2 * PIPE_RADIUS + 60;
 const START = 'PipelineConnection0';
 const END = 'PipelineConnection1';
 
@@ -98,6 +101,88 @@ function paint(actor, item) {
 const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
 
 /**
+ * 抽稀到「每段 ≥ 2r+60 且没有急折」，splinePath 才能给足 r：
+ * - 段太短：圆角放不下，会退化成两个重合节点 + 1 cm 切线的零半径折角（管子看着断）；
+ * - 急折 >100°：转角越大，1.6r 切线把曲线捏得越尖（实测 r=100 时 90°→99、100°→77、
+ *   110°→58、161° 折返→13）。100° 是「不比 学习 蓝图01 的最小半径 74 更小」的上限。
+ * 首尾两点不动（那是端口）。
+ */
+export function smoothForRadius(points, minLeg = MIN_LEG) {
+  const out = points.map((p) => ({ ...p }));
+  const u = (a, b) => {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const dz = b.z - a.z;
+    const l = Math.hypot(dx, dy, dz) || 1;
+    return { x: dx / l, y: dy / l, z: dz / l };
+  };
+  const SHARP = Math.cos((100 * Math.PI) / 180);
+  for (let guard = 0; guard < 500 && out.length > 2; guard++) {
+    let cut = -1;
+    let short = minLeg;
+    for (let i = 1; i < out.length - 1; i++) {
+      const a = out[i - 1];
+      const b = out[i];
+      const c = out[i + 1];
+      const ui = u(a, b);
+      const uo = u(b, c);
+      if (ui.x * uo.x + ui.y * uo.y + ui.z * uo.z < SHARP) {
+        cut = i;
+        short = -Infinity;
+        break;
+      }
+      const d = Math.min(dist(a, b), dist(b, c));
+      if (d < short) {
+        short = d;
+        cut = i;
+      }
+    }
+    if (cut < 0) break;
+    out.splice(cut, 1);
+  }
+  return out;
+}
+
+/**
+ * 路径里最紧的那个圆弧半径（只看真拐弯；直线段返回 Infinity）。
+ * 圆角两切点距拐点各 r，弦长 = 2r·sin((π-θ)/2) = 2r·cos(θ/2)，θ = 转角。
+ */
+export function tightestArc(nodes) {
+  let min = Infinity;
+  for (let i = 1; i < nodes.length - 1; i++) {
+    const uIn = nodes[i].leave;
+    const uOut = nodes[i + 1].leave;
+    const li = Math.hypot(uIn.x, uIn.y, uIn.z);
+    const lo = Math.hypot(uOut.x, uOut.y, uOut.z);
+    if (li < 1e-6 || lo < 1e-6) return 0;
+    const cos = (uIn.x * uOut.x + uIn.y * uOut.y + uIn.z * uOut.z) / (li * lo);
+    if (cos > 0.9999) continue;
+    const ang = Math.acos(Math.max(-1, Math.min(1, cos)));
+    const chord = dist(nodes[i].p, nodes[i + 1].p);
+    if (chord < 1) return 0;
+    min = Math.min(min, chord / (2 * Math.cos(ang / 2)));
+  }
+  return min;
+}
+
+/**
+ * 圆角路径：抽稀到每段 ≥ 2r+60（splinePath 就会给足 r=100），再圆角。
+ * 每段都够长时 splinePath 的 r 不会被夹小，也不会退化成零半径折角。
+ */
+export function radiusPath(points) {
+  const path = splinePath(smoothForRadius(points, MIN_LEG), { radius: PIPE_RADIUS });
+  if (process.env.PIPE_DEBUG) {
+    const r = tightestArc(path);
+    const coincident = path.some((n, k) => k > 0 && dist(n.p, path[k - 1].p) < 1);
+    if (r < PIPE_RADIUS * 0.9 || coincident) {
+      const fmt = (p) => `${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)}`;
+      console.error(`PIPE_TIGHT r=${r === Infinity ? '直' : r.toFixed(0)} 重合=${coincident} in=${points.map(fmt).join(' → ')}`);
+    }
+  }
+  return path;
+}
+
+/**
  * 一根（或一串）管道铺在 points 上，并接到两端端口。
  * link 的 from/to 可以为 null —— 那是留在蓝图边上的对外接口（比如外部进水）。
  * @param {{points: {x:number,y:number,z:number}[], from: ?{entity: object, port: string}, to: ?{entity: object, port: string}}} link
@@ -120,7 +205,7 @@ export function addPipes(schema, { links, serial }) {
         piece.kind === 'lift'
           ? [buildPipe(schema, { path: splinePath([piece.a, piece.b]), serial: serial(), item: link.item })]
           : splitPolyline(piece.pts, MAX_PIPE, { corners: false }).map((pts) =>
-              buildPipe(schema, { path: splinePath(pts, { radius: PIPE_RADIUS }), serial: serial(), item: link.item }),
+              buildPipe(schema, { path: radiusPath(pts), serial: serial(), item: link.item }),
             );
       if (!chain.length) continue;
       for (let i = 0; i < chain.length - 1; i++) connect(schema, chain[i], END, chain[i + 1], START);
