@@ -67,7 +67,7 @@ node scripts/gen-flat.mjs "<CSV>" --name flat-big
 
 ### `blueprints/`（仓库内的参考蓝图）
 
-上面这些模板、以及 `extract-schema.mjs` 抽取样本用的蓝图，都按游戏里的目录结构拷了一份到仓库 `blueprints/`（536 个 `.sbp` + `.sbpcfg`，6.6 MB）：
+上面这些模板、以及 `extract-schema.mjs` 抽取样本用的蓝图，都按游戏里的目录结构拷了一份到仓库 `blueprints/`（546 个 `.sbp` + `.sbpcfg`，8.1 MiB）：
 
 ```powershell
 # 用仓库里的副本重建 schema.json（结果与本机蓝图目录一致，可逐字节比对）
@@ -76,7 +76,16 @@ node scripts/extract-schema.mjs blueprints "<存档.sav>"
 node scripts/gen-flat.mjs "<CSV>" --name flat-nuclear --dir "blueprints\satble test2"
 ```
 
-注意：`extract-schema.mjs` 必须带存档路径，否则 `shardStack`（>100% 时钟用的能量碎片节点）会被清成 `null`。我们自己生成的产物（`平面总图*`、`核电总图*`、`gen *`）**没有**放进去——它们是输出，不能当样本（脚本也会按实例流水号把它们筛掉）。
+`blueprints/satble test2/` 里另有几份人工实测的参考蓝图，`doc/` 的布线规则就是照它们写的，改布线逻辑前先看对应文档：
+
+| 蓝图 | 学的是什么 | 文档 |
+|---|---|---|
+| `tempz1` | 布线风格：密排机器 + 沿排 manifold + 三档高度跨线 + 就近升降机 | `doc/布线风格.md` |
+| `老的电池蓝图` | 老式产线的布线规则（拐角、退让、分层） | `doc/布线规则-老电池蓝图.md` |
+| `万能工厂`、`连接学习` | 大型总线的接口墙风格 | `doc/布线规则-万能工厂.md` |
+| `学习 蓝图01` | 手搓的接口样本：8 台升降机 + 5 根管（39 个对象） | — |
+
+注意：`extract-schema.mjs` 必须带存档路径，否则 `shardStack`（>100% 时钟用的能量碎片节点）会被清成 `null`。我们自己生成的产物（`平面总图*`、`核电总图*`、`核电分图*`、`核电 分层 own4`、`AI布线 *`、`gen *`）**没有**放进去——它们是输出，不能当样本（脚本也会按实例流水号把它们筛掉）。
 
 
 ---
