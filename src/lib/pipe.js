@@ -113,8 +113,9 @@ export function addPipes(schema, { links, serial }) {
       continue;
     }
     // 横平竖直：水平段一根根直管，竖直段单独一根竖管（游戏里就是竖着走的管）
+    // curve=true：竖直段不切开，整条折线按 3D 圆角走一根管（接口测试里对比用）
     let prev = link.from?.entity ? { entity: link.from.entity, port: link.from.port } : null;
-    for (const piece of splitVertical(points)) {
+    for (const piece of link.curve ? [{ kind: 'belt', pts: points }] : splitVertical(points)) {
       const chain =
         piece.kind === 'lift'
           ? [buildPipe(schema, { path: splinePath([piece.a, piece.b]), serial: serial(), item: link.item })]
