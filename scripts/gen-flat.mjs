@@ -21,6 +21,7 @@ import { addPower } from '../src/lib/power.js';
 import { addSign } from '../src/lib/sign.js';
 import { collectPorts } from '../src/lib/ports.js';
 import { addTransport } from '../src/lib/transport.js';
+import { repairPipeSplines } from '../src/lib/pipe.js';
 
 const SIGN = JSON.parse(fs.readFileSync('src/data/sign.json', 'utf8'));
 const PIPE = JSON.parse(fs.readFileSync('src/data/pipe.json', 'utf8'));
@@ -944,6 +945,8 @@ bounds.maxY = outBounds.maxY;
 const allEntries = [...entries, ...power.poles, ...power.wires, ...signs, ...floors, ...transport.nodes, ...transport.belts, ...(transport.lifts ?? []), ...(transport.passthroughs ?? []), ...(transport.pipes ?? [])];
 
 const blueprint = assemble(schema, game, allEntries, { bounds, z: Math.ceil(zTop / 800) + 1 });
+// 模板自带的管子有超长切线 / 贴脸双节点（渲染成回环或尖角 = 看着断管），统一修一遍
+const pipeTangentFixes = repairPipeSplines(blueprint.objects);
 const { sbp, cfg } = write(blueprint);
 fs.mkdirSync('tmp/gen', { recursive: true });
 const out = `tmp/gen/${partName}.sbp`;
@@ -1095,7 +1098,7 @@ console.log(
   `模板 ${cache.size} 种 / 对象 ${back.objects.length} / 地板 ${floors.length} 块 / 电线杆 ${power.stats.poles} 根 / 电线 ${power.stats.wires} 根 / ` +
     `传送带 ${transport.stats.belts} 根（${Math.round(transport.stats.length / 100)} m）/ 分流器 ${transport.stats.splitters} / 合流器 ${transport.stats.mergers} / 同层链接 ${transport.stats.links} / ` +
     `管道 ${transport.stats.pipes ?? 0} 根（${Math.round((transport.stats.pipeLength ?? 0) / 100)} m，对外开口 ${transport.stats.pipeOpen ?? 0}）/ 液体链接 ${transport.stats.fluidLinks ?? 0} / ` +
-    `升降机 ${(transport.lifts ?? []).length} 台（跨层 ${transport.stats.crossLayer ?? 0} 条）/ 穿楼板 ${(transport.holes ?? []).length} 处`,
+    `升降机 ${(transport.lifts ?? []).length} 台（跨层 ${transport.stats.crossLayer ?? 0} 条）/ 穿楼板 ${(transport.holes ?? []).length} 处 / 管道切线修正 ${pipeTangentFixes} 处`,
 );
 if (skipped.length) console.warn(`跳过 ${skipped.length} 个工段（没有可用样本）：\n  ${skipped.join('\n  ')}`);
 if (bad.length) {

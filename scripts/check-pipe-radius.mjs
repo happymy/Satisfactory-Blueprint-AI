@@ -1,6 +1,6 @@
 // 自检：管道折线抽稀 + 圆角之后，游戏渲染曲线的最小曲率半径必须 ≥ 75 cm。
 // 参考：学习 蓝图01.sbp 实测 74~92 cm（人类蓝图的最小转弯半径）。
-import { radiusPath } from '../src/lib/pipe.js';
+import { radiusPath, repairPipeSplines } from '../src/lib/pipe.js';
 
 const P = (x, y, z = 0) => ({ x, y, z });
 const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
@@ -59,5 +59,56 @@ for (const [name, pts] of cases) {
   if (!ok) bad++;
   console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}：点 ${pts.length}→节点 ${nodes.length} 重合 ${coincident} 最小曲率半径 ${r > 1e6 ? '直' : r.toFixed(1)}`);
 }
+
+// 模板老管的修复：`6 精炼厂.sbp` 里那根 5 节点管（155 cm 的段配 1001 cm 切线 = 渲染成回环）
+const raw = [
+  [[0, 0, 0], [-0.001, 0, -122.29], [-0.01, 0, -1367.16]],
+  [[0, 0, -42.552], [-0.001, 0, -128.338], [-0.01, 0, -1493.656]],
+  [[0.01, 0, -197.839], [-0.001, 0, -160.817], [-0.006, 0, -1000.786]],
+  [[-99.978, 0, -296.268], [-50, 0, 0], [-160.817, 0, 0]],
+  [[-199.978, 0, -296.268], [-1, 0, 0], [-50, 0, 0]],
+];
+const V = ([x, y, z]) => ({ x, y, z });
+const node = ([p, leave, arrive]) => ({
+  properties: {
+    Location: { value: V(p) },
+    LeaveTangent: { value: V(leave) },
+    ArriveTangent: { value: V(arrive) },
+  },
+});
+const asPipe = (values) => ({
+  typePath: '/Game/FactoryGame/Buildable/Factory/PipelineMk2/Build_PipelineMK2.Build_PipelineMK2_C',
+  properties: { mSplineData: { values } },
+});
+const read = (pipe) =>
+  pipe.properties.mSplineData.values.map((n) => ({
+    p: n.properties.Location.value,
+    leave: n.properties.LeaveTangent.value,
+    arrive: n.properties.ArriveTangent.value,
+  }));
+
+const loop = asPipe(raw.map(node));
+const before = minRadius(read(loop));
+const fixedCount = repairPipeSplines([loop]);
+const after = minRadius(read(loop));
+const sameShape = read(loop).every((n, i) => dist(n.p, V(raw[i][0])) < 1e-6) && read(loop).length === raw.length;
+const loopOk = before < 5 && fixedCount > 0 && after >= 75 && sameShape;
+if (!loopOk) bad++;
+console.log(
+  `${loopOk ? 'OK  ' : 'FAIL'} 模板老管回环：修复前 ${before.toFixed(0)} → 修复后 ${after.toFixed(0)}（改 ${fixedCount} 处切线，节点 ${sameShape ? '原样' : '被挪动'}）`,
+);
+
+// 两点管的鼓包（`6 精炼厂 x3 L4 G2.sbp` 里的 412 cm 管：切线只沿 x，弦其实往下 200）
+const bow = asPipe([
+  node([[0, 0, 0], [-205.927, 0, 0], [-1, 0, 0]]),
+  node([[-360, -4.824, -200], [-1, -0.013, 0], [-205.908, -2.759, 0]]),
+]);
+const bowBefore = minRadius(read(bow));
+repairPipeSplines([bow]);
+const bowAfter = minRadius(read(bow));
+const bowOk = bowBefore < 75 && bowAfter > 1e6;
+if (!bowOk) bad++;
+console.log(`${bowOk ? 'OK  ' : 'FAIL'} 两点管鼓包：修复前 ${bowBefore.toFixed(0)} → 修复后 ${bowAfter > 1e6 ? '直' : bowAfter.toFixed(0)}`);
+
 console.log(bad ? `自检失败 ${bad} 条` : '自检通过');
 process.exit(bad ? 1 : 0);

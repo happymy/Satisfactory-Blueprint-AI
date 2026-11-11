@@ -234,6 +234,100 @@ const dedupe = (points) =>
       Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y, p.z - points[i - 1].z) > 25,
   );
 
+/**
+ * 样条的最小曲率半径（采样 Hermite，游戏画的就是这条曲线）。
+ * 直线段返回 Infinity；退化段（切线为 0 或节点重合）返回 0。
+ */
+export function splineMinRadius(nodes) {
+  const cross = (a, b) => ({
+    x: a.y * b.z - a.z * b.y,
+    y: a.z * b.x - a.x * b.z,
+    z: a.x * b.y - a.y * b.x,
+  });
+  const norm = (v) => Math.hypot(v.x, v.y, v.z);
+  let min = Infinity;
+  for (let i = 1; i < nodes.length; i++) {
+    const a = nodes[i - 1];
+    const b = nodes[i];
+    const n = Math.max(16, Math.ceil(dist(a.p, b.p) / 2));
+    for (let k = 0; k <= n; k++) {
+      const s = k / n;
+      const s2 = s * s;
+      const s3 = s2 * s;
+      const w0 = [2 * s3 - 3 * s2 + 1, s3 - 2 * s2 + s, -2 * s3 + 3 * s2, s3 - s2];
+      const w1 = [6 * s2 - 6 * s, 3 * s2 - 4 * s + 1, -6 * s2 + 6 * s, 3 * s2 - 2 * s];
+      const w2 = [12 * s - 6, 6 * s - 4, -12 * s + 6, 6 * s - 2];
+      const at = (w) => ({
+        x: w[0] * a.p.x + w[1] * a.leave.x + w[2] * b.p.x + w[3] * b.arrive.x,
+        y: w[0] * a.p.y + w[1] * a.leave.y + w[2] * b.p.y + w[3] * b.arrive.y,
+        z: w[0] * a.p.z + w[1] * a.leave.z + w[2] * b.p.z + w[3] * b.arrive.z,
+      });
+      const v = at(w1);
+      const acc = at(w2);
+      const vn = norm(v);
+      const cn = norm(cross(v, acc));
+      if (vn < 1e-6) return 0;
+      if (cn < 1e-9) continue;
+      min = Math.min(min, (vn * vn * vn) / cn);
+    }
+  }
+  return min;
+}
+
+/**
+ * 兜底修**所有**管道的样条（含模板自带的老管）。模板里两种病灶：
+ * - 短段配超长切线（实测 155 cm 的段配 1001 cm 切线），Hermite 冲过头再绕回来 —— 渲染成回环，
+ *   游戏里看就是管子断了。切线模长压到 1.5×相邻节点间距（和 belt.js 的 clampTangents 同口径）。
+ * - 只有两个点的管，切线不沿弦，整根被拉成一个鼓包（实测 r=35）。两点管的切线一律沿弦。
+ * 节点位置一律不动（端口还在原处），只改切线。返回改了几处，便于日志。
+ */
+export function repairPipeSplines(objects, { factor = 1.5 } = {}) {
+  let fixed = 0;
+  for (const o of objects) {
+    const cls = (o.typePath ?? '').split('.').pop() ?? '';
+    if (!/^Build_Pipeline(MK2)?_C$/.test(cls)) continue;
+    const nodes = o.properties?.mSplineData?.values;
+    if (!nodes?.length) continue;
+    const at = (n) => n.properties.Location.value;
+    if (nodes.length === 2) {
+      const a = at(nodes[0]);
+      const b = at(nodes[1]);
+      const chord = { x: (b.x - a.x) * 0.35, y: (b.y - a.y) * 0.35, z: (b.z - a.z) * 0.35 };
+      for (const [n, key] of [
+        [nodes[0], 'LeaveTangent'],
+        [nodes[1], 'ArriveTangent'],
+      ]) {
+        const t = n.properties?.[key]?.value;
+        if (!t) continue;
+        if (Math.hypot(t.x - chord.x, t.y - chord.y, t.z - chord.z) > 1) fixed++;
+        t.x = chord.x;
+        t.y = chord.y;
+        t.z = chord.z;
+      }
+    }
+    for (let i = 0; i < nodes.length; i++) {
+      const cur = at(nodes[i]);
+      for (const [key, j] of [
+        ['LeaveTangent', i + 1],
+        ['ArriveTangent', i - 1],
+      ]) {
+        const nb = nodes[j];
+        const t = nodes[i].properties?.[key]?.value;
+        if (!nb || !t) continue;
+        const lim = dist(cur, at(nb)) * factor;
+        const l = Math.hypot(t.x, t.y, t.z);
+        if (l <= lim) continue;
+        const k = lim / l;
+        t.x *= k;
+        t.y *= k;
+        t.z *= k;
+        fixed++;
+      }
+    }
+  }
+  return fixed;
+}
+
 function buildPipe(schema, { path, serial, item }) {
   const origin = path[0].p;
   const { objects, instanceName, className } = cloneSample(SAMPLE, { serial, position: origin });
