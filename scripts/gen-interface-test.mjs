@@ -1,8 +1,8 @@
 // 布线接口测试小蓝图：只验接口，不验产线。
 //
-// 三个场景 + 管道圆角，专门用来在游戏里粘贴后肉眼确认：
+// 四个场景 + 管道圆角，专门用来在游戏里粘贴后肉眼确认：
 //   1. 单台升降机：地面带子 → 上行 8 m → 上层带子
-//   2. 两台同轴串联：地面带子 → 上行 → 上行 → 上层带子（验井里接缝对不对齐）
+//   2. 两台升降机跨一层楼：地面带子 → 上行 → 楼板孔 → 上行 → 上层带子（真实井道做法）
 //   3. 一台下行升降机：上层带子 → 下行 → 地面带子（origin 在高端、dz 为负）
 //   4. 管道 L 形 / Z 形：验拐角是不是连续圆弧（不是断开的直角）
 // 用法: node scripts/gen-interface-test.mjs [--name 名字] [--dir 蓝图目录]
@@ -13,7 +13,7 @@ import { assemble, write } from '../src/lib/blueprint.js';
 import { addFloor } from '../src/lib/foundation.js';
 import { addBelts } from '../src/lib/belt.js';
 import { addPipes } from '../src/lib/pipe.js';
-import { yawFacing } from '../src/lib/lift.js';
+import { buildLift, placePassthrough, setLiftPassthroughs, yawFacing } from '../src/lib/lift.js';
 
 const argOf = (name, fallback = null) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -56,6 +56,39 @@ const pipe = addPipes(schema, { links: pipeLinks, serial });
 // ---- 升降机：三条带子各走一个场景（flow 780 → Mk5）
 // z 起点 100 = 地基顶面（base=0）之上 1 m：真实蓝图里贴地带子和升降机 origin 都在 +100，
 // 摆在 0 会整个沉进地基里（游戏内复测踩过）。
+//
+// 场景 2 是"跨一层楼"的真实做法：两台升降机在楼板孔（FoundationPassthrough_Lift）上下对接，
+// 两端的嘴都落在孔心 z 上（tempz1 42 个孔、老的电池 8 个孔，孔 z 与两端嘴 z 全部相等）。
+// 不能把两台升降机直接端对端串起来——没有孔隔开时两个端头就叠在同一个点上。
+const LIFT_LEVEL = 5;
+const S2 = { x: -2000, y: -1200 }; // 楼板孔正好在 8 m 地砖中心
+const s2Lower = buildLift(schema, {
+  level: LIFT_LEVEL,
+  bottom: { x: S2.x, y: S2.y, z: 100 },
+  top: { x: S2.x, y: S2.y, z: 850 },
+  serial: serial(),
+  yaw: 180,
+  topYaw: 180, // 接缝：朝来源侧，和下一段的下嘴同向
+});
+const s2Upper = buildLift(schema, {
+  level: LIFT_LEVEL,
+  bottom: { x: S2.x, y: S2.y, z: 850 },
+  top: { x: S2.x, y: S2.y, z: 1700 },
+  serial: serial(),
+  yaw: 180,
+  topYaw: 0, // 出口朝消费侧（东）
+});
+const s2Hole = placePassthrough(schema, {
+  position: { x: S2.x, y: S2.y, z: 850 },
+  serial: serial(),
+  below: { entity: s2Lower, port: 'ConveyorAny1' },
+  above: { entity: s2Upper, port: 'ConveyorAny0' },
+});
+setLiftPassthroughs(schema, s2Lower, { over: s2Hole });
+setLiftPassthroughs(schema, s2Upper, { under: s2Hole });
+// 二层楼板（只铺孔周围 2×2 块，够看清孔开在楼板里）
+const floor2 = addFloor(schema, { bounds: { minX: -2400, minY: -1600, maxX: -800, maxY: -800 }, base: 900, serial });
+
 const beltLinks = [
   {
     item: 'iron-plate',
@@ -71,11 +104,18 @@ const beltLinks = [
     item: 'iron-plate',
     flow: 780,
     points: [
-      { x: -3600, y: -1200, z: 100 },
-      { x: -2400, y: -1200, z: 100 },
-      { x: -2400, y: -1200, z: 900 },
-      { x: -2400, y: -1200, z: 1700 },
-      { x: -1400, y: -1200, z: 1700 },
+      { x: -3600, y: S2.y, z: 100 },
+      { x: S2.x, y: S2.y, z: 100 },
+    ],
+    to: { entity: s2Lower, port: 'ConveyorAny0' },
+  },
+  {
+    item: 'iron-plate',
+    flow: 780,
+    from: { entity: s2Upper, port: 'ConveyorAny1' },
+    points: [
+      { x: S2.x, y: S2.y, z: 1700 },
+      { x: -1400, y: S2.y, z: 1700 },
     ],
   },
   {
@@ -92,7 +132,7 @@ const beltLinks = [
 const belt = addBelts(schema, game, { links: beltLinks, serial });
 
 // ---- 拼蓝图
-const entries = [...floor.tiles, ...belt.belts, ...belt.lifts, ...pipe.pipes];
+const entries = [...floor.tiles, ...floor2.tiles, ...belt.belts, ...belt.lifts, s2Lower, s2Upper, s2Hole, ...pipe.pipes];
 const blueprint = assemble(schema, game, entries, { bounds, z: 3 });
 const { sbp, cfg } = write(blueprint);
 fs.mkdirSync('tmp/gen', { recursive: true });
@@ -100,10 +140,17 @@ const out = `tmp/gen/${name}.sbp`;
 fs.writeFileSync(out, sbp);
 fs.writeFileSync(out.replace(/\.sbp$/, '.sbpcfg'), cfg);
 
-// ---- 自检：每台升降机两端都必须接上带子，且带子端点正好落在嘴上、出线方向与嘴一致
+// ---- 自检：每台升降机两端都必须接上带子/楼板孔，端点重合、出线方向与嘴一致
 const problems = [...belt.problems, ...pipe.problems];
 const r = (v) => Math.round(v * 10) / 10;
-const byName = new Map([...belt.belts, ...belt.lifts].map((e) => [e.instanceName, e]));
+const allLifts = [...belt.lifts, s2Lower, s2Upper];
+const byName = new Map([...belt.belts, ...allLifts, s2Hole].map((e) => [e.instanceName, e]));
+// 楼板孔是单向记录的：孔记着上下两台升降机的哪个口，升降机那头是 null
+const holeLinks = new Map();
+for (const key of ['mBottomSnappedConnection', 'mTopSnappedConnection']) {
+  const ref = s2Hole.objects[0].properties[key]?.value?.pathName;
+  if (ref) holeLinks.set(ref.replace('Persistent_Level:PersistentLevel.', ''), { z: s2Hole.objects[0].transform.translation.z });
+}
 const beltEnds = (entity) => {
   const t = entity.objects[0].transform.translation;
   const pts = entity.objects[0].properties.mSplineData.values.map((v) => v.properties.Location.value);
@@ -125,11 +172,18 @@ const beltDirAt = (entity, p) => {
   }
   return null;
 };
-for (const lift of belt.lifts) {
+for (const lift of allLifts) {
   for (const port of ['ConveyorAny0', 'ConveyorAny1']) {
     const mouth = port === 'ConveyorAny0' ? lift.ports.inp.pos : lift.ports.out.pos;
     const comp = lift.objects.find((o) => o.instanceName === `${lift.instanceName}.${port}`);
     const ref = comp?.properties?.mConnectedComponent?.value?.pathName;
+    const hole = holeLinks.get(`${lift.instanceName.replace('Persistent_Level:PersistentLevel.', '')}.${port}`);
+    if (!ref && hole) {
+      // 真实蓝图里升降机这头不写 mConnectedComponent（null），只有孔单向记着它
+      const dz = Math.abs(hole.z - mouth.z);
+      if (dz > 1) problems.push(`${port} 与楼板孔差 ${r(dz)} cm`);
+      continue;
+    }
     if (!ref) {
       problems.push(`${port} 没接上带子`);
       continue;
@@ -151,12 +205,24 @@ for (const lift of belt.lifts) {
     }
   }
 }
+// 两台升降机不许端对端直接串：没有楼板孔隔开时两个端头会叠在同一个点上
+const holeZ = [...holeLinks.values()].map((h) => h.z);
+for (const a of allLifts) {
+  for (const b of allLifts) {
+    if (a === b) continue;
+    const o = a.ports.out.pos;
+    const i = b.ports.inp.pos;
+    if (Math.hypot(o.x - i.x, o.y - i.y, o.z - i.z) >= 100) continue;
+    if (holeZ.some((z) => Math.abs(z - o.z) < 1)) continue;
+    problems.push(`两台升降机的端头叠在一起（${a.instanceName.split('.').pop()} / ${b.instanceName.split('.').pop()}）`);
+  }
+}
 
 // ---- 自检：带子和升降机不能沉进地基（地板顶面 z=0，真实蓝图里贴地线在 +100）
 const FLOOR_TOP = 0;
 const groundPts = [];
 for (const b of belt.belts) groundPts.push(...beltEnds(b));
-for (const l of belt.lifts) groundPts.push(l.ports.inp.pos, l.ports.out.pos);
+for (const l of allLifts) groundPts.push(l.ports.inp.pos, l.ports.out.pos);
 const sunk = groundPts.filter((p) => p.z < FLOOR_TOP + 100 - 1);
 if (sunk.length) problems.push(`有 ${sunk.length} 个端点低于地板顶面 +100（最低 ${r(Math.min(...sunk.map((p) => p.z)))}）`);
 
@@ -191,12 +257,13 @@ fs.copyFileSync(out, path.join(dir, `${finalName}.sbp`));
 fs.copyFileSync(out.replace(/\.sbp$/, '.sbpcfg'), path.join(dir, `${finalName}.sbpcfg`));
 
 console.log(`蓝图 ${finalName} → ${dir}`);
-console.log(`地基 ${floor.tiles.length} / 带子 ${belt.belts.length} / 升降机 ${belt.lifts.length} / 管道 ${pipe.pipes.length} / 对象 ${back.objects.length}`);
-for (const lift of belt.lifts) {
+console.log(`地基 ${floor.tiles.length + floor2.tiles.length} / 带子 ${belt.belts.length} / 升降机 ${allLifts.length} / 楼板孔 1 / 管道 ${pipe.pipes.length} / 对象 ${back.objects.length}`);
+for (const lift of allLifts) {
   const t = lift.objects[0].transform.translation;
   const dz = lift.objects[0].properties.mTopTransform.value.properties.Translation.value.z;
   console.log(
     `  升降机 (${r(t.x)},${r(t.y)},${r(t.z)}) dz=${r(dz)} 入口嘴朝 ${lift.ports.inp.dir} / 出口嘴朝 ${lift.ports.out.dir}`,
   );
 }
+console.log(`  楼板孔 (${r(s2Hole.objects[0].transform.translation.x)},${r(s2Hole.objects[0].transform.translation.y)},${r(s2Hole.objects[0].transform.translation.z)})`);
 console.log(problems.length ? `问题 ${problems.length}：\n  ${problems.join('\n  ')}` : '自检通过');
