@@ -206,13 +206,22 @@ function loadTemplate(file, slug) {
       ys.push(t.y - h, t.y + h);
     }
   }
-  const hasFloor = bp.objects.some((o) => (o.typePath ?? '').includes('/Foundation/'));
+  const floorObjs = bp.objects.filter((o) => o.transform && (o.typePath ?? '').includes('/Foundation/'));
+  const hasFloor = floorObjs.length > 0;
+  // 模板自带地基的是在世界里的地基上搭的：最低一层平台顶面比"机器站立平面"高 1 m，
+  // 地砖中心也落在 800k 而不是我们的 800k+400。整块按最低平台顶面归零，落位时再挪到格点上。
+  const floorZ0 = hasFloor ? Math.min(...floorObjs.map((o) => o.transform.translation.z)) : 0;
+  const zShift = hasFloor ? -(floorZ0 + 50) : 0;
+  // 最低那层地砖中心：对齐后和层地板同位置，铺地板时要跳过（否则两块砖叠在一起）
+  const groundTiles = floorObjs
+    .filter((o) => Math.abs(o.transform.translation.z - floorZ0) < 1)
+    .map((o) => o.transform.translation);
   // 模板自己的机器可能站在抬高平台上（粒子加速站就是 +7 m），层高必须按"机器顶"算，不能按模板原点
   const topZ = Math.max(
     0,
     ...bp.objects
       .filter((o) => o.transform && (o.typePath ?? '').endsWith(`.${cls}`))
-      .map((o) => o.transform.translation.z + (clearanceOf.get(o.typePath)?.footprint?.h ?? 12) * 100),
+      .map((o) => o.transform.translation.z + zShift + (clearanceOf.get(o.typePath)?.footprint?.h ?? 12) * 100),
   );
   const tpl = {
     file,
@@ -223,6 +232,8 @@ function loadTemplate(file, slug) {
     maxX: Math.max(...xs),
     maxY: Math.max(...ys),
     hasFloor,
+    zShift,
+    groundTiles,
     topZ,
   };
   if (!count) throw new Error(`${file} 里没有 ${cls}`);
@@ -401,6 +412,12 @@ function layoutRow(row) {
     }
     // 同产品的机器贴机器：块自己的 pad 是给地基留的，两块贴上去地基重叠，机器净距就等于 bseg
     if (prev) x -= 2 * pad;
+    // 自带地基的块（粒子加速站、激发态光子物质）：机器间距要凑成 8 m 的整数倍，
+    // 否则一排里每块的地砖落点差 100/200/300，平台和层地板永远对不齐
+    if (b.tpl?.hasFloor) {
+      const adv = Math.ceil((b.w + bseg - 2 * pad) / 800) * 800 + 2 * pad - bseg;
+      b.w = adv;
+    }
     b.rowX = x;
     x += b.w + bseg;
     for (const [item, rate] of flows) seg.set(item, (seg.get(item) ?? 0) + rate);
@@ -621,8 +638,25 @@ for (const [li, layer] of layers.entries()) {
             // 再叠 180°：q180 ⊗ q = (−qy, qx, qw, −qz)
             return flip ? { x: -out.y, y: out.x, z: out.w, w: -out.z } : out;
           };
-          const dx = flip ? bx - (cx + t.minY - cy) : bx - (cx + cy - t.maxY);
-          const dy = flip ? by - (cy - t.maxX + cx) : by - (cy + t.minX - cx);
+          let dx = flip ? bx - (cx + t.minY - cy) : bx - (cx + cy - t.maxY);
+          let dy = flip ? by - (cy - t.maxX + cx) : by - (cy + t.minX - cx);
+          // 自带地基的模板：整块再挪一下，让它的地砖落到层地板的格点（800k+400）上。
+          // 同产品的块宽在 layoutRow 里按 800 取整过，所以一排里每块的偏移量相同，不会互相错开。
+          let sx = 0;
+          let sy = 0;
+          if (t.hasFloor) {
+            const p0 = turn(t.groundTiles[0]);
+            sx = 400 - ((((p0.x + dx) % 800) + 800) % 800);
+            sy = 400 - ((((p0.y + dy) % 800) + 800) % 800);
+            dx += sx;
+            dy += sy;
+          }
+          const ownTiles = t.hasFloor
+            ? t.groundTiles.map((g) => {
+                const p = turn(g);
+                return `${Math.round(p.x + dx)},${Math.round(p.y + dy)}`;
+              })
+            : [];
           const map = new Map();
           const upgrades = new Map();
           // 实例名分两段：实体本身（Build_X_C_123）和它的组件（…InventoryPotential / …Input0）。
@@ -687,7 +721,7 @@ for (const [li, layer] of layers.entries()) {
               const p = turn(c.transform.translation);
               c.transform.translation.x = p.x + dx;
               c.transform.translation.y = p.y + dy;
-              c.transform.translation.z += base;
+              c.transform.translation.z += base + t.zShift;
               if (c.transform.rotation) c.transform.rotation = turnQ(c.transform.rotation);
             }
             return c;
@@ -705,7 +739,7 @@ for (const [li, layer] of layers.entries()) {
             expectedClocks.set(o.instanceName, cs[i]);
             expectedShards.set(o.instanceName, applyClock(schema, objs, o, cs[i]));
           });
-          entry = { step: b.step, objects: objs, clocks: cs, layer: li, shelf: si, base, bounds: { minX: bx, minY: by, maxX: bx + b.w, maxY: by + b.d }, tpl: t };
+          entry = { step: b.step, objects: objs, clocks: cs, layer: li, shelf: si, base, bounds: { minX: bx + sx, minY: by + sy, maxX: bx + b.w + sx, maxY: by + b.d + sy }, tpl: t, ownTiles };
         }
         entries.push(entry);
       }
@@ -854,15 +888,14 @@ if (transport.problems.length) {
 }
 
 const floorTiles = new Map();
-// 自带地板的块按层记：不同层的块投影会重叠，不能混着用
-const ownFloor = layers.map((_, li) => entries.filter((e) => e.layer === li && e.tpl?.hasFloor).map((e) => e.bounds));
-const inside = (b, x, y) => x > b.minX && x < b.maxX && y > b.minY && y < b.maxY;
+// 模板自带的那层地砖按层记：它们已经对齐到格点上，层地板只要跳过这几格
+const ownFloor = layers.map((_, li) => new Set(entries.filter((e) => e.layer === li).flatMap((e) => e.ownTiles ?? [])));
 for (const [li, rect] of layerRect.entries()) {
   if (!rect) continue;
   const f = addFloor(schema, { bounds: rect, base: layers[li].base, serial });
   for (const tile of f.tiles) {
-    if (ownFloor[li].some((b) => inside(b, tile.objects[0].transform.translation.x, tile.objects[0].transform.translation.y))) continue;
     const p = tile.objects[0].transform.translation;
+    if (ownFloor[li].has(`${Math.round(p.x)},${Math.round(p.y)}`)) continue;
     // 竖管要穿楼板：把这一块地砖留空当穿孔用
     if ((transport.holes ?? []).some((h) => h.layer === li && Math.abs(p.x - h.x) < 400 && Math.abs(p.y - h.y) < 400)) continue;
     floorTiles.set(`${p.x},${p.y},${p.z}`, tile);
