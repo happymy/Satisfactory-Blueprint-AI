@@ -66,7 +66,7 @@ const TEMPLATES = {
   'constructor-id': ['3 构造器x3.sbp', '3 构造器.sbp'],
   assembler: ['4 组装器x3.sbp', '4 组装器.sbp'],
   manufacturer: ['5 制造器.sbp'],
-  refinery: ['6 精炼厂 x3.sbp', '6 精炼厂.sbp'],
+  refinery: ['6 精炼厂 B.sbp'],
   blender: ['7 搅拌器.sbp'],
   packager: ['8 灌装机.sbp'],
   'particle-accelerator': ['粒子加速站 可垂直堆叠 5级传送带.sbp'],
