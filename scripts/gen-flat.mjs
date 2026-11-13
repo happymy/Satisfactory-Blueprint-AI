@@ -376,12 +376,20 @@ const plainGrid = (b) => {
   b.hy = hy;
   return { cellW: b.cellW, cellD: b.cellD };
 };
+// 精炼厂 B 的对外接口在东西两侧、伸出块外 3 m（西进口 x=-300、东出口 x=700）：
+// 按 10 m 节距横排时，前一块的出口和后一块的进口正好重合（带子 z=2100、管道 z=2375），
+// 玩家/后续布线一根管子一根带子就能直接接起来。所以这块**不转 90°、不加 pad**。
+const KEEP_REFINERY = '6 精炼厂 B.sbp';
+const REFINERY_PITCH = 1000;
 // 模板块整块转 90°（块内机器从沿 Y 竖排变成沿 X 横排），所以长宽互换后再算格子
 const sizeOf = (b) => {
   if (b.plain) {
     const g = plainGrid(b);
     b.w = b.n * g.cellW + 2 * pad;
     b.d = g.cellD + 2 * pad;
+  } else if (b.tpl.file === KEEP_REFINERY) {
+    b.w = REFINERY_PITCH;
+    b.d = b.tpl.maxY - b.tpl.minY;
   } else {
     b.w = b.tpl.maxY - b.tpl.minY + 2 * pad;
     b.d = b.tpl.maxX - b.tpl.minX + 2 * pad;
@@ -412,7 +420,9 @@ function layoutRow(row) {
       prev = null;
     }
     // 同产品的机器贴机器：块自己的 pad 是给地基留的，两块贴上去地基重叠，机器净距就等于 bseg
-    if (prev) x -= 2 * pad;
+    // 精炼厂 B 的 b.w 本身就是 10 m 节距（含接口伸出的部分），不能再减 pad / 加 bseg
+    const tight = b.tpl?.file === KEEP_REFINERY;
+    if (prev && !tight) x -= 2 * pad;
     // 自带地基的块（粒子加速站、激发态光子物质）：机器间距要凑成 8 m 的整数倍，
     // 否则一排里每块的地砖落点差 100/200/300，平台和层地板永远对不齐
     if (b.tpl?.hasFloor) {
@@ -420,12 +430,12 @@ function layoutRow(row) {
       b.w = adv;
     }
     b.rowX = x;
-    x += b.w + bseg;
+    x += b.w + (tight ? 0 : bseg);
     for (const [item, rate] of flows) seg.set(item, (seg.get(item) ?? 0) + rate);
     d = Math.max(d, b.d);
     prev = b;
   }
-  row.w = Math.max(0, x - bseg);
+  row.w = Math.max(0, x - (row.blocks.at(-1)?.tpl?.file === KEEP_REFINERY ? 0 : bseg));
   row.d = d;
   return row;
 }
@@ -586,8 +596,10 @@ for (const [li, layer] of layers.entries()) {
     for (const [ri, row] of shelf.rows.entries()) {
       if (ri) x += gap; // 不同产品之间留 1 个地基
       for (const b of row.blocks) {
-        const bx = x + pad + (b.rowX ?? 0);
-        const by = y + pad;
+        // 精炼厂 B 的块尺寸就是净尺寸（b.w = 10 m 节距、b.d = 24 m），不再加 pad
+        const tight = b.tpl?.file === KEEP_REFINERY;
+        const bx = x + (tight ? 0 : pad) + (b.rowX ?? 0);
+        const by = y + (tight ? 0 : pad);
         const base = layer.base;
         let entry;
         if (b.plain) {
@@ -617,30 +629,37 @@ for (const [li, layer] of layers.entries()) {
           entry = { step: b.step, objects: objs, clocks: cs, boxes, layer: li, shelf: si, base, bounds: { minX: bx, minY: by, maxX: bx + b.w, maxY: by + b.d } };
         } else {
           const t = b.tpl;
+          // 精炼厂 B 不转 90°：块内机器沿 Y 竖着，块按 10 m 节距沿 X 横排，
+          // 相邻块的东出口 (x=700) 与西进口 (x=-300) 正好重合，管道/带子能直接接起来。
+          const keep = t.file === KEEP_REFINERY;
           // 整块绕自身中心顺时针转 90°：模板里的机器是沿 Y 竖排的（冶炼器x5 是 11×26），
           // 转完变成沿 X 横排，同产品的机器才能横着摆成一行。带子样条是 actor 的局部坐标，
           // 跟着 transform.rotation 一起转，端点仍然咬在机器口上。
           const cx = (t.minX + t.maxX) / 2;
           const cy = (t.minY + t.maxY) / 2;
-          const turn = (p) => {
-            const q = { x: cx - (p.y - cy), y: cy + (p.x - cx) };
-            // flip = 再绕块中心转 180°，让这一排的进料口朝向双排中间的走廊
-            return flip ? { x: 2 * cx - q.x, y: 2 * cy - q.y } : q;
-          };
+          const turn = keep
+            ? (p) => ({ x: p.x, y: p.y })
+            : (p) => {
+                const q = { x: cx - (p.y - cy), y: cy + (p.x - cx) };
+                // flip = 再绕块中心转 180°，让这一排的进料口朝向双排中间的走廊
+                return flip ? { x: 2 * cx - q.x, y: 2 * cy - q.y } : q;
+              };
           const S = Math.SQRT1_2;
-          const turnQ = (q) => {
-            // 世界旋转 = q90 * q（绕 Z 轴 +90°），再归一化
-            const x = S * q.x - S * q.y;
-            const y = S * q.y + S * q.x;
-            const z = S * q.z + S * q.w;
-            const w = S * q.w - S * q.z;
-            const len = Math.hypot(x, y, z, w) || 1;
-            const out = { x: x / len, y: y / len, z: z / len, w: w / len };
-            // 再叠 180°：q180 ⊗ q = (−qy, qx, qw, −qz)
-            return flip ? { x: -out.y, y: out.x, z: out.w, w: -out.z } : out;
-          };
-          let dx = flip ? bx - (cx + t.minY - cy) : bx - (cx + cy - t.maxY);
-          let dy = flip ? by - (cy - t.maxX + cx) : by - (cy + t.minX - cx);
+          const turnQ = keep
+            ? (q) => q
+            : (q) => {
+                // 世界旋转 = q90 * q（绕 Z 轴 +90°），再归一化
+                const x = S * q.x - S * q.y;
+                const y = S * q.y + S * q.x;
+                const z = S * q.z + S * q.w;
+                const w = S * q.w - S * q.z;
+                const len = Math.hypot(x, y, z, w) || 1;
+                const out = { x: x / len, y: y / len, z: z / len, w: w / len };
+                // 再叠 180°：q180 ⊗ q = (−qy, qx, qw, −qz)
+                return flip ? { x: -out.y, y: out.x, z: out.w, w: -out.z } : out;
+              };
+          let dx = keep ? bx - t.minX : flip ? bx - (cx + t.minY - cy) : bx - (cx + cy - t.maxY);
+          let dy = keep ? by - t.minY : flip ? by - (cy - t.maxX + cx) : by - (cy + t.minX - cx);
           // 自带地基的模板：整块再挪一下，让它的地砖落到层地板的格点（800k+400）上。
           // 同产品的块宽在 layoutRow 里按 800 取整过，所以一排里每块的偏移量相同，不会互相错开。
           let sx = 0;
