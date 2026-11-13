@@ -19,9 +19,9 @@ import { buildMachine, assemble, write, ensureProperty, applyClock } from '../sr
 import { addFloor } from '../src/lib/foundation.js';
 import { addPower } from '../src/lib/power.js';
 import { addSign } from '../src/lib/sign.js';
-import { collectPorts } from '../src/lib/ports.js';
+import { collectPorts, pipeNets } from '../src/lib/ports.js';
 import { addTransport } from '../src/lib/transport.js';
-import { repairPipeSplines } from '../src/lib/pipe.js';
+import { paintPipe, FLUID_RGB, repairPipeSplines } from '../src/lib/pipe.js';
 
 const SIGN = JSON.parse(fs.readFileSync('src/data/sign.json', 'utf8'));
 const PIPE = JSON.parse(fs.readFileSync('src/data/pipe.json', 'utf8'));
@@ -750,6 +750,49 @@ for (const [li, layer] of layers.entries()) {
     layer.depth = y - gap;
   }
   layer.width = Math.max(...layer.pack.shelves.map((s) => s.w), 0);
+}
+
+// 骨架模式：块内自带的管子按**介质**上色（照化工管道色标，同一种液体/气体全图同色）。
+// 管网连到机器的哪个管口就决定了它走什么：输入网对配方的流体输入、输出网对流体输出；
+// 同向只有一种流体时 100% 确定，两种以上按端口序号（PipeInputFactory → 0、…1 → 1）对配方顺序。
+// 配方对不上的网（模板给固体配方建的备用管网）= 空管，刷中性灰，免得被当成某种介质。
+if (skeleton) {
+  const NEUTRAL = [0.55, 0.55, 0.58];
+  const guessed = new Set();
+  const pipesOf = (e) => e.objects.filter((o) => /^Build_Pipeline(MK2)?_C$/.test((o.typePath ?? '').split('.').pop() ?? ''));
+  let painted = 0;
+  let empty = 0;
+  for (const e of entries) {
+    if (!pipesOf(e).length) continue;
+    const fluidIn = e.step.inputs.filter((i) => FLUIDS.has(i.item)).map((i) => i.item);
+    const fluidOut = e.step.outputs.filter((i) => FLUIDS.has(i.item)).map((i) => i.item);
+    const byName = new Map(e.objects.map((o) => [o.instanceName, o]));
+    // 一根管子的两个管口可能分属两张网：先定色（有介质的网优先），再每根只刷一次
+    const want = new Map();
+    for (const net of pipeNets(e.objects)) {
+      let rgb = NEUTRAL;
+      if (net.dir !== 'either') {
+        const list = net.dir === 'out' ? fluidOut : fluidIn;
+        if (list.length) {
+          if (list.length > 1) guessed.add(`${e.step.item}（${net.dir} ${list.join('/')}）`);
+          rgb = FLUID_RGB[list.length === 1 ? list[0] : list[net.index]] ?? NEUTRAL;
+        }
+      }
+      for (const c of net.comps) {
+        const o = byName.get(c.parentEntityName);
+        if (!/^Build_Pipeline(MK2)?_C$/.test((o?.typePath ?? '').split('.').pop() ?? '')) continue;
+        const prev = want.get(o.instanceName);
+        if (!prev || prev === NEUTRAL) want.set(o.instanceName, rgb);
+      }
+    }
+    for (const [nm, rgb] of want) {
+      paintPipe(byName.get(nm), rgb);
+      painted++;
+      if (rgb === NEUTRAL) empty++;
+    }
+  }
+  console.log(`管道上色 ${painted} 根（其中空管 ${empty} 根刷中性灰）`);
+  if (guessed.size) console.log(`多流体块按端口序号配色（顺序按配方猜）：${[...guessed].join('、')}`);
 }
 
 // 调试：把每块的位置/层/进出料倒出来，供布局与连线分析用

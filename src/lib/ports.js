@@ -155,15 +155,13 @@ const outward = (center, p) => {
 /**
  * 一个块里的管网：把管道/交汇/泵的管口按连通关系 + 同一根管子内部相连，分成若干张网。
  * 每张网里如果有机器管口（PipeInputFactory / PipeInputFactory1 / PipeOutputFactory…），
- * 就按它判定这张网是进（index 0/1…）还是出；一张网里的空管口都算这一路的对外接口。
+ * 就按它判定这张网是进（index 0/1…）还是出。
  */
-function pipeNetworks(entry, center) {
-  const comps = entry.objects.filter((o) => /FGPipeConnection/.test(o.typePath ?? ''));
+export function pipeNets(objects) {
+  const comps = objects.filter((o) => /FGPipeConnection/.test(o.typePath ?? ''));
   if (!comps.length) return [];
   const byName = new Map(comps.map((o) => [o.instanceName, o]));
-  const hostOf = new Map(
-    entry.objects.filter((o) => o.transform).map((o) => [o.instanceName, o]),
-  );
+  const hostOf = new Map(objects.filter((o) => o.transform).map((o) => [o.instanceName, o]));
   const hostClass = (name) => {
     const h = hostOf.get(name);
     return h ? short(h.instanceName).replace(/_\d+$/, '') : '';
@@ -200,8 +198,6 @@ function pipeNetworks(entry, center) {
       group.push(byName.get(n));
       for (const m of adj.get(n)) if (!seen.has(m)) queue.push(m);
     }
-    const free = group.filter(isFree);
-    if (!free.length) continue;
     // 机器管口决定这一路是进还是出；退出端口名的序号（PipeInputFactory → 0，PipeInputFactory1 → 1）
     const mains = group.filter((o) => (o.typePath ?? '').endsWith('FGPipeConnectionFactory'));
     const dirs = new Set();
@@ -212,9 +208,19 @@ function pipeNetworks(entry, center) {
       const digits = name.match(/(\d+)$/);
       if (digits) index = Math.max(index, Number(digits[1]));
     }
-    const dir = dirs.size === 1 ? [...dirs][0] : 'either';
+    nets.push({ dir: dirs.size === 1 ? [...dirs][0] : 'either', index, comps: group });
+  }
+  return nets;
+}
+
+function pipeNetworks(entry, center) {
+  const hostOf = new Map(entry.objects.filter((o) => o.transform).map((o) => [o.instanceName, o]));
+  const nets = [];
+  for (const net of pipeNets(entry.objects)) {
+    const free = net.comps.filter(isFree);
+    if (!free.length) continue;
     const ports = free.map((comp) => pipePort(comp, hostOf.get(comp.parentEntityName), center)).filter(Boolean);
-    if (ports.length) nets.push({ dir, index, ports });
+    if (ports.length) nets.push({ dir: net.dir, index: net.index, ports });
   }
   return nets;
 }

@@ -38,24 +38,30 @@ const CUSP_COS = 0.34;
 const START = 'PipelineConnection0';
 const END = 'PipelineConnection1';
 
-// 一网一色：老的电池蓝图里颜色跟着介质走（3 条管网 3 个色卡，跨全高不变）。
-// 用 Custom 色卡写死 RGB，保证每种介质一个固定、肉眼可辨的颜色；没登记的介质保持默认色。
+// 一网一色：颜色跟着介质走，照现实化工管道的色标习惯（水天蓝、酸黄、油棕、气体浅灰蓝…），
+// 同一种液体/气体在任何块里都是同一个颜色。用 Custom 色卡写死 RGB。
 const SWATCH = '/Game/FactoryGame/Buildable/-Shared/Customization/Swatches/';
-const FLUID_RGB = {
-  water: [0.16, 0.45, 0.72],
-  'crude-oil': [0.06, 0.06, 0.07],
-  fuel: [0.72, 0.45, 0.12],
-  'heavy-oil-residue': [0.32, 0.24, 0.13],
-  'polymer-resin': [0.42, 0.2, 0.55],
-  'alumina-solution': [0.78, 0.75, 0.66],
-  'sulfuric-acid': [0.72, 0.68, 0.1],
-  'nitric-acid': [0.62, 0.16, 0.5],
-  'nitrogen-gas': [0.36, 0.62, 0.6],
+export const FLUID_RGB = {
+  water: [0.25, 0.65, 0.95], // 水：天蓝
+  'crude-oil': [0.14, 0.11, 0.08], // 原油：近黑棕
+  'heavy-oil-residue': [0.45, 0.26, 0.10], // 重油残渣：棕
+  fuel: [0.95, 0.55, 0.10], // 燃料：橙
+  'liquid-turbofuel': [0.95, 0.28, 0.08], // 涡轮燃料：橙红
+  'rocket-fuel': [0.72, 0.10, 0.12], // 火箭燃料：深红
+  'liquid-biofuel': [0.60, 0.78, 0.15], // 生物燃料：黄绿
+  'polymer-resin': [0.55, 0.25, 0.78], // 聚合物树脂：紫
+  'alumina-solution': [0.86, 0.83, 0.72], // 氧化铝溶液：米白
+  'sulfuric-acid': [0.90, 0.85, 0.12], // 硫酸：亮黄
+  'nitric-acid': [0.85, 0.18, 0.52], // 硝酸：玫红
+  'nitrogen-gas': [0.60, 0.78, 0.82], // 氮气：浅青灰
+  'dark-matter-residue': [0.30, 0.10, 0.48], // 暗物质残渣：深紫
 };
 
-function paint(actor, item) {
-  const rgb = FLUID_RGB[item];
-  if (!rgb) return;
+
+const paint = (actor, item) => FLUID_RGB[item] && paintPipe(actor, FLUID_RGB[item]);
+
+/** 给一根管子刷成指定 RGB（Custom 色卡）。骨架蓝图里按小蓝图分块上色用。 */
+export function paintPipe(actor, rgb) {
   actor.properties.mCustomizationData = {
     type: 'StructProperty',
     name: 'mCustomizationData',
