@@ -931,7 +931,7 @@ for (const pole of power.poles) {
   layerRect[li] = merge(layerRect[li], { minX: t.x - 250, minY: t.y - 250, maxX: t.x + 250, maxY: t.y + 250 });
 }
 // ---- 骨架模式：最南侧（-Y）多留 2 个地基当多层总线通道（万能工厂规则）
-// 同层模式：南北各留 16 m 给行接口桩（桩立在行外 10 m）
+// 同层模式：南北各留 16 m 当布线走廊，线沿走廊一摞架子摞上去（照「学习 蓝图 02」的风格）
 if (skeleton || sameLayerOnly) for (const r of layerRect) if (r) r.minY -= 1600;
 if (sameLayerOnly) for (const r of layerRect) if (r) r.maxY += 1600;
 // ---- 块间物流：同层固体先布线（走线用走廊空格，节点用分流/合流器）
@@ -1175,7 +1175,8 @@ console.log(
     `升降机 ${(transport.lifts ?? []).length} 台（跨层 ${transport.stats.crossLayer ?? 0} 条）/ 穿楼板 ${(transport.holes ?? []).length} 处 / 管道切线修正 ${pipeTangentFixes} 处`,
 );
 if (sameLayerOnly) {
-  console.log(`只布同层：行接口桩 ${transport.stats.stubs ?? 0} 个（跨层固体 ${transport.stats.noRiser ?? 0} 条、跨层液体 ${transport.stats.noRiserFluid ?? 0} 条都落在桩上，留给跨层阶段）`);
+  const lanes = Object.entries(transport.stats.lanes ?? {}).map(([k, v]) => `${k}档×${v}`);
+  console.log(`只布同层：车道用量 ${lanes.join(' ') || '无'}（跨层固体 ${transport.stats.noRiser ?? 0} 条、跨层液体 ${transport.stats.noRiserFluid ?? 0} 条本阶段不接）`);
 }
 if (skipped.length) console.warn(`跳过 ${skipped.length} 个工段（没有可用样本）：\n  ${skipped.join('\n  ')}`);
 if (bad.length) {
