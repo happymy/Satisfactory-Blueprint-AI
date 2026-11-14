@@ -436,9 +436,9 @@ const stairPath = (pts, z0, z1, px, py) => {
 };
 
 /**
- * @param {{entries: object[], layers: object[], layerRect: object[], poles: object[], serial: () => number}} opts
+ * @param {{entries: object[], layers: object[], layerRect: object[], poles: object[], serial: () => number, crossLayer?: boolean}} opts
  */
-export function addTransport(schema, game, { entries, layers, layerRect, poles = [], rings = [], serial }) {
+export function addTransport(schema, game, { entries, layers, layerRect, poles = [], rings = [], serial, crossLayer = true }) {
   const out = {
     belts: [],
     pipes: [],
@@ -491,7 +491,8 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
 
   // ---- 端口对象：{ entity, port, pos, facing }
   const blockPort = (entry, p) => ({
-    entity: blockRef(entry, p.host),
+    // 行接口桩没有实体：带子/管子到桩就断头，留给跨层阶段再接
+    entity: entry.stub ? null : blockRef(entry, p.host),
     port: p.name,
     pos: p.pos,
     facing: axis(p.facing ?? { x: 1, y: 0 }),
@@ -523,6 +524,94 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
     }
   });
 
+  // ---- 端口表：先建出来，行接口桩要用它判断本行端口朝哪一侧
+  const portCache = new Map(entries.map((e) => [e, collectPorts(e)]));
+  const freeIn = new Map();
+  const freeOut = new Map();
+  for (const e of entries) {
+    freeIn.set(e, [...portCache.get(e).solidIn].reverse());
+    freeOut.set(e, [...portCache.get(e).solidOut].reverse());
+  }
+  // ---- 行接口桩：每行每种物料一个桩，立在行外 10 m 的走廊里。桩是虚拟生产者/消费者，
+  // 只负责把这一行的进料/出料接出来；跨层阶段再把两行的桩接起来。
+  // 侧别按该行同类端口的多数朝向定（背对背双排：进料朝走廊、出料朝外）。
+  const STUB_D = 1000;
+  const rowBox = new Map();
+  for (const e of entries) {
+    const k = `${e.layer}|${e.shelf ?? 0}`;
+    const b = rowBox.get(k) ?? { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+    rowBox.set(k, {
+      minX: Math.min(b.minX, e.bounds.minX),
+      minY: Math.min(b.minY, e.bounds.minY),
+      maxX: Math.max(b.maxX, e.bounds.maxX),
+      maxY: Math.max(b.maxY, e.bounds.maxY),
+    });
+  }
+  const rowPorts = (e, dir, item) =>
+    entries
+      .filter(
+        (o) =>
+          o.layer === e.layer &&
+          (o.shelf ?? 0) === (e.shelf ?? 0) &&
+          (dir === 'in' ? o.step.inputs : o.step.outputs).some((s) => s.item === item),
+      )
+      .flatMap((o) => {
+        const c = portCache.get(o);
+        const solid = dir === 'in' ? c.solidIn : c.solidOut;
+        if (solid.length) return solid;
+        const fluid = dir === 'in' ? c.fluidIn : c.fluidOut;
+        return fluid.length ? fluid : (c.fluidAny ?? []);
+      });
+  const stubs = new Map(); // `${li}|${si}|${dir}|${item}` -> entry
+  // 桩的口不限额：同一行里几家生产块都往出料桩送，就一档一档排开，不挤在一个点上
+  const lanes = new Map(); // `${li}|${si}|${dir}` -> 下一个档位
+  const stubPort = (entry) => {
+    const k = `${entry.layer}|${entry.shelf}|${entry.dir}`;
+    const n = lanes.get(k) ?? 0;
+    lanes.set(k, n + 1);
+    return {
+      host: null,
+      name: '行接口',
+      pos: { x: entry.box.minX + 400 + n * 600, y: entry.stubY, z: entry.stubZ },
+      facing: { x: 0, y: entry.dir === 'in' ? -entry.side : entry.side },
+    };
+  };
+  const stubOf = (host, dir, item) => {
+    const li = host.layer;
+    const si = host.shelf ?? 0;
+    const key = `${li}|${si}|${dir}|${item}`;
+    if (stubs.has(key)) return stubs.get(key);
+    const box = rowBox.get(`${li}|${si}`) ?? host.bounds;
+    const ports = rowPorts(host, dir, item);
+    const side = ports.reduce((n, p) => n + Math.sign(p.facing.y ?? 0), 0) >= 0 ? 1 : -1;
+    // 桩离行边的距离：行外那一侧有多宽就走一半（走廊 16 m 走 8 m、产品间隔 8 m 走 4 m），
+    // 免得桩戳进隔壁行的机器里
+    let space = Infinity;
+    for (const [k, b] of rowBox) {
+      if (!k.startsWith(`${li}|`) || k === `${li}|${si}`) continue;
+      const gapTo = side > 0 ? b.minY - box.maxY : box.minY - b.maxY;
+      if (gapTo > 0) space = Math.min(space, gapTo);
+    }
+    const off = Math.min(STUB_D, Math.max(300, Math.floor((space === Infinity ? STUB_D * 2 : space) / 2)));
+    const entry = {
+      stub: true,
+      idx: -(stubs.size + 1),
+      layer: li,
+      shelf: si,
+      dir,
+      side,
+      box,
+      stubY: (side > 0 ? box.maxY : box.minY) + side * off,
+      stubZ: ports[0]?.pos.z ?? host.base ?? 0,
+      bounds: box,
+      base: host.base ?? 0,
+      step: { item: '行接口', inputs: [], outputs: [] },
+      objects: [],
+    };
+    stubs.set(key, entry);
+    return entry;
+  };
+
   // ---- 固体链接：消费块先吃同层产量，不够再从别的层拉（跨层走竖井里的升降机）
   const links = [];
   const layerGap = (p, e) => Math.abs(p.entry.layer - e.layer);
@@ -531,11 +620,13 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
     for (const i of e.step.inputs) {
       if (FLUIDS.has(i.item)) continue;
       const pool = (producers.get(i.item) ?? []).filter((p) => p.left > 1e-6);
-      const src = [
-        ...pool.filter((p) => p.entry.layer === e.layer),
-        ...pool.filter((p) => p.entry.layer !== e.layer).sort((a, b) => layerGap(a, e) - layerGap(b, e)),
-      ];
-      if (!src.length) continue; // 地图资源，没有生产块
+      const src = crossLayer
+        ? [
+            ...pool.filter((p) => p.entry.layer === e.layer),
+            ...pool.filter((p) => p.entry.layer !== e.layer).sort((a, b) => layerGap(a, e) - layerGap(b, e)),
+          ]
+        : pool.filter((p) => p.entry.layer === e.layer);
+      if (!src.length && crossLayer) continue; // 地图资源，没有生产块
       let need = i.rate * share;
       const parts = [];
       for (const p of src) {
@@ -545,8 +636,22 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
         need -= take;
         parts.push({ producer: p.entry, flow: take });
       }
-      if (need > 1e-6) out.problems.push(`${e.step.item} 的 ${i.item} 缺 ${Math.round(need)}/min（产量不够）`);
+      if (need > 1e-6) {
+        // 跨层阶段：缺的料先记在行接口桩上（本行自己一头接进来）
+        if (crossLayer) out.problems.push(`${e.step.item} 的 ${i.item} 缺 ${Math.round(need)}/min（产量不够）`);
+        else parts.push({ producer: stubOf(e, 'in', i.item), flow: need });
+      }
       if (parts.length) links.push({ consumer: e, item: i.item, parts });
+    }
+  }
+  // 出口桩：同层没人要的产量（含所有本来要跨层的料）接到本行接口，留给跨层阶段
+  if (!crossLayer) {
+    for (const [item, pool] of producers) {
+      for (const p of pool) {
+        if (p.left <= 1e-6) continue;
+        links.push({ consumer: stubOf(p.entry, 'out', item), item, parts: [{ producer: p.entry, flow: p.left }] });
+        p.left = 0;
+      }
     }
   }
 
@@ -570,6 +675,8 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
     return Math.min(Math.abs(p.pos.y - b.minY), Math.abs(p.pos.y - b.maxY));
   };
   const pick = (e, list) => {
+    // 行接口桩：口不限额，每要一次就多排一档
+    if (e.stub) return stubPort(e);
     if (!list?.length) return null;
     const ranked = list
       .map((p, i) => ({ p, i, lead: mouthLead(e, p), edge: edgeDist(e, p) }))
@@ -583,14 +690,9 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
     if (process.env.PORT_DEBUG) console.error(`PORT_FALLBACK ${e.step.item} ${p.name} host ${String(p.host?.instanceName).split('.').pop()} ${grids[e.layer]?.base ? grids[e.layer].base.aheadFail.why : ''}`);
     return p;
   };
-  const freeIn = new Map();
-  const freeOut = new Map();
-  const portCache = new Map(entries.map((e) => [e, collectPorts(e)]));
-  for (const e of entries) {
-    freeIn.set(e, [...portCache.get(e).solidIn].reverse());
-    freeOut.set(e, [...portCache.get(e).solidOut].reverse());
-  }
   const groups = new Map(); // `${producer.idx}|${item}` -> { producer, item, consumers: [{ link, flow }] }
+  const wiredIn = new Set();
+  const wiredOut = new Set();
   if (process.env.PORT_SCAN) {
     const hist = {};
     let n = 0;
@@ -616,10 +718,12 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
       out.problems.push(`${link.consumer.step.item} 没有空的固体进口（需要 ${link.item}）`);
       continue;
     }
+    wiredIn.add(link.consumer.idx);
     for (const p of link.parts) {
       const key = `${p.producer.idx}|${link.item}`;
       if (!groups.has(key)) groups.set(key, { producer: p.producer, item: link.item, consumers: [] });
       groups.get(key).consumers.push({ link, flow: p.flow });
+      wiredOut.add(p.producer.idx);
     }
   }
   for (const g of groups.values()) {
@@ -972,9 +1076,15 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
     return true;
   };
   // 跨层的先建竖井（它要占位置），再和同层的线一起排
+  let noRiser = 0;
   for (const part of crossParts) {
+    if (!crossLayer) {
+      noRiser += 1;
+      continue;
+    }
     if (!buildShaft(part)) out.problems.push(`${part.item} 第 ${part.la}→${part.lb} 层没找到竖井位置，没接`);
   }
+  if (noRiser) out.stats.noRiser = noRiser;
 
   // ---- 接口墙：地图液体从最底层 -Y 边一个口一个口接进来（副产出口也排在这里）
   const MAP_FLUID = new Set(['water', 'crude-oil', 'nitrogen-gas']);
@@ -1050,7 +1160,15 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
         const to = blockPort(e, sink);
         const flow = Math.min(FLUID_CAP, need, src.left);
         src.left -= flow;
-        fluidLinks.push({ from, to, la: src.entry.layer, lb: e.layer, flow, item: i.item });
+        if (!crossLayer && src.entry.layer !== e.layer) {
+          // 跨层管先不接：两头各留一个行接口桩
+          const o = stubOf(src.entry, 'out', i.item);
+          const n = stubOf(e, 'in', i.item);
+          fluidLinks.push({ from, to: blockPort(o, stubPort(o)), la: src.entry.layer, lb: src.entry.layer, flow, item: i.item });
+          fluidLinks.push({ from: blockPort(n, stubPort(n)), to, la: e.layer, lb: e.layer, flow, item: i.item });
+        } else fluidLinks.push({ from, to, la: src.entry.layer, lb: e.layer, flow, item: i.item });
+        wiredIn.add(e.idx);
+        wiredOut.add(src.entry.idx);
         moved += flow;
         need -= flow;
         inline += 1;
@@ -1066,7 +1184,11 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
           break;
         }
         const flow = Math.min(FLUID_CAP, need);
-        edgeLink(e, sink, flow, i.item, 'in');
+        if (!crossLayer && e.layer !== 0) {
+          const n = stubOf(e, 'in', i.item);
+          fluidLinks.push({ from: blockPort(n, stubPort(n)), to: blockPort(e, sink), la: e.layer, lb: e.layer, flow, item: i.item });
+        } else edgeLink(e, sink, flow, i.item, 'in');
+        wiredIn.add(e.idx);
         moved += flow;
         need -= flow;
       }
@@ -1083,6 +1205,13 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
       const port = take(p.entry, 'fluidOut');
       if (!port) continue;
       const from = blockPort(p.entry, port);
+      wiredOut.add(p.entry.idx);
+      if (!crossLayer && p.entry.layer !== 0) {
+        const o = stubOf(p.entry, 'out', item);
+        fluidLinks.push({ from, to: blockPort(o, stubPort(o)), la: p.entry.layer, lb: p.entry.layer, flow: p.left, item });
+        p.left = 0;
+        continue;
+      }
       edgeDemands.push({ entry: p.entry, from, to: null, flow: p.left, item, kind: 'out' });
       out.problems.push(`副产 ${item} ${Math.round(p.left)}/min（${p.entry.step.item}）接到接口墙，需玩家接走`);
       p.left = 0;
@@ -1144,12 +1273,17 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
 
   // 每条链接拆成 1~2 段「同层腿」；跨层管先定竖井，竖井两头各一段
   const jobs = [];
+  let noRiserFluid = 0;
   for (const r of plan) {
     if (r.la === r.lb) {
       jobs.push({ r, legs: [{ li: r.la, from: r.from, to: r.to }] });
       continue;
     }
     if (r.kind !== 'pipe') continue; // 跨层带子已经在 buildShaft 里建成竖井
+    if (!crossLayer) {
+      noRiserFluid += 1;
+      continue;
+    }
     const spot = riserAt(r.la, r.lb, r.from.pos, r.to.pos, { used: riserUsed });
     if (!spot) {
       out.problems.push(`${r.item} 第 ${r.la}→${r.lb} 层没找到竖井位置，没接`);
@@ -1171,6 +1305,7 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
     }
     out.stats.risers = (out.stats.risers ?? 0) + 1;
   }
+  if (noRiserFluid) out.stats.noRiserFluid = noRiserFluid;
 
   const straightOf = (a, b) => Math.hypot(b.pos.x - a.pos.x, b.pos.y - a.pos.y);
   // 每一层先算一个"最高端口"，巡航平面从它往上一档一档排：
@@ -1418,8 +1553,8 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
       `tmp/legs-${name}.json`,
       JSON.stringify(
         beltLinks.map((l) => ({
-          from: { name: l.from.entity.instanceName, port: l.from.port },
-          to: { name: l.to.entity.instanceName, port: l.to.port },
+          from: { name: l.from.entity?.instanceName ?? '(行接口)', port: l.from.port },
+          to: { name: l.to.entity?.instanceName ?? '(行接口)', port: l.to.port },
           flow: l.flow,
           points: l.points,
         })),
@@ -1443,5 +1578,8 @@ export function addTransport(schema, game, { entries, layers, layerRect, poles =
     );
   }
 
+  out.wiredIn = wiredIn;
+  out.wiredOut = wiredOut;
+  out.stats.stubs = stubs.size;
   return out;
 }

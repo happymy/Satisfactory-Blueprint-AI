@@ -79,7 +79,7 @@ export function addBelts(schema, game, { links, serial }) {
     while (points.length > 2 && dist(points.at(-1), points.at(-2)) < 50) points.splice(-2, 1);
     while (points.length > 2 && dist(points[0], points[1]) < 50) points.splice(1, 1);
     if (points.length < 2) {
-      problems.push(`走线不足两个点（${link.from.entity.className} → ${link.to.entity.className}）`);
+      problems.push(`走线不足两个点（${link.from.entity?.className ?? '行接口'} → ${link.to.entity?.className ?? '行接口'}）`);
       continue;
     }
 
@@ -89,7 +89,7 @@ export function addBelts(schema, game, { links, serial }) {
       if (piece.kind === 'lift') {
         const lift = makeLift(schema, game, piece, link, serial);
         if (!lift) {
-          problems.push(`升降机建不出来（${link.from.entity.className} → ${link.to.entity.className}）`);
+          problems.push(`升降机建不出来（${link.from.entity?.className ?? '行接口'} → ${link.to.entity?.className ?? '行接口'}）`);
           continue;
         }
         if (prev) connect(schema, prev.entity, prev.port, lift, lift.ports.inp.name);

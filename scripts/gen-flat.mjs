@@ -41,6 +41,8 @@ const name = argOf('name', 'flat');
 // 骨架模式：只摆机器 + 铺地基，不布任何线；块朝向统一（小蓝图端口朝西、裸机朝南），
 // 最南侧多留 2 个地基放多层总线。先让玩家粘贴确认布局，再做总线上的实际布线。
 const skeleton = process.argv.includes('--skeleton');
+// 只布同层的线（跨层的竖井/升降机先不做）：每行在自己的层里把机器接起来，接不上的落到行接口桩
+const sameLayerOnly = process.argv.includes('--same-layer');
 const gap = Math.round(Number(argOf('gap', '8')) * 100);
 // 每块四周留白（m）：两块之间=2×pad，够走一条带子/一根管；行与行之间再多一条 gap。
 const pad = Math.round(Number(argOf('pad', '2.5')) * 100);
@@ -771,11 +773,11 @@ for (const [li, layer] of layers.entries()) {
   layer.width = Math.max(...layer.pack.shelves.map((s) => s.w), 0);
 }
 
-// 骨架模式：块内自带的管子按**介质**上色（照化工管道色标，同一种液体/气体全图同色）。
+// 块内自带的管子按**介质**上色（照化工管道色标，同一种液体/气体全图同色）。
 // 管网连到机器的哪个管口就决定了它走什么：输入网对配方的流体输入、输出网对流体输出；
 // 同向只有一种流体时 100% 确定，两种以上按端口序号（PipeInputFactory → 0、…1 → 1）对配方顺序。
 // 配方对不上的网（模板给固体配方建的备用管网）= 空管，刷中性灰，免得被当成某种介质。
-if (skeleton) {
+{
   const NEUTRAL = [0.55, 0.55, 0.58];
   const guessed = new Set();
   const pipesOf = (e) => e.objects.filter((o) => /^Build_Pipeline(MK2)?_C$/.test((o.typePath ?? '').split('.').pop() ?? ''));
@@ -929,7 +931,9 @@ for (const pole of power.poles) {
   layerRect[li] = merge(layerRect[li], { minX: t.x - 250, minY: t.y - 250, maxX: t.x + 250, maxY: t.y + 250 });
 }
 // ---- 骨架模式：最南侧（-Y）多留 2 个地基当多层总线通道（万能工厂规则）
-if (skeleton) for (const r of layerRect) if (r) r.minY -= 1600;
+// 同层模式：南北各留 16 m 给行接口桩（桩立在行外 10 m）
+if (skeleton || sameLayerOnly) for (const r of layerRect) if (r) r.minY -= 1600;
+if (sameLayerOnly) for (const r of layerRect) if (r) r.maxY += 1600;
 // ---- 块间物流：同层固体先布线（走线用走廊空格，节点用分流/合流器）
 const transportOn = !process.argv.includes('--no-transport') && !skeleton;
 // 裸机台四周那一圈地基是硬要求：竖管不能从那里穿下去
@@ -943,7 +947,7 @@ const rings = entries.flatMap((e) =>
   })),
 );
 const transport = transportOn
-  ? addTransport(schema, game, { entries, layers, layerRect, poles: power.poles, rings, serial })
+  ? addTransport(schema, game, { entries, layers, layerRect, poles: power.poles, rings, serial, crossLayer: !sameLayerOnly })
   : { belts: [], nodes: [], pipes: [], lifts: [], passthroughs: [], holes: [], problems: [], stats: { links: 0, belts: 0, splitters: 0, mergers: 0, length: 0 } };
 if (transport.problems.length) {
   console.warn(`连线提示（${transport.problems.length} 条）：`);
@@ -1148,6 +1152,13 @@ for (const [i, layer] of layers.entries()) {
   const util = layer.width && layer.depth ? Math.round((used / (layer.width * layer.depth)) * 100) : 0;
   const liq = layerLiquids[i];
   const liqTotal = [...liq.values()].reduce((a, b) => a + b, 0);
+  // 每行接了几个口：进口/出口各算一次，没接的块单独列出来（同层阶段本来就不全）
+  const rowWire = layer.rows.map((r) => {
+    const bs = entries.filter((e) => e.layer === i && e.step.item === r.step.item);
+    const inN = bs.filter((e) => transport.wiredIn?.has(e.idx)).length;
+    const outN = bs.filter((e) => transport.wiredOut?.has(e.idx)).length;
+    return `${r.step.item} 进${inN}/${bs.length} 出${outN}/${bs.length}`;
+  });
   const liqText = liqTotal
     ? ` / 液体 ${Math.round(liqTotal)}/min（${[...liq].map(([k, v]) => `${k} ${Math.round(v)}`).join(' ')}），Mk2 管 ${Math.ceil(liqTotal / CAP_FLUID)} 根`
     : '';
@@ -1155,6 +1166,7 @@ for (const [i, layer] of layers.entries()) {
     `  第 ${i} 层 z=${sizeM(layer.base)}..${sizeM(layer.base + layer.h)} m（层高 ${sizeM(layer.h)}）/ ${tier} / ` +
       `${layer.rows.length} 行 / 占地 ${sizeM(layer.width)}×${sizeM(layer.depth)} m / 块利用率 ${util}% / ${items.join(' ')}${liqText}`,
   );
+  console.log(`    行内接线：${rowWire.join(' | ')}`);
 }
 console.log(
   `模板 ${cache.size} 种 / 对象 ${back.objects.length} / 地板 ${floors.length} 块 / 电线杆 ${power.stats.poles} 根 / 电线 ${power.stats.wires} 根 / ` +
@@ -1162,6 +1174,9 @@ console.log(
     `管道 ${transport.stats.pipes ?? 0} 根（${Math.round((transport.stats.pipeLength ?? 0) / 100)} m，对外开口 ${transport.stats.pipeOpen ?? 0}）/ 液体链接 ${transport.stats.fluidLinks ?? 0} / ` +
     `升降机 ${(transport.lifts ?? []).length} 台（跨层 ${transport.stats.crossLayer ?? 0} 条）/ 穿楼板 ${(transport.holes ?? []).length} 处 / 管道切线修正 ${pipeTangentFixes} 处`,
 );
+if (sameLayerOnly) {
+  console.log(`只布同层：行接口桩 ${transport.stats.stubs ?? 0} 个（跨层固体 ${transport.stats.noRiser ?? 0} 条、跨层液体 ${transport.stats.noRiserFluid ?? 0} 条都落在桩上，留给跨层阶段）`);
+}
 if (skipped.length) console.warn(`跳过 ${skipped.length} 个工段（没有可用样本）：\n  ${skipped.join('\n  ')}`);
 if (bad.length) {
   console.error(`自检失败：\n  ${bad.slice(0, 20).join('\n  ')}`);
