@@ -43,6 +43,9 @@ const name = argOf('name', 'flat');
 const skeleton = process.argv.includes('--skeleton');
 // 只布同层的线（跨层的竖井/升降机先不做）：每行在自己的层里把机器接起来，接不上的落到行接口桩
 const sameLayerOnly = process.argv.includes('--same-layer');
+// 链序模式：层只按产品生产关系（依赖深度）上下切，不做液体分档；
+// 每层多留南北各 16 m 走廊，留给后面布线。
+const chainMode = process.argv.includes('--chain');
 const gap = Math.round(Number(argOf('gap', '8')) * 100);
 // 每块四周留白（m）：两块之间=2×pad，够走一条带子/一根管；行与行之间再多一条 gap。
 const pad = Math.round(Number(argOf('pad', '2.5')) * 100);
@@ -502,6 +505,24 @@ const liquidLoad = (step, onlyMap) =>
 // 层 0/1 是固定的（液体按"离地远近"分两档）：同一档排不下就再叠一层，仍在同一档；
 // 纯固体按依赖顺序就近叠：优先塞进"上游所在的层"，塞不下就换一层，都塞不下才新开一层。
 function planLayers(rows, limit) {
+  // 链序：行本来就按依赖深度排好了，按这个顺序一层层填，
+  // 填不下才开下一层 —— 于是每层的产品都严格晚于上一层的产品。
+  if (chainMode) {
+    const out = [];
+    for (const row of rows) {
+      const last = out.at(-1);
+      if (last) {
+        const pack = shelfPack([...last.rows, row], limit);
+        if (pack.d <= limit) {
+          last.rows.push(row);
+          last.pack = pack;
+          continue;
+        }
+      }
+      out.push({ rows: [row], pack: shelfPack([row], limit), tier: 2 });
+    }
+    return out;
+  }
   const tiers = [[], [], []];
   for (const r of rows) tiers[tierOf(r.step)].push(r);
   // 用量大的先摆 → 落在最低的那层
@@ -932,8 +953,8 @@ for (const pole of power.poles) {
 }
 // ---- 骨架模式：最南侧（-Y）多留 2 个地基当多层总线通道（万能工厂规则）
 // 同层模式：南北各留 16 m 当布线走廊，线沿走廊一摞架子摞上去（照「学习 蓝图 02」的风格）
-if (skeleton || sameLayerOnly) for (const r of layerRect) if (r) r.minY -= 1600;
-if (sameLayerOnly) for (const r of layerRect) if (r) r.maxY += 1600;
+if (skeleton || sameLayerOnly || chainMode) for (const r of layerRect) if (r) r.minY -= 1600;
+if (sameLayerOnly || chainMode) for (const r of layerRect) if (r) r.maxY += 1600;
 // ---- 块间物流：同层固体先布线（走线用走廊空格，节点用分流/合流器）
 const transportOn = !process.argv.includes('--no-transport') && !skeleton;
 // 裸机台四周那一圈地基是硬要求：竖管不能从那里穿下去
@@ -1103,9 +1124,19 @@ for (const e of entries) {
   }
 }
 // 液体分层：碰地图液体的必须在最底层，只碰中间液体的在第二层，纯固体再往上
+// 链序模式换成检查链路：上一层的产品深度必须全部 ≤ 下一层，不许倒挂
 if (!flatMode) {
-  for (const e of entries) {
-    if (layers.at(e.layer).tier !== tierOf(e.step)) bad.push(`${e.step.item} 放错层（应在第 ${tierOf(e.step)} 档）`);
+  if (chainMode) {
+    const maxDepth = (l) => Math.max(...l.rows.map((r) => depthOf(r.step.item)));
+    for (let i = 1; i < layers.length; i++) {
+      if (maxDepth(layers[i - 1]) > Math.min(...layers[i].rows.map((r) => depthOf(r.step.item)))) {
+        bad.push(`第 ${i} 层有产品比第 ${i - 1} 层更靠上游（链路顺序断了）`);
+      }
+    }
+  } else {
+    for (const e of entries) {
+      if (layers.at(e.layer).tier !== tierOf(e.step)) bad.push(`${e.step.item} 放错层（应在第 ${tierOf(e.step)} 档）`);
+    }
   }
 }
 for (let i = 1; i < layers.length; i++) {
@@ -1147,7 +1178,9 @@ for (const e of entries) {
 }
 for (const [i, layer] of layers.entries()) {
   const items = layer.rows.map((r) => r.step.item);
-  const tier = ['地图液体+发电机', '中间液体', '纯固体'][layer.tier] ?? '';
+  const tier = chainMode
+    ? `链路深度 ${Math.min(...layer.rows.map((r) => depthOf(r.step.item)))}–${Math.max(...layer.rows.map((r) => depthOf(r.step.item)))}`
+    : (['地图液体+发电机', '中间液体', '纯固体'][layer.tier] ?? '');
   const used = layer.rows.reduce((n, r) => n + r.blocks.reduce((m, b) => m + b.w * b.d, 0), 0);
   const util = layer.width && layer.depth ? Math.round((used / (layer.width * layer.depth)) * 100) : 0;
   const liq = layerLiquids[i];
