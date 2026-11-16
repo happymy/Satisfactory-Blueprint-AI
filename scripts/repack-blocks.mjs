@@ -352,6 +352,8 @@ const rectB = rectOfFloor(deckB === deckA ? upperTileZ[1] : deckB);
 const pinned = blocks.filter((b) => hasCls(b, 'Build_HadronCollider_C') || srcFloorOf(b.minActorZ) === deckA);
 const gens = blocks.filter((b) => !pinned.includes(b) && hasCls(b, 'Build_GeneratorNuclear_C'));
 const others = blocks.filter((b) => !pinned.includes(b) && !gens.includes(b));
+// 第二层（机器层）的每个小蓝图整块原地转 180°：机器、块内带子、管道、分流器一起转
+for (const b of others) b.rot = 180;
 
 // ---- 5b. 机器朝向：块一律不平移转向。机器层每台机器原地转 180°，带子/管道/地基保持原位
 const yawDeg = (q) => {
@@ -379,6 +381,12 @@ const settle = (b, x, y, z, dz = null) => {
     dy: Math.round(y - b.minY),
     dz: dz ?? Math.round(z - srcFloorOf(b.minActorZ)),
   };
+  if (b.rot) {
+    // 小蓝图整块绕自己的中心原地转 180°：块内相对位置不变，地基/带子/管道跟着一起转
+    b.delta.rot = 180;
+    b.delta.cx = (b.minX + b.maxX) / 2;
+    b.delta.cy = (b.minY + b.maxY) / 2;
+  }
   for (const o of b.list) deltaOf.set(rootOf(o.instanceName), b.delta);
 };
 
@@ -444,21 +452,33 @@ for (const b of [...gens].sort((a, b) => b.depth - a.depth || a.minX - b.minX)) 
   boxes.push({ x0: hit.x, x1: hit.x + b.w, y0: hit.y, y1: hit.y + b.d });
   genRows.push(b);
 }
-// 其余块：按生产深度排序，能塞进已有排的矮块就补空，塞不进才开新排
-const rows = [];
+// 其余块：严格按生产深度排（原料→成品），一排只放 --perRow 块，排不下才另起一排。
+// 用户要求每排别塞太满：先按 perRow 少放，装不进 200 m 再逐步加块/排。
 const maxW = rectB.maxX - rectB.minX;
-for (const b of [...others].sort((a, b) => b.d - a.d || a.depth - b.depth)) {
-  const row = rows.find((r) => r.used + b.w <= maxW && b.d <= r.h);
-  if (row) {
-    row.items.push(b);
-    row.used += b.w + GAP_X;
-  } else {
-    rows.push({ items: [b], h: b.d, used: b.w + GAP_X });
+const depthBudget = rectB.maxY - rectB.minY;
+const ordered = [...others].sort((a, b) => a.depth - b.depth || b.d - a.d || a.minX - b.minX);
+const packRows = (cap) => {
+  const rs = [];
+  for (const b of ordered) {
+    const row = rs.at(-1);
+    if (!row || row.items.length >= cap || row.used + b.w > maxW) {
+      rs.push({ items: [b], h: b.d, used: b.w + GAP_X });
+    } else {
+      row.items.push(b);
+      row.used += b.w + GAP_X;
+      row.h = Math.max(row.h, b.d);
+    }
   }
+  return rs;
+};
+const measure = (rs) => ({
+  w: Math.max(...rs.map((r) => r.items.reduce((n, b) => n + b.w, 0) + GAP_X * (r.items.length - 1))),
+  h: rs.reduce((n, r) => n + r.h + GAP_Y, 0) - GAP_Y,
+});
+let rows = packRows(Number(argOf('perRow', '6')));
+while (measure(rows).h > depthBudget && rows.length > 1 && rows.some((r) => r.items.length > 1)) {
+  rows = packRows(Math.max(...rows.map((r) => r.items.length)) + 1);
 }
-// 排从上到下按生产深度排（原料最上，成品最下）
-rows.sort((a, b) => Math.min(...a.items.map((x) => x.depth)) - Math.min(...b.items.map((x) => x.depth)));
-rows.forEach((r) => r.items.sort((a, b) => a.depth - b.depth || a.minX - b.minX));
 let y = rectB.minY;
 let usedW = 0;
 for (const r of rows) {
@@ -577,17 +597,30 @@ for (const [, list] of looseGroups) {
   const ys0 = Math.min(...ext.map((p) => p[1]));
   const ys1 = Math.max(...ext.map((p) => p[1]));
   let { dx, dy, dz } = d.set ? { dx: 0, dy: 0, dz: 0 } : d;
-  // 电线/电线杆可能离块几百米，跟着块搬会拱出本层地基范围：整组平移回来，不拆散连线
-  if (pts.length) {
+  // 跟着整块转 180° 的散件：绕块中心一起转，不再拉伸回地基框（旋转后外框不变，夹取会把它们拉歪）
+  if (pts.length && !d.rot) {
     if (xs0 + dx < rect.minX) dx = rect.minX - xs0;
     if (xs1 + dx > rect.maxX) dx = rect.maxX - xs1;
     if (ys0 + dy < rect.minY) dy = rect.minY - ys0;
     if (ys1 + dy > rect.maxY) dy = rect.maxY - ys1;
   }
-  for (const o of list) deltaOf.set(rootOf(o.instanceName), { dx, dy, dz });
+  const out = d.rot ? { dx, dy, dz, rot: d.rot, cx: d.cx, cy: d.cy } : { dx, dy, dz };
+  for (const o of list) deltaOf.set(rootOf(o.instanceName), out);
 }
 
-// ---- 10. 平移：所有上层对象按它所属顶级 actor 的位移整体搬（块不转向，带子/管道/地基原地不动）
+// ---- 10. 平移：所有上层对象按它所属顶级 actor 的位移整体搬；第二层的块绕自身中心原地转 180°
+/** 带子/管道的样条点与切线是相对 actor 平移的世界偏移，转向时要跟着反号 */
+const flipOffsets = (o) => {
+  for (const v of o.properties?.mSplineData?.values ?? []) {
+    for (const p of Object.values(v.properties ?? {})) {
+      const val = p?.value;
+      if (val && typeof val.x === 'number' && typeof val.y === 'number') {
+        val.x = -val.x;
+        val.y = -val.y;
+      }
+    }
+  }
+};
 const before = new Map(objs.map((o) => [o.instanceName, [...(o.transform ? [o.transform.translation.x, o.transform.translation.y, o.transform.translation.z] : [])]]));
 const yawBefore = new Map(objs.filter((o) => o.transform?.rotation).map((o) => [o.instanceName, yawDeg(o.transform.rotation)]));
 for (const o of upper) {
@@ -601,16 +634,18 @@ for (const o of upper) {
     t.z = d.set.z;
     continue;
   }
+  if (d.rot) {
+    t.x = 2 * d.cx - t.x;
+    t.y = 2 * d.cy - t.y;
+    if (o.transform.rotation) o.transform.rotation = qy180(o.transform.rotation);
+    flipOffsets(o);
+  }
   t.x += d.dx;
   t.y += d.dy;
   t.z += d.dz;
 }
 
-// ---- 10b. 机器原地转向：机器层每台绕自身中心转 180°；核电站全部统一成第一排第三台那台的朝向
-// 只转机器自身：子组件没有 transform，带子/管道/地基/散件一个都不动。
-const turnedMachines = others.flatMap((b) => b.machines).filter((m) => m.transform?.rotation);
-for (const m of turnedMachines) m.transform.rotation = qy180(m.transform.rotation);
-
+// ---- 10b. 核电站：7 台统一成第一排第三台那台的朝向（加速器保持源朝向，跟地基对齐）
 const genActors = objs.filter((o) => !o.parentEntityName && cls(o) === 'Build_GeneratorNuclear_C');
 const byYX = [...genActors].sort(
   (a, b) => a.transform.translation.y - b.transform.translation.y || a.transform.translation.x - b.transform.translation.x,
@@ -620,7 +655,7 @@ const genRef = firstRow.length >= 3 ? firstRow[2] : byYX[2];
 const genYaw = yawDeg(genRef.transform.rotation);
 for (const g of genActors) g.transform.rotation = withYaw(genYaw);
 console.log(
-  `机器原地转 180°: ${turnedMachines.length} 台；核电站 ${genActors.length} 台统一 yaw=${genYaw}°（参照 ${genRef.instanceName.split('.').pop()} @(${Math.round(genRef.transform.translation.x)},${Math.round(genRef.transform.translation.y)}）` +
+  `第二层 ${others.length} 个小蓝图整块原地转 180°；核电站 ${genActors.length} 台统一 yaw=${genYaw}°（参照 ${genRef.instanceName.split('.').pop()} @(${Math.round(genRef.transform.translation.x)},${Math.round(genRef.transform.translation.y)}）` +
     `，第一排 ${firstRow.length} 台`,
 );
 
@@ -760,7 +795,9 @@ for (const [root, list] of byRoot) {
     const b = backByName.get(o.instanceName);
     const src = before.get(o.instanceName);
     if (!src.length) continue;
-    const want = d.set ?? { x: src[0] + d.dx, y: src[1] + d.dy, z: src[2] + d.dz };
+    const want = d.rot
+      ? { x: 2 * d.cx - src[0] + d.dx, y: 2 * d.cy - src[1] + d.dy, z: src[2] + d.dz }
+      : d.set ?? { x: src[0] + d.dx, y: src[1] + d.dy, z: src[2] + d.dz };
     // 坐标在文件里是 float32，回读会有 1e-3 cm 级量化误差，超过 1 cm 才算真坏
     const dev = Math.max(Math.abs(b.transform.translation.x - want.x), Math.abs(b.transform.translation.y - want.y), Math.abs(b.transform.translation.z - want.z));
     maxDev = Math.max(maxDev, dev);
@@ -809,14 +846,15 @@ const accelTileCount = tiles.filter((t) => Math.round(before.get(t.instanceName)
 const tilesOnA2 = backTiles.filter((o) => Math.round(o.transform.translation.z) === deckA2).length;
 if (tilesOnA2 !== accelTileCount) problems.push(`${(deckA2 / 100).toFixed(1)} m 层地砖 ${tilesOnA2} 块，应为搬下来的 ${accelTileCount} 块`);
 for (const z of upperTileZ.filter((x) => x > deckA + 1000)) if (backTileZ.has(z)) problems.push(`顶层地基 ${(z / 100).toFixed(1)} m 没删掉`);
-// 机器原地转向：机器层每台相对源图 +180°；核电站 7 台朝向一致且等于参照那台；加速器原地不动
+// 第二层小蓝图整块转向：块里每个对象（机器/带子/管道/分流器）朝向都该 +180°
 let badTurn = 0;
-for (const m of turnedMachines) {
-  const o = backByName.get(m.instanceName);
-  const want = ((yawBefore.get(m.instanceName) ?? 0) + 180) % 360;
-  if (!o || yawDeg(o.transform.rotation) !== want) badTurn++;
+const turnedRoots = new Set([...deltaOf].filter(([, d]) => d.rot).map(([root]) => root));
+for (const o of back.objects) {
+  if (!o.transform?.rotation || !turnedRoots.has(rootOf(o.instanceName))) continue;
+  const want = ((yawBefore.get(o.instanceName) ?? 0) + 180) % 360;
+  if (yawDeg(o.transform.rotation) !== want) badTurn++;
 }
-if (badTurn) problems.push(`${badTurn} 台机器没原地转 180°`);
+if (badTurn) problems.push(`${badTurn} 个第二层对象朝向不是源图 +180°`);
 const accelActors = pinned.flatMap((b) => b.machines).filter((m) => cls(m) === 'Build_HadronCollider_C');
 let accelMoved = 0;
 for (const m of accelActors) {
@@ -824,16 +862,15 @@ for (const m of accelActors) {
   if (!o || yawDeg(o.transform.rotation) !== (yawBefore.get(m.instanceName) ?? 0)) accelMoved++;
 }
 if (accelMoved) problems.push(`${accelMoved} 台粒子加速器朝向被改动（会跟地基错位）`);
-// 机器以外的东西（带子/管道/地基/散件）朝向一律不许变；核电站本身统一朝向是要求内的例外
-const turnedSet = new Set(turnedMachines.map((m) => m.instanceName));
+// 第二层以外的对象（加速器层、地基、散件）朝向一律不许变；核电站统一朝向是要求内的例外
 const genSet = new Set(genActors.map((g) => g.instanceName));
 let othersTurned = 0;
 for (const o of back.objects) {
-  if (!o.transform?.rotation || turnedSet.has(o.instanceName) || genSet.has(o.instanceName)) continue;
+  if (!o.transform?.rotation || turnedRoots.has(rootOf(o.instanceName)) || genSet.has(o.instanceName)) continue;
   if (yawBefore.get(o.instanceName) === undefined) continue;
   if (yawDeg(o.transform.rotation) !== yawBefore.get(o.instanceName)) othersTurned++;
 }
-if (othersTurned) problems.push(`机器以外有 ${othersTurned} 个对象朝向被改动`);
+if (othersTurned) problems.push(`第二层以外有 ${othersTurned} 个对象朝向被改动`);
 const backGens = back.objects.filter((o) => !o.parentEntityName && cls(o) === 'Build_GeneratorNuclear_C');
 if (backGens.length !== genActors.length) problems.push(`核电站数不符: ${backGens.length} ≠ ${genActors.length}`);
 const genYaws = new Set(backGens.map((o) => yawDeg(o.transform.rotation)));
@@ -870,7 +907,7 @@ const text = [
   `加速器层 ${((rectA.maxX - rectA.minX) / 100).toFixed(0)} × ${((rectA.maxY - rectA.minY) / 100).toFixed(0)} m，z ${(deckA / 100).toFixed(1)} → ${(deckA2 / 100).toFixed(1)} m（原位 ${pinned.length} 块 ＋ 发电机 ${gens.length} 台，地砖下移 ${shiftedTiles} 块）`,
   `机器层 ${((rectB.maxX - rectB.minX) / 100).toFixed(0)} × ${((rectB.maxY - rectB.minY) / 100).toFixed(0)} m，${others.length} 块，块面积和 ${(bArea(others) / 10000).toFixed(0)} m²，填充率 ${((bArea(others) / ((rectB.maxX - rectB.minX) * (rectB.maxY - rectB.minY))) * 100).toFixed(0)}%`,
   `删除地砖 ${dropTiles.length} 块（${(deckA2 / 100).toFixed(0)} m 层 ${dropTiles.filter((t) => Math.round(t.transform.translation.z) === deckA2).length} ＋ 顶层 ${dropTiles.filter((t) => Math.round(t.transform.translation.z) > deckA + 1000).length}），删除指示牌 ${signRoots.size} 个`,
-  `机器原地转向 ${turnedMachines.length} 台（机器层整层 +180°，块不转、带子/管道/地基原位）；核电站 ${genActors.length} 台统一 yaw=${genYaw}°，每台燃料仓 ${FUEL_COUNT} 根铀燃料棒`,
+  `第二层 ${others.length} 个小蓝图整块原地转 180°（机器＋块内带子/管道一起转，地基不动），按生产深度 ${rows.length} 排；核电站 ${genActors.length} 台统一 yaw=${genYaw}°，每台燃料仓 ${FUEL_COUNT} 根铀燃料棒`,
   `散件跟随 ${attached} 个（电线/电线杆/穿层口），未归属 ${detachedGroups} 组`,
   ...swapNote,
   `蓝图尺寸 ${Math.round((bounds.maxX - bounds.minX) / 100)} × ${Math.round((bounds.maxY - bounds.minY) / 100)} m`,
