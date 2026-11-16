@@ -1,7 +1,8 @@
 // 重排多层蓝图：底层一个对象都不动；上层按“物流块”整体平移，压成尽量少的层，按生产关系排序。
 // 不删任何对象、不新增任何传送带/管道/电线，块内相对位置保持不变。
 //
-// 用法: node scripts/repack-blocks.mjs <源.sbp> [--name repack-blocks] [--floors 1] [--gapX 400] [--gapY 1200] [--manufacturer <制造器模板.sbp>]
+// 用法: node scripts/repack-blocks.mjs <源.sbp> [--name repack-blocks] [--gapX 400] [--gapY 1200] [--manufacturer <制造器模板.sbp>]
+// 分两层：粒子加速器 + 核电站一层（加速器零位移），其余机器一层
 // 产物: tmp/gen/<name>.sbp / .sbpcfg，+ tmp/gen/<name>-layout.txt（行号/组号/产品清单）
 import fs from 'node:fs';
 import { Parser } from '@etothepii/satisfactory-file-parser';
@@ -13,11 +14,10 @@ const argOf = (n, d = null) => {
 };
 const src = process.argv[2];
 if (!src) {
-  console.error('用法: node scripts/repack-blocks.mjs <源.sbp> [--name repack-blocks] [--floors 3]');
+  console.error('用法: node scripts/repack-blocks.mjs <源.sbp> [--name repack-blocks] [--manufacturer <制造器模板.sbp>]');
   process.exit(1);
 }
 const name = argOf('name', 'repack-blocks');
-const floorCount = Number(argOf('floors', '1'));
 
 const PREFIX = 'Persistent_Level:PersistentLevel.';
 const TOP_LIMIT = 4000; // 站位低于 40 m 的一律算底层
@@ -187,6 +187,8 @@ let tiles = tilesOf(upper);
 let groups = groupUpper(upper);
 let { blocks, looseRoots } = buildBlocks(groups);
 
+
+
 // ---- 3b. 制造器块整块换成 --manufacturer 指定的模板（保留原机器的配方与时钟）
 const manTplPath = argOf('manufacturer', null);
 const swapNote = [];
@@ -314,92 +316,137 @@ for (const b of blocks) {
   b.depth = Math.max(...[...b.items.keys()].map((i) => (i === '(发电机)' ? 99 : depthOf(i))));
   b.title = [...b.items].map(([k, v]) => `${k}×${v}`).join(' + ');
 }
-
-// ---- 5. 层：沿用源蓝图已有的地基高度，取最低的 floorCount 层
-const tileZ = [...new Set(objs.filter((o) => cls(o) === 'Build_Foundation_8x1_01_C' && o.transform).map((o) => Math.round(o.transform.translation.z)))].sort((a, b) => a - b);
+// ---- 5. 层：粒子加速器 + 核电站一层（加速器原地不动，否则它的地基/穿层口对不上），其余机器一层
+const tileObjs = objs.filter((o) => cls(o) === 'Build_Foundation_8x1_01_C' && o.transform);
+const tileZ = [...new Set(tileObjs.map((o) => Math.round(o.transform.translation.z)))].sort((a, b) => a - b);
 const upperTileZ = tileZ.filter((z) => z >= TOP_LIMIT);
-const floorZ = upperTileZ.slice(0, floorCount);
-if (floorZ.length < floorCount) throw new Error(`源蓝图上层只有 ${floorZ.length} 个地基高度，不够 ${floorCount} 层`);
-
-// 机器可用区：面积基准 = 最底层地基矩形（192 × 200 m）。块只搬上层，压在这一层之上
-const baseTiles = objs.filter((o) => cls(o) === 'Build_Foundation_8x1_01_C' && o.transform && o.transform.translation.z < TOP_LIMIT);
-const packRect = {
-  minX: Math.min(...baseTiles.map((o) => o.transform.translation.x)) - TILE / 2,
-  maxX: Math.max(...baseTiles.map((o) => o.transform.translation.x)) + TILE / 2,
-  minY: Math.min(...baseTiles.map((o) => o.transform.translation.y)) - TILE / 2,
-  maxY: Math.max(...baseTiles.map((o) => o.transform.translation.y)) + TILE / 2,
+if (upperTileZ.length < 2) throw new Error(`源蓝图上层地基不足 2 层`);
+const srcFloorOf = (z) => upperTileZ.filter((x) => x <= z).at(-1) ?? upperTileZ[0];
+/** 这一层地砖铺满的矩形 */
+const rectOfFloor = (z) => {
+  const t = tileObjs.filter((o) => Math.round(o.transform.translation.z) === z);
+  return {
+    minX: Math.min(...t.map((o) => o.transform.translation.x)) - TILE / 2,
+    maxX: Math.max(...t.map((o) => o.transform.translation.x)) + TILE / 2,
+    minY: Math.min(...t.map((o) => o.transform.translation.y)) - TILE / 2,
+    maxY: Math.max(...t.map((o) => o.transform.translation.y)) + TILE / 2,
+  };
 };
+const hasCls = (b, c) => b.machines.some((m) => cls(m) === c);
+const accelBlocks = blocks.filter((b) => hasCls(b, 'Build_HadronCollider_C'));
+if (!accelBlocks.length) throw new Error('源蓝图里没有粒子加速器');
+const deckA = srcFloorOf(Math.min(...accelBlocks.map((b) => b.minActorZ))); // 加速器所站的地基
+const deckB = upperTileZ[0];
+const rectA = rectOfFloor(deckA);
+const rectB = rectOfFloor(deckB === deckA ? upperTileZ[1] : deckB);
+// 加速器这一层上的东西一律零位移：加速器块本身 + 已经站在这层上的发电机
+const pinned = blocks.filter((b) => hasCls(b, 'Build_HadronCollider_C') || srcFloorOf(b.minActorZ) === deckA);
+const gens = blocks.filter((b) => !pinned.includes(b) && hasCls(b, 'Build_GeneratorNuclear_C'));
+const others = blocks.filter((b) => !pinned.includes(b) && !gens.includes(b));
 
-// ---- 6. 分层：按生产深度排序，同一产品的块不拆开，按面积贪心填层
-blocks.sort((a, b) => a.depth - b.depth || b.w * b.d - a.w * a.d || a.minX - b.minX);
-const totalArea = blocks.reduce((n, b) => n + b.w * b.d, 0);
-const runs = [];
-for (const b of blocks) {
-  const last = runs.at(-1);
-  if (last && last.title === b.title) last.items.push(b);
-  else runs.push({ title: b.title, items: [b], area: 0 });
-  runs.at(-1).area += b.w * b.d;
-}
-const share = totalArea / floorCount;
-const perFloorBlocks = Array.from({ length: floorCount }, () => []);
-let f = 0;
-let acc = 0;
-for (const r of runs) {
-  if (f < floorCount - 1 && perFloorBlocks[f].length && acc + r.area > share) {
-    f++;
-    acc = 0;
-  }
-  perFloorBlocks[f].push(...r.items);
-  acc += r.area;
-}
-
-// ---- 7. 装箱（按生产深度顺序，能塞进已有排的矮块就补空，塞不进才开新排）
+// ---- 6. 装箱：pinned 原位；发电机塞进本层空位；其余块按生产深度成排
 const deltaOf = new Map(); // 顶级 actor → {dx,dy,dz}
 const report = [];
-const srcFloorOf = (z) => upperTileZ.filter((x) => x <= z).at(-1) ?? upperTileZ[0];
-for (let f = 0; f < floorCount; f++) {
-  const list = perFloorBlocks[f];
-  const rows = [];
-  const maxW = packRect.maxX - packRect.minX;
-  // 先放高的块：矮块才能补进高排的空位，排数（总高）最少
-  for (const b of [...list].sort((a, b) => b.d - a.d || a.depth - b.depth)) {
-    const row = rows.find((r) => r.used + b.w <= maxW && b.d <= r.h);
-    if (row) {
-      row.items.push(b);
-      row.used += b.w + GAP_X;
-    } else {
-      rows.push({ items: [b], h: b.d, used: b.w + GAP_X });
-    }
-  }
-  // 排从上到下按生产深度排（原料最上，成品/发电最下）
-  rows.sort((a, b) => Math.min(...a.items.map((x) => x.depth)) - Math.min(...b.items.map((x) => x.depth)));
-  rows.forEach((r) => r.items.sort((a, b) => a.depth - b.depth || a.minX - b.minX));
+const boxes = []; // 本层已占的净空盒
+const fits = (x, y, b, rect) =>
+  x >= rect.minX && x + b.w <= rect.maxX && y >= rect.minY && y + b.d <= rect.maxY &&
+  boxes.every((o) => Math.max(Math.max(o.x0 - (x + b.w), x - o.x1), Math.max(o.y0 - (y + b.d), y - o.y1)) >= GAP_X);
+const settle = (b, x, y, z) => {
+  b.newMinX = x;
+  b.newMinY = y;
+  b.delta = { dx: Math.round(x - b.minX), dy: Math.round(y - b.minY), dz: Math.round(z - srcFloorOf(b.minActorZ)) };
+  for (const o of b.list) deltaOf.set(rootOf(o.instanceName), b.delta);
+};
 
-  let y = packRect.minY;
-  let usedW = 0;
-  for (const r of rows) {
-    let x = packRect.minX;
-    for (const b of r.items) {
-      b.newMinX = x;
-      b.newMinY = y;
-      x += b.w + GAP_X;
-    }
-    usedW = Math.max(usedW, r.items.reduce((n, b) => n + b.w, 0) + GAP_X * (r.items.length - 1));
-    y += r.h + GAP_Y;
-  }
-  const usedH = y - packRect.minY - GAP_Y;
-  for (const b of list) {
-    const dz = floorZ[f] - srcFloorOf(b.minActorZ);
-    const d = { dx: Math.round(b.newMinX - b.minX), dy: Math.round(b.newMinY - b.minY), dz: Math.round(dz) };
-    b.delta = d;
-    for (const o of b.list) deltaOf.set(rootOf(o.instanceName), d);
-  }
-  report.push({ f, z: floorZ[f], list, rows, usedW, usedH, area: list.reduce((n, b) => n + b.w * b.d, 0) });
-  console.log(
-    `层 ${(floorZ[f] / 100).toFixed(1)} m: ${list.length} 块 ${list.reduce((n, b) => n + b.machines.length, 0)} 台，${rows.length} 排，占用 ${(usedW / 100).toFixed(0)} × ${(usedH / 100).toFixed(0)} m，块面积和 ${(list.reduce((n, b) => n + b.w * b.d, 0) / 10000).toFixed(0)} m²`,
-  );
-  if (usedW > packRect.maxX - packRect.minX || usedH > packRect.maxY - packRect.minY) console.warn(`  注意：层 ${f + 1} 装不下了`);
+for (const b of pinned) {
+  settle(b, b.minX, b.minY, deckA);
+  b.rect = rectA;
+  boxes.push({ x0: b.minX, x1: b.maxX, y0: b.minY, y1: b.maxY });
 }
+// 发电机：加速器层按横向条带切出空位，从下往上、从左往右填（四周留足布线余量）
+const obs = boxes.map((o) => ({ ...o }));
+const bandY = [...new Set([rectA.minY, rectA.maxY, ...obs.flatMap((o) => [o.y0, o.y1])])].sort((a, b) => a - b);
+const slots = [];
+const near = (a, b) => Math.abs(a - b) < 1;
+for (let i = 0; i < bandY.length - 1; i++) {
+  const y0 = bandY[i];
+  const y1 = bandY[i + 1];
+  const spans = obs.filter((o) => o.y0 < y1 && o.y1 > y0).sort((a, b) => a.x0 - b.x0);
+  const add = (x0, x1) => {
+    if (x1 <= x0) return;
+    // 上下两侧各有障碍时才退让：同一侧无障碍就不必留缝
+    const top = obs.some((o) => near(o.y0, y1) && o.x0 < x1 && o.x1 > x0) ? GAP_X : 0;
+    const bot = obs.some((o) => near(o.y1, y0) && o.x0 < x1 && o.x1 > x0) ? GAP_X : 0;
+    slots.push({ x0: x0 + (x0 > rectA.minX ? GAP_X : 0), x1: x1 - (x1 < rectA.maxX ? GAP_X : 0), y0: y0 + bot, y1: y1 - top });
+  };
+  let x = rectA.minX;
+  for (const o of spans) {
+    add(x, o.x0);
+    x = Math.max(x, o.x1);
+  }
+  add(x, rectA.maxX);
+}
+slots.sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
+const genRows = [];
+for (const b of [...gens].sort((a, b) => b.depth - a.depth || a.minX - b.minX)) {
+  let hit = null;
+  for (const s of slots) {
+    for (let x = s.x0; x + b.w <= s.x1 + 20; x += 100) {
+      // 净空盒坐标带 1 cm 级噪声，条带高度按 20 cm 容差放行；真正的间距由 fits() 保证
+      if (s.y0 + b.d <= s.y1 + 20 && fits(x, s.y0, b, rectA)) {
+        hit = { x, y: s.y0 };
+        break;
+      }
+    }
+    if (hit) break;
+  }
+  if (!hit) throw new Error(`加速器层放不下 ${b.title}`);
+  settle(b, hit.x, hit.y, deckA);
+  b.rect = rectA;
+  boxes.push({ x0: hit.x, x1: hit.x + b.w, y0: hit.y, y1: hit.y + b.d });
+  genRows.push(b);
+}
+// 其余块：按生产深度排序，能塞进已有排的矮块就补空，塞不进才开新排
+const rows = [];
+const maxW = rectB.maxX - rectB.minX;
+for (const b of [...others].sort((a, b) => b.d - a.d || a.depth - b.depth)) {
+  const row = rows.find((r) => r.used + b.w <= maxW && b.d <= r.h);
+  if (row) {
+    row.items.push(b);
+    row.used += b.w + GAP_X;
+  } else {
+    rows.push({ items: [b], h: b.d, used: b.w + GAP_X });
+  }
+}
+// 排从上到下按生产深度排（原料最上，成品最下）
+rows.sort((a, b) => Math.min(...a.items.map((x) => x.depth)) - Math.min(...b.items.map((x) => x.depth)));
+rows.forEach((r) => r.items.sort((a, b) => a.depth - b.depth || a.minX - b.minX));
+let y = rectB.minY;
+let usedW = 0;
+for (const r of rows) {
+  let x = rectB.minX;
+  for (const b of r.items) {
+    settle(b, x, y, deckB);
+    b.rect = rectB;
+    x += b.w + GAP_X;
+  }
+  usedW = Math.max(usedW, r.items.reduce((n, b) => n + b.w, 0) + GAP_X * (r.items.length - 1));
+  y += r.h + GAP_Y;
+}
+const usedH = y - rectB.minY - GAP_Y;
+const genRowMap = new Map();
+for (const b of [...genRows].sort((a, b) => a.newMinY - b.newMinY || a.newMinX - b.newMinX)) {
+  const k = Math.round(b.newMinY);
+  if (!genRowMap.has(k)) genRowMap.set(k, { items: [] });
+  genRowMap.get(k).items.push(b);
+}
+report.push({ f: 0, z: deckA, rect: rectA, pinned, list: [...pinned, ...genRows], rows: [...genRowMap.values()], usedW: 0, usedH: 0 });
+report.push({ f: 1, z: deckB, rect: rectB, pinned: [], list: others, rows, usedW, usedH });
+console.log(`层 ${(deckA / 100).toFixed(1)} m（加速器层，原位 ${pinned.length} 块 ＋ 搬入发电机 ${genRows.length} 台）`);
+console.log(
+  `层 ${(deckB / 100).toFixed(1)} m: ${others.length} 块 ${others.reduce((n, b) => n + b.machines.length, 0)} 台，${rows.length} 排，占用 ${(usedW / 100).toFixed(0)} × ${(usedH / 100).toFixed(0)} m / 可用 ${((rectB.maxX - rectB.minX) / 100).toFixed(0)} × ${((rectB.maxY - rectB.minY) / 100).toFixed(0)} m，块面积和 ${(others.reduce((n, b) => n + b.w * b.d, 0) / 10000).toFixed(0)} m²`,
+);
+if (usedW > rectB.maxX - rectB.minX || usedH > rectB.maxY - rectB.minY) console.warn(`  注意：机器层装不下了`);
 
 // ---- 8. 散件（电线/电线杆/标牌/穿层升降机/支撑）：按互相引用的整体就近跟块走
 const loose = upper.filter((o) => looseRoots.has(rootOf(o.instanceName)));
@@ -427,14 +474,32 @@ for (const o of loose) {
 }
 let attached = 0;
 let detachedGroups = 0;
+// 散件里只要有一个就贴在原地不动的块上（加速器的穿层口、电线杆），整组跟那块原地不动：
+// 这些散件是按引用连成组的，组中心可能落在别的块上，靠“最近块中心”会把它们拽走。
+const touchingPinned = (list) => {
+  let best = null;
+  let bestD = Infinity;
+  for (const o of list) {
+    if (!o.transform) continue;
+    const p = o.transform.translation;
+    for (const b of pinned) {
+      const d = Math.hypot(Math.max(b.minX - p.x, 0, p.x - b.maxX), Math.max(b.minY - p.y, 0, p.y - b.maxY));
+      if (d < bestD) {
+        bestD = d;
+        best = b;
+      }
+    }
+  }
+  return bestD <= 400 ? best : null;
+};
 for (const [, list] of looseGroups) {
   const pts = list.filter((o) => o.transform).map((o) => o.transform.translation);
   const cx = pts.length ? pts.reduce((n, p) => n + p.x, 0) / pts.length : 0;
   const cy = pts.length ? pts.reduce((n, p) => n + p.y, 0) / pts.length : 0;
   const ext = list.flatMap(pointsOf);
-  let best = null;
+  let best = touchingPinned(list);
   let bestD = Infinity;
-  for (const b of blocks) {
+  for (const b of best ? [] : blocks) {
     const bx = (b.minX + b.maxX) / 2;
     const by = (b.minY + b.maxY) / 2;
     const d = (bx - cx) ** 2 + (by - cy) ** 2;
@@ -449,17 +514,23 @@ for (const [, list] of looseGroups) {
   }
   attached += list.length;
   const d = deltaOf.get(best.root) ?? { dx: 0, dy: 0, dz: 0 };
+  // 不动的那层（加速器/核电站地基）：散件一律跟块一样零位移，绝不为了套进地基框而挪动穿层口/电线杆
+  if (d.dx === 0 && d.dy === 0 && d.dz === 0) {
+    for (const o of list) deltaOf.set(rootOf(o.instanceName), { dx: 0, dy: 0, dz: 0 });
+    continue;
+  }
   // 电线/电线杆/标牌可能离块几百米，跟着块搬会拱出本层地基范围；整组平移回来，不拆散连线
+  const rect = best.rect;
   const xs0 = Math.min(...ext.map((p) => p[0]));
   const xs1 = Math.max(...ext.map((p) => p[0]));
   const ys0 = Math.min(...ext.map((p) => p[1]));
   const ys1 = Math.max(...ext.map((p) => p[1]));
   let { dx, dy, dz } = d.set ? { dx: 0, dy: 0, dz: 0 } : d;
   if (pts.length) {
-    if (xs0 + dx < packRect.minX) dx = packRect.minX - xs0;
-    if (xs1 + dx > packRect.maxX) dx = packRect.maxX - xs1;
-    if (ys0 + dy < packRect.minY) dy = packRect.minY - ys0;
-    if (ys1 + dy > packRect.maxY) dy = packRect.maxY - ys1;
+    if (xs0 + dx < rect.minX) dx = rect.minX - xs0;
+    if (xs1 + dx > rect.maxX) dx = rect.maxX - xs1;
+    if (ys0 + dy < rect.minY) dy = rect.minY - ys0;
+    if (ys1 + dy > rect.maxY) dy = rect.maxY - ys1;
   }
   for (const o of list) deltaOf.set(rootOf(o.instanceName), { dx, dy, dz });
 }
@@ -605,6 +676,8 @@ for (const [root, list] of byRoot) {
   }
 }
 if (relBroken) problems.push(`块内相对位置被改坏 ${relBroken} 处`);
+// 加速器层必须零位移：地基、穿层口、电线杆全靠它留在原位
+for (const b of pinned) if (b.delta.dx || b.delta.dy || b.delta.dz) problems.push(`${b.title} 没留在原位`);
 // 机器数 / 配方 / 时钟
 let machines = 0;
 for (const b of blocks) {
@@ -638,10 +711,12 @@ if (backTiles.length !== 600 + tiles.length) problems.push(`地砖数不符: ${b
 
 // ---- 13. 布局清单
 const lines = [];
+const bArea = (l) => l.reduce((n, b) => n + b.w * b.d, 0);
 for (const r of report) {
   lines.push(
-    `\n=== 第 ${r.f + 1} 层（z=${(r.z / 100).toFixed(1)} m） ${r.list.length} 块 ${r.list.reduce((n, b) => n + b.machines.length, 0)} 台，占用 ${(r.usedW / 100).toFixed(0)} × ${(r.usedH / 100).toFixed(0)} m ===`,
+    `\n=== 第 ${r.f + 1} 层（z=${(r.z / 100).toFixed(1)} m，地基 ${((r.rect.maxX - r.rect.minX) / 100).toFixed(0)} × ${((r.rect.maxY - r.rect.minY) / 100).toFixed(0)} m） ${r.list.length} 块 ${r.list.reduce((n, b) => n + b.machines.length, 0)} 台 ===`,
   );
+  for (const b of r.pinned) lines.push(`  原位     ${b.title.padEnd(34)} 99  ${(b.w / 100).toFixed(0)}×${(b.d / 100).toFixed(0)} m`);
   r.rows.forEach((row, ri) => {
     row.items.forEach((b, gi) => {
       lines.push(
@@ -653,8 +728,9 @@ for (const r of report) {
 const text = [
   `源蓝图: ${src}`,
   `对象 ${objs.length} 个（底层 ${objs.length - upper.length} 不动，上层 ${upper.length} 全部保留平移）`,
-  `上层块 ${blocks.length} 个 / 机器 ${machines} 台 / 原地砖 ${tiles.length} 块，压成 ${floorCount} 层`,
-  `每层机器可用 ${((packRect.maxX - packRect.minX) / 100).toFixed(0)} × ${((packRect.maxY - packRect.minY) / 100).toFixed(0)} m（面积基准 = 底层地基），块面积和 ${(totalArea / 10000).toFixed(0)} m²，填充率 ${((totalArea / ((packRect.maxX - packRect.minX) * (packRect.maxY - packRect.minY))) * 100).toFixed(0)}%）`,
+  `上层块 ${blocks.length} 个 / 机器 ${machines} 台 / 原地砖 ${tiles.length} 块，压成 2 层`,
+  `加速器层 ${((rectA.maxX - rectA.minX) / 100).toFixed(0)} × ${((rectA.maxY - rectA.minY) / 100).toFixed(0)} m（原位 ${pinned.length} 块 ＋ 发电机 ${gens.length} 台）`,
+  `机器层 ${((rectB.maxX - rectB.minX) / 100).toFixed(0)} × ${((rectB.maxY - rectB.minY) / 100).toFixed(0)} m，${others.length} 块，块面积和 ${(bArea(others) / 10000).toFixed(0)} m²，填充率 ${((bArea(others) / ((rectB.maxX - rectB.minX) * (rectB.maxY - rectB.minY))) * 100).toFixed(0)}%`,
   `散件跟随 ${attached} 个（电线/电线杆/标牌/穿层口），未归属 ${detachedGroups} 组`,
   ...swapNote,
   `蓝图尺寸 ${Math.round((bounds.maxX - bounds.minX) / 100)} × ${Math.round((bounds.maxY - bounds.minY) / 100)} m`,
