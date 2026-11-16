@@ -342,6 +342,10 @@ const accelBlocks = blocks.filter((b) => hasCls(b, 'Build_HadronCollider_C'));
 if (!accelBlocks.length) throw new Error('源蓝图里没有粒子加速器');
 const deckA = srcFloorOf(Math.min(...accelBlocks.map((b) => b.minActorZ))); // 加速器所站的地基
 const deckB = upperTileZ[0];
+// 加速器层整体降到它下面那层地基的高度：128.5 m → 80.5 m，原来 80.5 m 那层地砖腾出来由它顶替
+const deckA2 = upperTileZ.filter((z) => z < deckA).at(-1);
+if (deckA2 === undefined) throw new Error(`加速器层 ${deckA} 下面没有更低的地基可落`);
+const DZ_A = deckA2 - deckA;
 const rectA = rectOfFloor(deckA);
 const rectB = rectOfFloor(deckB === deckA ? upperTileZ[1] : deckB);
 // 加速器这一层上的东西一律零位移：加速器块本身 + 已经站在这层上的发电机
@@ -356,15 +360,33 @@ const boxes = []; // 本层已占的净空盒
 const fits = (x, y, b, rect) =>
   x >= rect.minX && x + b.w <= rect.maxX && y >= rect.minY && y + b.d <= rect.maxY &&
   boxes.every((o) => Math.max(Math.max(o.x0 - (x + b.w), x - o.x1), Math.max(o.y0 - (y + b.d), y - o.y1)) >= GAP_X);
-const settle = (b, x, y, z) => {
+const settle = (b, x, y, z, dz = null) => {
   b.newMinX = x;
   b.newMinY = y;
-  b.delta = { dx: Math.round(x - b.minX), dy: Math.round(y - b.minY), dz: Math.round(z - srcFloorOf(b.minActorZ)) };
+  b.delta = {
+    dx: Math.round(x - b.minX),
+    dy: Math.round(y - b.minY),
+    dz: dz ?? Math.round(z - srcFloorOf(b.minActorZ)),
+  };
   for (const o of b.list) deltaOf.set(rootOf(o.instanceName), b.delta);
 };
 
+// ---- 6b. 地基：删掉 80.5 m（由降下来的加速器层地基顶替）和 176.5 m 两层，加速器层地基整层下移
+const keptFloor = (z) => z === deckB || (z >= deckA && z <= deckA + 1000);
+const dropTiles = tiles.filter((t) => !keptFloor(Math.round(t.transform.translation.z)));
+const dropTileRoots = new Set(dropTiles.map((t) => rootOf(t.instanceName)));
+objs = objs.filter((o) => !dropTileRoots.has(rootOf(o.instanceName)));
+upper = objs.filter((o) => !bottom.has(o.instanceName));
+tiles = tilesOf(upper);
+let shiftedTiles = 0;
+for (const t of tiles) {
+  if (Math.round(t.transform.translation.z) < deckA) continue;
+  deltaOf.set(rootOf(t.instanceName), { dx: 0, dy: 0, dz: DZ_A });
+  shiftedTiles++;
+}
+
 for (const b of pinned) {
-  settle(b, b.minX, b.minY, deckA);
+  settle(b, b.minX, b.minY, deckA2, DZ_A);
   b.rect = rectA;
   boxes.push({ x0: b.minX, x1: b.maxX, y0: b.minY, y1: b.maxY });
 }
@@ -406,7 +428,7 @@ for (const b of [...gens].sort((a, b) => b.depth - a.depth || a.minX - b.minX)) 
     if (hit) break;
   }
   if (!hit) throw new Error(`加速器层放不下 ${b.title}`);
-  settle(b, hit.x, hit.y, deckA);
+  settle(b, hit.x, hit.y, deckA2);
   b.rect = rectA;
   boxes.push({ x0: hit.x, x1: hit.x + b.w, y0: hit.y, y1: hit.y + b.d });
   genRows.push(b);
@@ -445,9 +467,11 @@ for (const b of [...genRows].sort((a, b) => a.newMinY - b.newMinY || a.newMinX -
   if (!genRowMap.has(k)) genRowMap.set(k, { items: [] });
   genRowMap.get(k).items.push(b);
 }
-report.push({ f: 0, z: deckA, rect: rectA, pinned, list: [...pinned, ...genRows], rows: [...genRowMap.values()], usedW: 0, usedH: 0 });
+report.push({ f: 0, z: deckA2, rect: rectA, pinned, list: [...pinned, ...genRows], rows: [...genRowMap.values()], usedW: 0, usedH: 0 });
 report.push({ f: 1, z: deckB, rect: rectB, pinned: [], list: others, rows, usedW, usedH });
-console.log(`层 ${(deckA / 100).toFixed(1)} m（加速器层，原位 ${pinned.length} 块 ＋ 搬入发电机 ${genRows.length} 台）`);
+console.log(
+  `层 ${(deckA2 / 100).toFixed(1)} m（加速器层，从 ${(deckA / 100).toFixed(1)} m 整层降下 ${(-DZ_A / 100).toFixed(1)} m：原位 ${pinned.length} 块 ＋ 搬入发电机 ${genRows.length} 台）`,
+);
 console.log(
   `层 ${(deckB / 100).toFixed(1)} m: ${others.length} 块 ${others.reduce((n, b) => n + b.machines.length, 0)} 台，${rows.length} 排，占用 ${(usedW / 100).toFixed(0)} × ${(usedH / 100).toFixed(0)} m / 可用 ${((rectB.maxX - rectB.minX) / 100).toFixed(0)} × ${((rectB.maxY - rectB.minY) / 100).toFixed(0)} m，块面积和 ${(others.reduce((n, b) => n + b.w * b.d, 0) / 10000).toFixed(0)} m²`,
 );
@@ -530,9 +554,9 @@ for (const [, list] of looseGroups) {
   }
   attached += list.length;
   const d = deltaOf.get(best.root) ?? { dx: 0, dy: 0, dz: 0 };
-  // 不动的那层（加速器/核电站地基）：散件一律跟块一样零位移，绝不为了套进地基框而挪动穿层口/电线杆
-  if (d.dx === 0 && d.dy === 0 && d.dz === 0) {
-    for (const o of list) deltaOf.set(rootOf(o.instanceName), { dx: 0, dy: 0, dz: 0 });
+  // 加速器层整层下移：散件跟块走完全一样的位移，绝不为了套进地基框而挪动穿层口/电线杆
+  if (d.dx === 0 && d.dy === 0) {
+    for (const o of list) deltaOf.set(rootOf(o.instanceName), { ...d });
     continue;
   }
   // 电线/电线杆/标牌可能离块几百米，跟着块搬会拱出本层地基范围；整组平移回来，不拆散连线
@@ -551,10 +575,7 @@ for (const [, list] of looseGroups) {
   for (const o of list) deltaOf.set(rootOf(o.instanceName), { dx, dy, dz });
 }
 
-// ---- 9. 地基：不参与搬运，源图上层 1776 块地砖原地不动（也不重铺）
-
 // ---- 10. 平移：所有上层对象按它所属顶级 actor 的位移整体搬
-const movedRoots = new Set(deltaOf.keys());
 const before = new Map(objs.map((o) => [o.instanceName, [...(o.transform ? [o.transform.translation.x, o.transform.translation.y, o.transform.translation.z] : [])]]));
 for (const o of upper) {
   if (!o.transform) continue;
@@ -571,7 +592,6 @@ for (const o of upper) {
   t.y += d.dy;
   t.z += d.dz;
 }
-const stillUpper = upper.filter((o) => o.transform && !movedRoots.has(rootOf(o.instanceName)));
 
 // ---- 11. 写文件（结构体 tag / Byte / 背包状态修正同 repack-upper）
 const finalObjects = objs;
@@ -668,10 +688,24 @@ for (const o of back.objects) {
   if (b.transform.translation.x !== src[0] || b.transform.translation.y !== src[1] || b.transform.translation.z !== src[2]) bottomMoved++;
 }
 if (bottomMoved) problems.push(`底层有 ${bottomMoved} 个对象被移动`);
-// 地基原地不动
-const notMoved = new Set(stillUpper.map((o) => o.instanceName));
-const movedTiles = tiles.filter((t) => !notMoved.has(t.instanceName));
-if (movedTiles.length) problems.push(`地基有 ${movedTiles.length} 块被搬动`);
+// 地基：机器层那层原地不动，加速器层整层只降 DZ_A，80.5 / 176.5 两层已删除
+let badTiles = 0;
+for (const t of tiles) {
+  const b = backByName.get(t.instanceName);
+  const src = before.get(t.instanceName);
+  if (!b || !src?.length) {
+    badTiles++;
+    continue;
+  }
+  const dz = src[2] >= deckA ? DZ_A : 0;
+  if (
+    Math.abs(b.transform.translation.x - src[0]) > 1 ||
+    Math.abs(b.transform.translation.y - src[1]) > 1 ||
+    Math.abs(b.transform.translation.z - (src[2] + dz)) > 1
+  )
+    badTiles++;
+}
+if (badTiles) problems.push(`地基有 ${badTiles} 块位移不对`);
 // 块内相对位置不变
 let relBroken = 0;
 let maxDev = 0;
@@ -693,7 +727,7 @@ for (const [root, list] of byRoot) {
 }
 if (relBroken) problems.push(`块内相对位置被改坏 ${relBroken} 处`);
 // 加速器层必须零位移：地基、穿层口、电线杆全靠它留在原位
-for (const b of pinned) if (b.delta.dx || b.delta.dy || b.delta.dz) problems.push(`${b.title} 没留在原位`);
+for (const b of pinned) if (b.delta.dx || b.delta.dy || b.delta.dz !== DZ_A) problems.push(`${b.title} 没跟着整层下移`);
 // 机器数 / 配方 / 时钟
 let machines = 0;
 for (const b of blocks) {
@@ -723,10 +757,16 @@ for (const r of report) {
   if (minGap < GAP_X - 10) problems.push(`层 ${r.f + 1} 块间净距只有 ${(minGap / 100).toFixed(1)} m，小于 ${GAP_X / 100} m`);
 }
 const backTiles = back.objects.filter((o) => cls(o) === 'Build_Foundation_8x1_01_C');
-if (backTiles.length !== 600 + tiles.length) problems.push(`地砖数不符: ${backTiles.length} ≠ ${600 + tiles.length}`);
-// 指示牌清空
+const bottomTileCount = backTiles.filter((o) => bottom.has(o.instanceName)).length;
+if (backTiles.length !== bottomTileCount + tiles.length) problems.push(`地砖数不符: ${backTiles.length} ≠ ${bottomTileCount + tiles.length}`);
+// 指示牌清空；80.5 m 与 176.5 m 两层地基不再存在
 const signLeft = back.objects.filter((o) => cls(o).startsWith('Build_StandaloneWidgetSign'));
 if (signLeft.length) problems.push(`还有 ${signLeft.length} 个指示牌`);
+const backTileZ = new Set(backTiles.map((o) => Math.round(o.transform.translation.z)));
+const accelTileCount = tiles.filter((t) => Math.round(before.get(t.instanceName)[2]) === deckA).length;
+const tilesOnA2 = backTiles.filter((o) => Math.round(o.transform.translation.z) === deckA2).length;
+if (tilesOnA2 !== accelTileCount) problems.push(`${(deckA2 / 100).toFixed(1)} m 层地砖 ${tilesOnA2} 块，应为搬下来的 ${accelTileCount} 块`);
+for (const z of upperTileZ.filter((x) => x > deckA + 1000)) if (backTileZ.has(z)) problems.push(`顶层地基 ${(z / 100).toFixed(1)} m 没删掉`);
 
 // ---- 13. 布局清单
 const lines = [];
@@ -747,16 +787,17 @@ for (const r of report) {
 const text = [
   `源蓝图: ${src}`,
   `对象 ${objs.length} 个（底层 ${objs.length - upper.length} 不动，上层 ${upper.length} 全部保留平移）`,
-  `上层块 ${blocks.length} 个 / 机器 ${machines} 台 / 原地砖 ${tiles.length} 块，压成 2 层`,
-  `加速器层 ${((rectA.maxX - rectA.minX) / 100).toFixed(0)} × ${((rectA.maxY - rectA.minY) / 100).toFixed(0)} m（原位 ${pinned.length} 块 ＋ 发电机 ${gens.length} 台）`,
+  `上层块 ${blocks.length} 个 / 机器 ${machines} 台 / 地砖 ${tiles.length} 块（上两层），压成 2 层`,
+  `加速器层 ${((rectA.maxX - rectA.minX) / 100).toFixed(0)} × ${((rectA.maxY - rectA.minY) / 100).toFixed(0)} m，z ${(deckA / 100).toFixed(1)} → ${(deckA2 / 100).toFixed(1)} m（原位 ${pinned.length} 块 ＋ 发电机 ${gens.length} 台，地砖下移 ${shiftedTiles} 块）`,
   `机器层 ${((rectB.maxX - rectB.minX) / 100).toFixed(0)} × ${((rectB.maxY - rectB.minY) / 100).toFixed(0)} m，${others.length} 块，块面积和 ${(bArea(others) / 10000).toFixed(0)} m²，填充率 ${((bArea(others) / ((rectB.maxX - rectB.minX) * (rectB.maxY - rectB.minY))) * 100).toFixed(0)}%`,
-  `散件跟随 ${attached} 个（电线/电线杆/标牌/穿层口），未归属 ${detachedGroups} 组`,
+  `删除地砖 ${dropTiles.length} 块（${(deckA2 / 100).toFixed(0)} m 层 ${dropTiles.filter((t) => Math.round(t.transform.translation.z) === deckA2).length} ＋ 顶层 ${dropTiles.filter((t) => Math.round(t.transform.translation.z) > deckA + 1000).length}）`,
+  `散件跟随 ${attached} 个（电线/电线杆/穿层口），未归属 ${detachedGroups} 组`,
   ...swapNote,
   `蓝图尺寸 ${Math.round((bounds.maxX - bounds.minX) / 100)} × ${Math.round((bounds.maxY - bounds.minY) / 100)} m`,
   ...lines,
 ].join('\n');
 fs.writeFileSync(`tmp/gen/${name}-layout.txt`, text);
-console.log(text.split('\n').slice(0, 6).join('\n'));
+console.log(text.split('\n').slice(0, 7).join('\n'));
 if (problems.length) {
   console.error(`\n自检失败 ${problems.length} 条:\n  ${problems.slice(0, 20).join('\n  ')}`);
   process.exit(1);
