@@ -474,14 +474,17 @@ for (const o of loose) {
 }
 let attached = 0;
 let detachedGroups = 0;
-// 散件里只要有一个就贴在原地不动的块上（加速器的穿层口、电线杆），整组跟那块原地不动：
+// 散件里只要有一个贴在加速器层（含 134.5 m 子层）上、且离那种块 4 m 内，整组跟那块走：
 // 这些散件是按引用连成组的，组中心可能落在别的块上，靠“最近块中心”会把它们拽走。
+// 只比 x/y 会把 80.5 m、176.5 m 两层的电线杆错认成 128.5 m 层的东西，所以这里必须连高度一起看。
+const inDeckA = (z) => z >= deckA - 400 && z <= deckA + 2000;
 const touchingPinned = (list) => {
   let best = null;
   let bestD = Infinity;
   for (const o of list) {
     if (!o.transform) continue;
     const p = o.transform.translation;
+    if (!inDeckA(p.z)) continue;
     for (const b of pinned) {
       const d = Math.hypot(Math.max(b.minX - p.x, 0, p.x - b.maxX), Math.max(b.minY - p.y, 0, p.y - b.maxY));
       if (d < bestD) {
@@ -496,10 +499,18 @@ for (const [, list] of looseGroups) {
   const pts = list.filter((o) => o.transform).map((o) => o.transform.translation);
   const cx = pts.length ? pts.reduce((n, p) => n + p.x, 0) / pts.length : 0;
   const cy = pts.length ? pts.reduce((n, p) => n + p.y, 0) / pts.length : 0;
+  const cz = pts.length ? pts.reduce((n, p) => n + p.z, 0) / pts.length : 0;
   const ext = list.flatMap(pointsOf);
   let best = touchingPinned(list);
   let bestD = Infinity;
-  for (const b of best ? [] : blocks) {
+  // 就近找块：先只在同一层地基上的块里挑，避免 176.5 m 层的散件被判给 40.5 m 层的块、留在半空中
+  let pool = blocks;
+  if (!best) {
+    const fz = srcFloorOf(cz);
+    const sameFloor = blocks.filter((b) => srcFloorOf(b.minActorZ) === fz);
+    if (sameFloor.length) pool = sameFloor;
+  }
+  for (const b of best ? [] : pool) {
     const bx = (b.minX + b.maxX) / 2;
     const by = (b.minY + b.maxY) / 2;
     const d = (bx - cx) ** 2 + (by - cy) ** 2;
