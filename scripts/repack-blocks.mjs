@@ -352,8 +352,11 @@ const rectB = rectOfFloor(deckB === deckA ? upperTileZ[1] : deckB);
 const pinned = blocks.filter((b) => hasCls(b, 'Build_HadronCollider_C') || srcFloorOf(b.minActorZ) === deckA);
 const gens = blocks.filter((b) => !pinned.includes(b) && hasCls(b, 'Build_GeneratorNuclear_C'));
 const others = blocks.filter((b) => !pinned.includes(b) && !gens.includes(b));
-// 第二层（机器层）的每个小蓝图整块原地转 180°：机器、块内带子、管道、分流器一起转
-for (const b of others) b.rot = 180;
+// 第二层（机器层）的每个小蓝图整块原地转 180°：机器、块内带子、管道、分流器一起转。
+// 换成「5 制造器 A」模板的块例外：模板里的水平传送带是照原样画的，整块转 180° 会全部错位，只原样平移。
+// 模板克隆的根名都带 _1xxxxxxxx 的克隆号（seq 从 100000000 起），据此认出这些块。
+const isTplBlock = (b) => b.machines.some((m) => /_1\d{8}$/.test(m.instanceName));
+for (const b of others) if (!isTplBlock(b)) b.rot = 180;
 
 // ---- 5b. 机器朝向：块一律不平移转向。机器层每台机器原地转 180°，带子/管道/地基保持原位
 const yawDeg = (q) => {
@@ -655,8 +658,9 @@ const firstRow = byYX.filter((g) => Math.abs(g.transform.translation.y - byYX[0]
 const genRef = firstRow.length >= 3 ? firstRow[2] : byYX[2];
 const genYaw = yawDeg(genRef.transform.rotation);
 for (const g of genActors) g.transform.rotation = withYaw(genYaw);
+const rotatedN = others.filter((b) => b.rot).length;
 console.log(
-  `第二层 ${others.length} 个小蓝图整块原地转 180°；核电站 ${genActors.length} 台统一 yaw=${genYaw}°（参照 ${genRef.instanceName.split('.').pop()} @(${Math.round(genRef.transform.translation.x)},${Math.round(genRef.transform.translation.y)}）` +
+  `第二层 ${rotatedN} 个小蓝图整块原地转 180°，${others.length - rotatedN} 个模板制造器块只平移不转；核电站 ${genActors.length} 台统一 yaw=${genYaw}°（参照 ${genRef.instanceName.split('.').pop()} @(${Math.round(genRef.transform.translation.x)},${Math.round(genRef.transform.translation.y)}）` +
     `，第一排 ${firstRow.length} 台`,
 );
 
@@ -908,7 +912,7 @@ const text = [
   `加速器层 ${((rectA.maxX - rectA.minX) / 100).toFixed(0)} × ${((rectA.maxY - rectA.minY) / 100).toFixed(0)} m，z ${(deckA / 100).toFixed(1)} → ${(deckA2 / 100).toFixed(1)} m（原位 ${pinned.length} 块 ＋ 发电机 ${gens.length} 台，地砖下移 ${shiftedTiles} 块）`,
   `机器层 ${((rectB.maxX - rectB.minX) / 100).toFixed(0)} × ${((rectB.maxY - rectB.minY) / 100).toFixed(0)} m，${others.length} 块，块面积和 ${(bArea(others) / 10000).toFixed(0)} m²，填充率 ${((bArea(others) / ((rectB.maxX - rectB.minX) * (rectB.maxY - rectB.minY))) * 100).toFixed(0)}%`,
   `删除地砖 ${dropTiles.length} 块（${(deckA2 / 100).toFixed(0)} m 层 ${dropTiles.filter((t) => Math.round(t.transform.translation.z) === deckA2).length} ＋ 顶层 ${dropTiles.filter((t) => Math.round(t.transform.translation.z) > deckA + 1000).length}），删除指示牌 ${signRoots.size} 个`,
-  `第二层 ${others.length} 个小蓝图整块原地转 180°（机器＋块内带子/管道一起转，地基不动），按生产深度 ${rows.length} 排；核电站 ${genActors.length} 台统一 yaw=${genYaw}°，每台燃料仓 ${FUEL_COUNT} 根铀燃料棒`,
+  `第二层 ${rotatedN} 个小蓝图整块原地转 180°（机器＋块内带子/管道一起转，地基不动），${others.length - rotatedN} 个模板制造器块只平移不转；按生产深度 ${rows.length} 排；核电站 ${genActors.length} 台统一 yaw=${genYaw}°，每台燃料仓 ${FUEL_COUNT} 根铀燃料棒`,
   `散件跟随 ${attached} 个（电线/电线杆/穿层口），未归属 ${detachedGroups} 组`,
   ...swapNote,
   `蓝图尺寸 ${Math.round((bounds.maxX - bounds.minX) / 100)} × ${Math.round((bounds.maxY - bounds.minY) / 100)} m`,
