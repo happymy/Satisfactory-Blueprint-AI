@@ -202,6 +202,16 @@ if (manTplPath) {
     w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
   });
   const tailOf = (n) => n.slice(PREFIX.length).split('.').slice(1).join('.');
+  // 带子/升降机统一升到 Mk6（模板本身是 Mk1）：改类名 + typePath，子组件名跟着父根一起改名
+  const UP = new Map([
+    ['Build_ConveyorBeltMk1_C', 'Build_ConveyorBeltMk6_C'],
+    ['Build_ConveyorLiftMk1_C', 'Build_ConveyorLiftMk6_C'],
+  ]);
+  const mk6Path = new Map();
+  for (const o of objs) {
+    if (cls(o) === 'Build_ConveyorBeltMk6_C') mk6Path.set('Build_ConveyorBeltMk1_C', o.typePath);
+    if (cls(o) === 'Build_ConveyorLiftMk6_C') mk6Path.set('Build_ConveyorLiftMk1_C', o.typePath);
+  }
 
   const gone = new Set(); // 被整块删掉的对象
   const revived = new Map(); // 旧对象名 → 同尾/同类的克隆名（外部引用改指这里）
@@ -222,7 +232,10 @@ if (manTplPath) {
     const om = old.transform.translation;
     const tm = tplMach.transform.translation;
     const rootRename = new Map();
-    for (const r of order) rootRename.set(r, `${r.replace(/_\d+$/, '')}_${seq++}`);
+    for (const r of order) {
+      const base = r.replace(/_\d+$/, '');
+      rootRename.set(r, `${UP.get(base) ?? base}_${seq++}`);
+    }
     const rename = (n) => {
       const [root, ...tail] = n.slice(PREFIX.length).split('.');
       return PREFIX + (rootRename.get(root) ?? root) + tail.map((t) => `.${t}`).join('');
@@ -236,6 +249,7 @@ if (manTplPath) {
       const c = JSON.parse(JSON.stringify(o));
       c.instanceName = rename(o.instanceName);
       if (o.parentEntityName) c.parentEntityName = rename(o.parentEntityName);
+      if (UP.has(cls(o))) c.typePath = mk6Path.get(cls(o)) ?? o.typePath.replace(/Mk1/g, 'Mk6');
       fix(c.properties);
       fix(c.specialProperties);
       if (c.transform) {
@@ -265,6 +279,7 @@ if (manTplPath) {
     swapped++;
   }
   if (!swapped) throw new Error('源蓝图里没有制造器块');
+  if (fresh.some((o) => UP.has(cls(o)))) throw new Error('模板里还有 Mk1 带子/升降机没升级');
   objs = objs.filter((o) => !gone.has(o.instanceName)).concat(fresh);
   const fixOld = (v) => {
     if (!v || typeof v !== 'object') return;
