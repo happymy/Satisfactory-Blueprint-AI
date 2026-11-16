@@ -624,7 +624,16 @@ console.log(
     `，第一排 ${firstRow.length} 台`,
 );
 
-// ---- 10c. （占位）
+// ---- 10c. 核电站燃料仓预装 5 根铀燃料棒（燃料仓第 0 格，第 1 格是水）
+const FUEL_ROD = '/Game/FactoryGame/Resource/Parts/NuclearFuelRod/Desc_NuclearFuelRod.Desc_NuclearFuelRod_C';
+const FUEL_COUNT = 5;
+for (const g of genActors) {
+  const inv = objs.find((o) => o.instanceName === g.properties.mFuelInventory?.value?.pathName);
+  const rod = inv?.properties?.mInventoryStacks?.values?.[0];
+  if (!rod) throw new Error(`${g.instanceName} 找不到燃料仓第 0 格`);
+  rod.properties.Item.value.itemReference.pathName = FUEL_ROD;
+  rod.properties.NumItems.value = FUEL_COUNT;
+}
 
 // ---- 11. 写文件（结构体 tag / Byte / 背包状态修正同 repack-upper）
 const finalObjects = objs;
@@ -829,6 +838,14 @@ const backGens = back.objects.filter((o) => !o.parentEntityName && cls(o) === 'B
 if (backGens.length !== genActors.length) problems.push(`核电站数不符: ${backGens.length} ≠ ${genActors.length}`);
 const genYaws = new Set(backGens.map((o) => yawDeg(o.transform.rotation)));
 if (genYaws.size !== 1) problems.push(`核电站朝向不一致: ${[...genYaws].join(' / ')}`);
+let badFuel = 0;
+for (const g of backGens) {
+  const inv = backByName.get(g.properties.mFuelInventory?.value?.pathName);
+  const rod = inv?.properties?.mInventoryStacks?.values?.[0];
+  if (rod?.properties?.Item?.value?.itemReference?.pathName !== FUEL_ROD) badFuel++;
+  else if (rod.properties.NumItems?.value !== FUEL_COUNT) badFuel++;
+}
+if (badFuel) problems.push(`${badFuel} 台核电站燃料仓没装 ${FUEL_COUNT} 根铀燃料棒`);
 
 // ---- 13. 布局清单
 const lines = [];
@@ -853,7 +870,7 @@ const text = [
   `加速器层 ${((rectA.maxX - rectA.minX) / 100).toFixed(0)} × ${((rectA.maxY - rectA.minY) / 100).toFixed(0)} m，z ${(deckA / 100).toFixed(1)} → ${(deckA2 / 100).toFixed(1)} m（原位 ${pinned.length} 块 ＋ 发电机 ${gens.length} 台，地砖下移 ${shiftedTiles} 块）`,
   `机器层 ${((rectB.maxX - rectB.minX) / 100).toFixed(0)} × ${((rectB.maxY - rectB.minY) / 100).toFixed(0)} m，${others.length} 块，块面积和 ${(bArea(others) / 10000).toFixed(0)} m²，填充率 ${((bArea(others) / ((rectB.maxX - rectB.minX) * (rectB.maxY - rectB.minY))) * 100).toFixed(0)}%`,
   `删除地砖 ${dropTiles.length} 块（${(deckA2 / 100).toFixed(0)} m 层 ${dropTiles.filter((t) => Math.round(t.transform.translation.z) === deckA2).length} ＋ 顶层 ${dropTiles.filter((t) => Math.round(t.transform.translation.z) > deckA + 1000).length}），删除指示牌 ${signRoots.size} 个`,
-  `机器原地转向 ${turnedMachines.length} 台（机器层整层 +180°，块不转、带子/管道/地基原位）；核电站 ${genActors.length} 台统一 yaw=${genYaw}°`,
+  `机器原地转向 ${turnedMachines.length} 台（机器层整层 +180°，块不转、带子/管道/地基原位）；核电站 ${genActors.length} 台统一 yaw=${genYaw}°，每台燃料仓 ${FUEL_COUNT} 根铀燃料棒`,
   `散件跟随 ${attached} 个（电线/电线杆/穿层口），未归属 ${detachedGroups} 组`,
   ...swapNote,
   `蓝图尺寸 ${Math.round((bounds.maxX - bounds.minX) / 100)} × ${Math.round((bounds.maxY - bounds.minY) / 100)} m`,
