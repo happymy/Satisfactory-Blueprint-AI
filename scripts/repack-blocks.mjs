@@ -484,7 +484,8 @@ let usedW = 0;
 for (const r of rows) {
   let x = rectB.minX;
   for (const b of r.items) {
-    settle(b, x, y, deckB);
+    // 每行下对齐：块占据 [y+h-d, y+h]，行底齐平，跨块的传送带/道路在行底成一条线
+    settle(b, x, y + r.h - b.d, deckB);
     b.rect = rectB;
     x += b.w + GAP_X;
   }
