@@ -65,6 +65,11 @@ while (stack.length) {
 }
 let upper = objs.filter((o) => !bottom.has(o.instanceName));
 
+// ---- 1b. 删掉所有指示牌（连同子组件）；底层那根 SignPole_Medium 不是指示牌、且第一层不动，保留
+const signRoots = new Set(objs.filter((o) => !o.parentEntityName && cls(o).startsWith('Build_StandaloneWidgetSign')).map((o) => o.instanceName));
+objs = objs.filter((o) => !signRoots.has(rootOf(o.instanceName)));
+upper = objs.filter((o) => !bottom.has(o.instanceName));
+
 // ---- 2. 上层分块：物流连通域（mConnectedComponent），电力网络不参与合并
 const makeUF = () => {
   const uf = new Map();
@@ -719,6 +724,9 @@ for (const r of report) {
 }
 const backTiles = back.objects.filter((o) => cls(o) === 'Build_Foundation_8x1_01_C');
 if (backTiles.length !== 600 + tiles.length) problems.push(`地砖数不符: ${backTiles.length} ≠ ${600 + tiles.length}`);
+// 指示牌清空
+const signLeft = back.objects.filter((o) => cls(o).startsWith('Build_StandaloneWidgetSign'));
+if (signLeft.length) problems.push(`还有 ${signLeft.length} 个指示牌`);
 
 // ---- 13. 布局清单
 const lines = [];
