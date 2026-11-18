@@ -31,6 +31,11 @@ const schema = JSON.parse(fs.readFileSync('src/data/schema.json', 'utf8'));
 const toAB = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const CAP_SOLID = 1200, CAP_FLUID = 600;
 const NO_RECIPE = new Set(['nuclear-power-plant']);
+// 绕 z 轴旋转点（完整角度 yaw），用于算机器净空盒旋转后的 X 范围
+const rotXY = (x, y, yaw) => {
+  const h = (yaw * Math.PI) / 180;
+  return { x: x * Math.cos(h) - y * Math.sin(h), y: x * Math.sin(h) + y * Math.cos(h) };
+};
 const NUCLEAR_FUELS = [
   '/Game/FactoryGame/Resource/Parts/NuclearFuelRod/Desc_NuclearFuelRod.Desc_NuclearFuelRod_C',
   '/Game/FactoryGame/Resource/Parts/NuclearFuelRods/Desc_PlutoniumFuelRods.Desc_PlutoniumFuelRods_C',
@@ -131,7 +136,7 @@ for (const s of plan) {
       while (placedN < n) {
         const k = Math.min(perRow, n - placedN);
         const w = k * cw + (k - 1) * 100;
-        groups.push({ step: s, plain: true, count: k, w, d: cd, machineW: cw, machineInsetX: 0, topZ: h, clocks: clocks.slice(used + placedN, used + placedN + k), yaw: /GeneratorNuclear/.test(game.machines[s.machine].buildPath) ? 180 : 0, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
+        groups.push({ step: s, plain: true, count: k, w, d: cd, machineW: cw, machineMinX: 0, machineMaxX: w, topZ: h, clocks: clocks.slice(used + placedN, used + placedN + k), yaw: /GeneratorNuclear/.test(game.machines[s.machine].buildPath) ? 180 : 0, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
         placedN += k;
       }
       used += n;
@@ -148,12 +153,21 @@ for (const s of plan) {
     const T = yaw ? turner(chosen, yaw) : { w: chosen.w, d: chosen.d, turn: (p) => p };
     // 机器净空盒旋转后的 w/d 与 inset：yaw=±90 时 w/d 交换，inset 用 turn 后的机器原点 - 旋转后 bbox minX。
     const cl = game.machines[s.machine].clearance;
-    const rawMW = (cl.max.x - cl.min.x) * 100, rawMD = (cl.max.y - cl.min.y) * 100;
-    const isQuarter = Math.abs(yaw) === 90;
-    const machineW = isQuarter ? rawMD : rawMW;
-    const firstRot = T.turn(chosen.firstPos);
-    const machineInsetX = firstRot.x - T.minX;
-    groups.push({ step: s, tpl: chosen, w: T.w, d: T.d, machineW, machineInsetX, topZ: chosen.topZ, clocks: gClocks, yaw, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
+    // 块内所有机器旋转后的净空盒 X 范围（相对旋转后 bbox minX）。
+    // 用机器对象真实 transform + 净空盒角点算，保证 between 精确对齐机器边界、不重叠。
+    const mxs = [];
+    for (const o of chosen.objects) {
+      if (!o.transform || !(o.typePath ?? '').endsWith(`.${machineClass(s.machine)}`)) continue;
+      const t = o.transform.translation;
+      for (const cx of [cl.min.x * 100, cl.max.x * 100]) for (const cy of [cl.min.y * 100, cl.max.y * 100]) {
+        const r = T.turn({ x: t.x + cx, y: t.y + cy });
+        mxs.push(r.x);
+      }
+    }
+    const machineMinX = (mxs.length ? Math.min(...mxs) : T.minX) - T.minX;
+    const machineMaxX = (mxs.length ? Math.max(...mxs) : T.maxX) - T.minX;
+    const machineW = machineMaxX - machineMinX;
+    groups.push({ step: s, tpl: chosen, w: T.w, d: T.d, machineW, machineMinX, machineMaxX, topZ: chosen.topZ, clocks: gClocks, yaw, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
   }
 }
 if (problems.length) { console.warn('分组提示:', problems.slice(0, 10)); }
@@ -168,9 +182,9 @@ const gap = 800, aisle = 800;
 //   → b.dx = a.dx + a.inset - b.inset + a.machineW + desired
 const between = (a, b) => {
   const desired = a.step.item === b.step.item ? 0 : gap;
-  // 裸机块（核电等）内多台横向串，块间按整块宽算；模板块按机器净空盒算（管道外伸补偿）
-  if (a.plain) return a.w + desired;
-  return a.machineInsetX - b.machineInsetX + a.machineW + desired;
+  // 让 b 的机器净空盒左边界贴 a 的右边界（+desired）：b.dx = a.dx + a.machineMaxX - b.machineMinX + desired
+  // 用净空盒边界而非机器原点/块 bbox，保证机器紧贴且不重叠（管道外伸不占机器间距）。
+  return a.machineMaxX - b.machineMinX + desired;
 };
 const isNuclear = (g) => g.step.machine === 'nuclear-power-plant';
 const bottom = groups.filter((g) => g.bottom && !isNuclear(g)).sort((a, b) => a.fluids.localeCompare(b.fluids) || a.step.item.localeCompare(b.step.item));
@@ -291,11 +305,14 @@ for (const [li, layer] of layers.entries()) {
   const es = placed.filter((g) => g.layerIdx === li);
   if (!es.length && !polesByLayer.has(li)) continue;
   const polePts = polesByLayer.get(li) ?? [];
+  // 机器原点在 g.dx/g.south，但净空盒向四周伸出（核电深 42m、半深 2100cm）；
+  // 地板要覆盖净空盒，四周多扩 3 格（2400cm）——尤其第一行南边要补一行地基，否则机器探出地基。
+  const FLOOR_MARGIN = 2400;
   const rect = {
-    minX: Math.min(...es.map((e) => e.dx), ...polePts.map((p) => p.x)) - 800,
-    minY: Math.min(minY, ...polePts.map((p) => p.y)) - 800,
-    maxX: Math.max(...es.map((e) => e.dx + e.w), ...polePts.map((p) => p.x)) + 800,
-    maxY: Math.max(maxY, ...polePts.map((p) => p.y)) + 800,
+    minX: Math.min(...es.map((e) => e.dx), ...polePts.map((p) => p.x)) - FLOOR_MARGIN,
+    minY: Math.min(minY, ...polePts.map((p) => p.y)) - FLOOR_MARGIN,
+    maxX: Math.max(...es.map((e) => e.dx + e.w), ...polePts.map((p) => p.x)) + FLOOR_MARGIN,
+    maxY: Math.max(maxY, ...polePts.map((p) => p.y)) + FLOOR_MARGIN,
   };
   const f = addFloor(schema, { bounds: rect, base: layer.base, serial });
   for (const tile of f.tiles) {
