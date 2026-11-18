@@ -190,7 +190,8 @@ export function verify(schema, game, sbp, cfg, machines, extras = []) {
       continue;
     }
     const actor = backByName.get(m.instanceName);
-    if (actor.properties.mCurrentRecipe?.value?.pathName !== game.recipes[m.recipe].path) {
+    // 核电站等没有可选配方的机器（buildMachine 传 recipe=null）不校验配方
+    if (m.recipe && actor.properties.mCurrentRecipe?.value?.pathName !== game.recipes[m.recipe].path) {
       problems.push(`${m.slug} 配方不符`);
     }
     // mPendingPotential 是 FloatProperty（float32），回读必然有精度损失
