@@ -1,0 +1,59 @@
+// v60（游戏 1.2）节点 → v46（本项目 schema/header 所在带）形态的规范化。
+//
+// 解析器 4.1.2 能读 v60，但 v60 有三类属性的结构与 v46 不同，直接塞进 v46 头写回会崩
+// （`Cannot read properties of undefined (reading 'propertyName')`）：
+//   1. 库存 mInventoryStacks / mArbitrarySlotSizes / mAllowedItemDescriptors —— v60 少了 structTag
+//   2. FGFactoryLegs.mCachedFeetOffset —— v60 特有，v46 写不出
+//   3. mSplineData —— v60 的 ArrayProperty 外壳缺 structTag，样条点的 propertyTagType 多了 /Script 节点
+// 规范化 = 把这三处换成 v46 形态；其余属性双向兼容，原样保留。
+// 实测：精炼厂C（v60，77 对象）规范化后写入/回读一致，5 个样条的点数全部保留。
+// 局限：只验证过「带这条蓝图的属性种类」。遇到新属性形态需扩充本文件并重测。
+
+/** 从一个 v46 真实蓝图解析结果里提取各类外壳模板。传 Parser 读出来的对象数组。 */
+export function makeNormalizer(schema, v46Objects) {
+  const skMachine = Object.values(schema.machines).find((m) =>
+    m.objects.some((o) => o.instanceName.endsWith('.InputInventory')),
+  );
+  const skStacks = skMachine?.objects.find((o) => o.instanceName.endsWith('.InputInventory'))?.properties?.mInventoryStacks;
+
+  // v46 带样条的真实对象：提供 mSplineData 外壳（含 structTag）
+  const v46Spline = v46Objects.find((o) => o.properties?.mSplineData?.values?.length);
+  if (!v46Spline) throw new Error('v46 样本里找不到带样条的对象，无法确定 mSplineData 外壳');
+  const splineShell = structuredClone(v46Spline.properties.mSplineData);
+  const perPoint = splineShell.structTag.binarySize / v46Spline.properties.mSplineData.values.length;
+
+  const mkPoint = (loc, arrive, leave, tpl) => {
+    const p = structuredClone(tpl);
+    p.properties.Location.value = { x: loc.x, y: loc.y, z: loc.z };
+    p.properties.ArriveTangent.value = { x: arrive?.x ?? 0, y: arrive?.y ?? 0, z: arrive?.z ?? 0 };
+    p.properties.LeaveTangent.value = { x: leave?.x ?? 0, y: leave?.y ?? 0, z: leave?.z ?? 0 };
+    return p;
+  };
+
+  /** 就地规范化一条 v60 对象，返回同一对象。 */
+  return function normalize(o) {
+    const p = o.properties ?? {};
+    // 1. 库存：换成 v46 空数组形态（机器本来就不该带残留物品）
+    if (p.mInventoryStacks && skStacks) p.mInventoryStacks = structuredClone(skStacks);
+    if (p.mArbitrarySlotSizes) delete p.mArbitrarySlotSizes;
+    if (p.mAllowedItemDescriptors) delete p.mAllowedItemDescriptors;
+    // 2. 腿偏移：v60 特有，删掉
+    delete p.mCachedFeetOffset;
+    // 3. 样条：v46 外壳 + v46 splinePoint 模板逐点重建
+    if (p.mSplineData) {
+      const pts = (p.mSplineData.values ?? []).map((v) =>
+        mkPoint(
+          v.properties.Location.value,
+          v.properties.ArriveTangent?.value,
+          v.properties.LeaveTangent?.value,
+          schema.splinePoint,
+        ),
+      );
+      const shell = structuredClone(splineShell);
+      shell.values = pts;
+      shell.structTag.binarySize = pts.length * perPoint;
+      p.mSplineData = shell;
+    }
+    return o;
+  };
+}
