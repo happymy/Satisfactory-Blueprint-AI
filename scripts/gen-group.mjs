@@ -126,7 +126,7 @@ for (const s of plan) {
       const n = remain;
       // 裸机块整组横向一串：声明的 w 必须含全部 n 台（否则 packing 以为只占 1 台，侵入邻组）
       const w = n * cw + (n - 1) * 100;
-      groups.push({ step: s, plain: true, count: n, w, d: cd, topZ: h, clocks: clocks.slice(used, used + n), yaw: /GeneratorNuclear/.test(game.machines[s.machine].buildPath) ? 180 : 0, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
+      groups.push({ step: s, plain: true, count: n, w, d: cd, machineW: cw, machineInsetX: 0, topZ: h, clocks: clocks.slice(used, used + n), yaw: /GeneratorNuclear/.test(game.machines[s.machine].buildPath) ? 180 : 0, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
       used += n;
       continue;
     }
@@ -138,8 +138,15 @@ for (const s of plan) {
     // 目标朝向：精炼厂/核电端口在 +Y → 180；粒子加速器按用户要求 180；其余 0（输入朝南）
     const targetYaw = /OilRefinery|GeneratorNuclear|HadronCollider/.test(game.machines[s.machine].buildPath) ? 180 : 0;
     const yaw = ((targetYaw - chosen.origYaw + 540) % 360) - 180; // 归一到 (-180,180]
-    const T = yaw ? turner(chosen, yaw) : { w: chosen.w, d: chosen.d };
-    groups.push({ step: s, tpl: chosen, w: T.w, d: T.d, topZ: chosen.topZ, clocks: gClocks, yaw, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
+    const T = yaw ? turner(chosen, yaw) : { w: chosen.w, d: chosen.d, turn: (p) => p };
+    // 机器净空盒旋转后的 w/d 与 inset：yaw=±90 时 w/d 交换，inset 用 turn 后的机器原点 - 旋转后 bbox minX。
+    const cl = game.machines[s.machine].clearance;
+    const rawMW = (cl.max.x - cl.min.x) * 100, rawMD = (cl.max.y - cl.min.y) * 100;
+    const isQuarter = Math.abs(yaw) === 90;
+    const machineW = isQuarter ? rawMD : rawMW;
+    const firstRot = T.turn(chosen.firstPos);
+    const machineInsetX = firstRot.x - T.minX;
+    groups.push({ step: s, tpl: chosen, w: T.w, d: T.d, machineW, machineInsetX, topZ: chosen.topZ, clocks: gClocks, yaw, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
   }
 }
 if (problems.length) { console.warn('分组提示:', problems.slice(0, 10)); }
@@ -148,28 +155,31 @@ if (problems.length) { console.warn('分组提示:', problems.slice(0, 10)); }
 const pad = 200, gap = 800, aisle = 800;
 // 同一产品拆出的多块之间紧贴（间距 0）；不同产品之间留 gap。
 // 「同组机器中间不留空间、只首尾留」——首尾由 pad 提供，块内机器由模板自带紧贴。
-// 块间距：同产品紧贴（0）；不同产品留一个地基 + 两端各留 pad 走线。
-const between = (a, b) => (a.step.item === b.step.item ? 0 : gap + 2 * pad);
+// 块间距按「机器净空盒」算，不是块包围盒（模板管道外伸会让 bbox 紧贴但机器隔一个多地基）。
+// 目标：同产品机器净空盒紧贴（空隙 0）；不同产品机器之间留一个地基（gap）。
+// 机器 a 原点 = a.dx + a.inset；要 b原点 - a原点 = a.machineW + desired
+//   → b.dx = a.dx + a.inset - b.inset + a.machineW + desired
+const between = (a, b) => {
+  const desired = a.step.item === b.step.item ? 0 : gap;
+  return a.machineInsetX - b.machineInsetX + a.machineW + desired;
+};
 const bottom = groups.filter((g) => g.bottom).sort((a, b) => a.fluids.localeCompare(b.fluids) || a.step.item.localeCompare(b.step.item));
 const top = groups.filter((g) => !g.bottom);
 const packRows = (list) => {
   const rows = [];
-  let cur = [], w = 0, d = 0;
+  let cur = [], maxRight = pad, d = 0; // maxRight=本排已占最右
   const emit = () => {
-    let dx = pad; // 行首留 pad
-    const units = [];
-    for (const g of cur) {
-      if (units.length) dx += between(units.at(-1), g);
-      units.push({ ...g, dx });
-      dx += g.w;
-    }
-    rows.push({ units, w: w + 2 * pad, d });
+    rows.push({ units: cur, w: maxRight + pad, d });
   };
   for (const g of list) {
-    const need = (cur.length ? between(cur.at(-1), g) : 0) + g.w;
-    if (cur.length && pad + w + need + pad > size) { emit(); cur = []; w = 0; d = 0; }
-    if (cur.length) w += between(cur.at(-1), g);
-    cur.push(g); w += g.w; d = Math.max(d, g.d + 2 * pad);
+    // 候选：第一块落在行首 pad；后续块 bbox 左下角 = 上一块 dx + between
+    const candDx = cur.length ? cur.at(-1).dx + between(cur.at(-1), g) : pad;
+    const candRight = candDx + g.w;
+    if (cur.length && candRight + pad > size) { emit(); cur = []; maxRight = pad; d = 0; }
+    const dx = cur.length ? cur.at(-1).dx + between(cur.at(-1), g) : pad;
+    cur.push({ ...g, dx });
+    maxRight = Math.max(maxRight, dx + g.w);
+    d = Math.max(d, g.d + 2 * pad);
   }
   if (cur.length) emit();
   return rows;
