@@ -122,9 +122,11 @@ for (const s of plan) {
     if (!chosen) {
       // 无模板（含核电站）：造裸机块，每台一个，用净空盒当块尺寸
       const c = game.machines[s.machine].clearance;
-      const w = (c.max.x - c.min.x) * 100, d = (c.max.y - c.min.y) * 100, h = (c.max.z - c.min.z) * 100;
+      const cw = (c.max.x - c.min.x) * 100, cd = (c.max.y - c.min.y) * 100, h = (c.max.z - c.min.z) * 100;
       const n = remain;
-      groups.push({ step: s, plain: true, count: n, w, d, topZ: h, clocks: clocks.slice(used, used + n), yaw: /GeneratorNuclear/.test(game.machines[s.machine].buildPath) ? 180 : 0, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
+      // 裸机块整组横向一串：声明的 w 必须含全部 n 台（否则 packing 以为只占 1 台，侵入邻组）
+      const w = n * cw + (n - 1) * 100;
+      groups.push({ step: s, plain: true, count: n, w, d: cd, topZ: h, clocks: clocks.slice(used, used + n), yaw: /GeneratorNuclear/.test(game.machines[s.machine].buildPath) ? 180 : 0, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
       used += n;
       continue;
     }
@@ -133,7 +135,8 @@ for (const s of plan) {
     // 统一朝向：多数机器目标 yaw=0（输入朝南），精炼厂/核电端口相反目标 180。
     // 旋转角 = 目标 − 模板原始 yaw（搅拌器原始 -90 → 转 +90「逆时针 90°」；冶炼器 x5 原始 -90 → 转 +90 变横排）。
     // 用 placeTemplate 整体旋转（机器+带子+管道+升降机+地基一起转），不是只转机器。
-    const targetYaw = /OilRefinery|GeneratorNuclear/.test(game.machines[s.machine].buildPath) ? 180 : 0;
+    // 目标朝向：精炼厂/核电端口在 +Y → 180；粒子加速器按用户要求 180；其余 0（输入朝南）
+    const targetYaw = /OilRefinery|GeneratorNuclear|HadronCollider/.test(game.machines[s.machine].buildPath) ? 180 : 0;
     const yaw = ((targetYaw - chosen.origYaw + 540) % 360) - 180; // 归一到 (-180,180]
     const T = yaw ? turner(chosen, yaw) : { w: chosen.w, d: chosen.d };
     groups.push({ step: s, tpl: chosen, w: T.w, d: T.d, topZ: chosen.topZ, clocks: gClocks, yaw, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
@@ -145,27 +148,28 @@ if (problems.length) { console.warn('分组提示:', problems.slice(0, 10)); }
 const pad = 200, gap = 800, aisle = 800;
 // 同一产品拆出的多块之间紧贴（间距 0）；不同产品之间留 gap。
 // 「同组机器中间不留空间、只首尾留」——首尾由 pad 提供，块内机器由模板自带紧贴。
-const between = (a, b) => (a.step.item === b.step.item ? 0 : gap);
-const bottom = groups.filter((g) => g.bottom).sort((a, b) => a.fluids.localeCompare(b.fluids) || b.step.rate - a.step.rate);
+// 块间距：同产品紧贴（0）；不同产品留一个地基 + 两端各留 pad 走线。
+const between = (a, b) => (a.step.item === b.step.item ? 0 : gap + 2 * pad);
+const bottom = groups.filter((g) => g.bottom).sort((a, b) => a.fluids.localeCompare(b.fluids) || a.step.item.localeCompare(b.step.item));
 const top = groups.filter((g) => !g.bottom);
 const packRows = (list) => {
   const rows = [];
   let cur = [], w = 0, d = 0;
   const emit = () => {
-    let dx = 0;
+    let dx = pad; // 行首留 pad
     const units = [];
     for (const g of cur) {
       if (units.length) dx += between(units.at(-1), g);
       units.push({ ...g, dx });
-      dx += g.w + 2 * pad;
+      dx += g.w;
     }
-    rows.push({ units, w, d });
+    rows.push({ units, w: w + 2 * pad, d });
   };
   for (const g of list) {
-    const need = (cur.length ? between(cur.at(-1), g) : 0) + g.w + 2 * pad;
-    if (cur.length && w + need > size) { emit(); cur = []; w = 0; d = 0; }
+    const need = (cur.length ? between(cur.at(-1), g) : 0) + g.w;
+    if (cur.length && pad + w + need + pad > size) { emit(); cur = []; w = 0; d = 0; }
     if (cur.length) w += between(cur.at(-1), g);
-    cur.push(g); w += g.w + 2 * pad; d = Math.max(d, g.d + 2 * pad);
+    cur.push(g); w += g.w; d = Math.max(d, g.d + 2 * pad);
   }
   if (cur.length) emit();
   return rows;
@@ -199,7 +203,7 @@ for (const layer of layers) {
   for (const row of layer.rows) {
     const south = y;
     for (const g of row.units) {
-      const pos = { x: g.dx + pad, y: south + pad, z: zTop };
+      const pos = { x: g.dx, y: south + pad, z: zTop };
       let r;
       if (g.plain) {
         // 裸机块：核电站等无模板的机器。按 clocks 逐台摆，带配方/时钟/碎片。
@@ -223,7 +227,7 @@ for (const layer of layers) {
       g.south = south + pad;
       for (const t of r.ownTiles) ownTilesByLayer[layers.indexOf(layer)].add(t);
       maxH = Math.max(maxH, g.topZ);
-      minX = Math.min(minX, g.dx + pad); maxX = Math.max(maxX, g.dx + pad + g.w);
+      minX = Math.min(minX, g.dx); maxX = Math.max(maxX, g.dx + g.w);
       minY = Math.min(minY, south + pad); maxY = Math.max(maxY, south + pad + g.d);
       placed.push(g);
     }
@@ -240,7 +244,7 @@ const powerPlacements = [];
 for (const g of placed) {
   for (const m of g.machineEntities) {
     powerMachines.push(m);
-    powerPlacements.push({ aabb: { minX: g.dx + pad, minY: g.south, maxX: g.dx + pad + g.w, maxY: g.south + g.d }, layer: g.layerIdx, row: g.rowIdx, baseZ: g.baseZ });
+    powerPlacements.push({ aabb: { minX: g.dx, minY: g.south, maxX: g.dx + g.w, maxY: g.south + g.d }, layer: g.layerIdx, row: g.rowIdx, baseZ: g.baseZ });
   }
 }
 const power = addPower(schema, { machines: powerMachines, placements: powerPlacements, bounds, serial });
@@ -260,9 +264,9 @@ for (const [li, layer] of layers.entries()) {
   if (!es.length && !polesByLayer.has(li)) continue;
   const polePts = polesByLayer.get(li) ?? [];
   const rect = {
-    minX: Math.min(...es.map((e) => e.dx + pad), ...polePts.map((p) => p.x)) - 800,
+    minX: Math.min(...es.map((e) => e.dx), ...polePts.map((p) => p.x)) - 800,
     minY: Math.min(minY, ...polePts.map((p) => p.y)) - 800,
-    maxX: Math.max(...es.map((e) => e.dx + pad + e.w), ...polePts.map((p) => p.x)) + 800,
+    maxX: Math.max(...es.map((e) => e.dx + e.w), ...polePts.map((p) => p.x)) + 800,
     maxY: Math.max(maxY, ...polePts.map((p) => p.y)) + 800,
   };
   const f = addFloor(schema, { bounds: rect, base: layer.base, serial });
