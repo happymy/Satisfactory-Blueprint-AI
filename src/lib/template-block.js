@@ -106,11 +106,15 @@ export function loadTemplate(dir, file, cls, clearanceOf, cache = new Map()) {
   // 第一台机器的原点位置（多机模板取 y 最小的那台，作为下对齐参照）
   const machinesAll = bp.objects.filter((o) => o.transform && (o.typePath ?? '').endsWith(`.${cls}`));
   const firstPos = machinesAll.sort((a, b) => a.transform.translation.y - b.transform.translation.y)[0]?.transform.translation ?? { x: 0, y: 0, z: 0 };
+  const minX = Math.min(...xs), minY = Math.min(...ys), maxX = Math.max(...xs), maxY = Math.max(...ys);
+  // 第一台机器原点相对块包围盒左下角的偏移。布局按「机器净空盒」算间距时需要它做补偿：
+  // 模板管道向外伸出，bbox 比机器宽，bbox 紧贴会让机器之间多出一段空隙。
+  const machineInsetX = firstPos.x - minX;
   const tpl = {
     file, objects: bp.objects, count,
-    minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys),
-    w: Math.max(...xs) - Math.min(...xs), d: Math.max(...ys) - Math.min(...ys),
-    hasFloor, zShift, groundTiles, topZ, cls, origYaw, firstPos,
+    minX, minY, maxX, maxY,
+    w: maxX - minX, d: maxY - minY,
+    hasFloor, zShift, groundTiles, topZ, cls, origYaw, firstPos, machineInsetX,
   };
   if (!count) throw new Error(`${file} 里没有 ${cls}`);
   cache.set(key, tpl);
