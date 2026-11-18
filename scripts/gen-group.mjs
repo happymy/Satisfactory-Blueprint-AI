@@ -10,6 +10,7 @@ import { buildSpec } from '../src/lib/spec.js';
 import { assemble, write, verify, buildMachine } from '../src/lib/blueprint.js';
 import { addFloor } from '../src/lib/foundation.js';
 import { addPower } from '../src/lib/power.js';
+import { paintPipe } from '../src/lib/pipe.js';
 import { FLUIDS, MAP_FLUIDS, hasFluidOutput, eatsIntermediateFluid } from '../src/lib/layout-redo.js';
 import { loadTemplate, placeTemplate, turner } from '../src/lib/template-block.js';
 import { makeNormalizer } from '../src/lib/version-normalize.js';
@@ -352,10 +353,22 @@ for (const [li, layer] of layers.entries()) {
     maxY: Math.max(maxY, ...polePts.map((p) => p.y)) + FLOOR_MARGIN,
   };
   const f = addFloor(schema, { bounds: rect, base: layer.base, serial });
+  const layerTiles = [];
   for (const tile of f.tiles) {
     const p = tile.objects[0].transform.translation;
     if (ownTilesByLayer[li].has(`${Math.round(p.x)},${Math.round(p.y)}`)) continue;
+    layerTiles.push(tile);
     floors.push(tile);
+  }
+  // 方向验证防护：游戏里方向是相对的，把每层第一行第一列（x 最小、y 最小）的地基涂红作为固定参照。
+  if (layerTiles.length) {
+    let marker = layerTiles[0];
+    const mp = marker.objects[0].transform.translation;
+    for (const tile of layerTiles) {
+      const p = tile.objects[0].transform.translation;
+      if (p.x < mp.x - 1 || (Math.abs(p.x - mp.x) < 1 && p.y < mp.y - 1)) { marker = tile; mp.x = p.x; mp.y = p.y; }
+    }
+    paintPipe(marker.objects[0], [1, 0, 0]); // 红色
   }
 }
 // 自检用的砖集合：新铺的地板 + 模板自带的地砖（后者被 addFloor 去重跳过，但确实存在）
