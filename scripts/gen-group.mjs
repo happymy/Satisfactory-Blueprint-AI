@@ -186,11 +186,11 @@ const between = (a, b) => {
   // 用净空盒边界而非机器原点/块 bbox，保证机器紧贴且不重叠（管道外伸不占机器间距）。
   return a.machineMaxX - b.machineMinX + desired;
 };
-const isNuclear = (g) => g.step.machine === 'nuclear-power-plant';
-const bottom = groups.filter((g) => g.bottom && !isNuclear(g)).sort((a, b) => a.fluids.localeCompare(b.fluids) || a.step.item.localeCompare(b.step.item));
-const top = groups.filter((g) => !g.bottom && !isNuclear(g));
-// 核电站单独一档放最顶层，多行排布（体积大、台数多，独占顶层不挤占其它层）
-const nuclear = groups.filter(isNuclear);
+// 最顶层：核电站 + 所有粒子加速器（用户要求两者同层）
+const isTopLayer = (g) => g.step.machine === 'nuclear-power-plant' || g.step.machine === 'particle-accelerator';
+const bottom = groups.filter((g) => g.bottom && !isTopLayer(g)).sort((a, b) => a.fluids.localeCompare(b.fluids) || a.step.item.localeCompare(b.step.item));
+const top = groups.filter((g) => !g.bottom && !isTopLayer(g));
+const topGroups = groups.filter(isTopLayer);
 const packRows = (list) => {
   const rows = [];
   let cur = [], maxRight = pad, d = 0; // maxRight=本排已占最右
@@ -259,9 +259,9 @@ place(packRows(top), 1, true);
   }
 }
 
-// 核电最顶层：所有排放同一层，不限 depth（多行）
-if (nuclear.length) {
-  const rows = packRows(nuclear);
+// 最顶层（核电 + 粒子加速器）：所有排放同一层，不限 depth（多行），按依赖深度排
+if (topGroups.length) {
+  const rows = packRows(topGroups);
   const nl = { tier: 2, rows, depth: rows.reduce((n, r) => n + r.d + aisle, 0), base: 0, h: 0 };
   layers.push(nl);
 }
@@ -311,7 +311,8 @@ for (const layer of layers) {
     }
     y += row.d + aisle;
   }
-  layer.h = Math.ceil((maxH + 400) / 800) * 800;
+  // 层高 = 最高机器 + 4m 净空、取整 8m，再加用户要求的 16m（每层都加）
+  layer.h = Math.ceil((maxH + 400) / 800) * 800 + 1600;
   zTop += layer.h;
 }
 const bounds = { minX, minY, maxX, maxY };
