@@ -1,6 +1,7 @@
-// 步骤2：组内机器布线。模板自带带子/管道已把机器端口整理好，
-// 因此连的是「块对外暴露的自由端口」(collectPorts)，不是机器裸端口。
-// 同组相邻块：上一块 out 自由口 → 下一块 in 自由口，直线最短距离。只布组内、同层。
+// 步骤2：组内机器布线。连「块对外暴露的自由端口」(collectPorts)，不是机器裸端口。
+// 两种拓扑：①模板自带带子/管道已整理的产品 → in-in / out-out 并联；
+//           ②粒子加速器(单机器小蓝图) → 串联 out→in（额外分流器/接头，输入输出分别串起来）。
+// 直线最短距离，只布组内、同层。
 // 用法: node scripts/gen-wire.mjs <布局蓝图.sbp> <布局映射.json> [--name group-wired]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -55,45 +56,53 @@ for (const e of entries) {
 }
 for (const [, arr] of buckets) {
   arr.sort((a, b) => a.bounds.minX - b.bounds.minX);
-  let sub = [arr[0]];
-  const flush = () => {
-    if (sub.length >= 2) for (let i = 1; i < sub.length; i++) connectPair(sub[i - 1], sub[i]);
-    sub = [];
-  };
-  for (let i = 1; i < arr.length; i++) {
-    if (arr[i].bounds.minX - arr[i - 1].bounds.maxX > 2000) { flush(); sub = [arr[i]]; }
-    else sub.push(arr[i]);
-  }
-  flush();
+  // 同 item+layer 的所有块都串起来——不按间隙切子组。
+  // 之前按 >2000cm 切子组导致同产品跨排/跨层的块被拆开（首尾直连、中间没连）。
+  // 间隙大的用长直带连接（直线最短距离）。
+  for (let i = 1; i < arr.length; i++) connectPair(arr[i - 1], arr[i]);
 }
 
 function connectPair(a, b) {
   pairs++;
   const pa = collectPorts(a), pb = collectPorts(b);
-  // 同配方机器并联：输入连输入、输出连输出（形成进料总线 / 出料总线），不是输入接输出。
-  // 上一块(a) → 下一块(b)，各取一个同类自由口。
-  // 固体 in→in
-  if (pa.solidIn.length && pb.solidIn.length) {
-    const o = pa.solidIn[0], i = pb.solidIn[0];
-    beltLinks.push({ points: [o.pos, i.pos], flow: 1200, from: asEndpoint(a, o), to: asEndpoint(b, i) });
-    wired++;
-  }
-  // 固体 out→out
-  if (pa.solidOut.length && pb.solidOut.length) {
-    const o = pa.solidOut[0], i = pb.solidOut[0];
-    beltLinks.push({ points: [o.pos, i.pos], flow: 1200, from: asEndpoint(a, o), to: asEndpoint(b, i) });
-    wired++;
-  }
-  // 液体 in→in / out→out
-  if (pa.fluidIn.length && pb.fluidIn.length) {
-    const o = pa.fluidIn[0], i = pb.fluidIn[0];
-    pipeLinks.push({ item: 'water', points: [o.pos, i.pos], from: asEndpoint(a, o), to: asEndpoint(b, i) });
-    wired++;
-  }
-  if (pa.fluidOut.length && pb.fluidOut.length) {
-    const o = pa.fluidOut[0], i = pb.fluidOut[0];
-    pipeLinks.push({ item: 'water', points: [o.pos, i.pos], from: asEndpoint(a, o), to: asEndpoint(b, i) });
-    wired++;
+  // 两种拓扑（按用户 2026-11-18 定义）：
+  //   情况1（模板自带带子/管道已整理机器输入输出，绝大多数产品）：直接 in→in / out→out。
+  //   情况2（粒子加速器这种一个机器一个小蓝图的）：额外分流器/接头，串联——输入串起来供应、输出串起来汇出。
+  const isHadron = a.slug === 'particle-accelerator' || b.slug === 'particle-accelerator';
+  if (isHadron) {
+    // 串联：上一块 out → 下一块 in
+    if (pa.solidOut.length && pb.solidIn.length) {
+      const o = pa.solidOut[0], i = pb.solidIn[0];
+      beltLinks.push({ points: [o.pos, i.pos], flow: 1200, from: asEndpoint(a, o), to: asEndpoint(b, i) });
+      wired++;
+    }
+    if (pa.fluidOut.length && pb.fluidIn.length) {
+      const o = pa.fluidOut[0], i = pb.fluidIn[0];
+      pipeLinks.push({ item: 'water', points: [o.pos, i.pos], from: asEndpoint(a, o), to: asEndpoint(b, i) });
+      wired++;
+    }
+  } else {
+    // 并联：in→in / out→out（模板已整理，块自由口直接同类相接）
+    if (pa.solidIn.length && pb.solidIn.length) {
+      const o = pa.solidIn[0], i = pb.solidIn[0];
+      beltLinks.push({ points: [o.pos, i.pos], flow: 1200, from: asEndpoint(a, o), to: asEndpoint(b, i) });
+      wired++;
+    }
+    if (pa.solidOut.length && pb.solidOut.length) {
+      const o = pa.solidOut[0], i = pb.solidOut[0];
+      beltLinks.push({ points: [o.pos, i.pos], flow: 1200, from: asEndpoint(a, o), to: asEndpoint(b, i) });
+      wired++;
+    }
+    if (pa.fluidIn.length && pb.fluidIn.length) {
+      const o = pa.fluidIn[0], i = pb.fluidIn[0];
+      pipeLinks.push({ item: 'water', points: [o.pos, i.pos], from: asEndpoint(a, o), to: asEndpoint(b, i) });
+      wired++;
+    }
+    if (pa.fluidOut.length && pb.fluidOut.length) {
+      const o = pa.fluidOut[0], i = pb.fluidOut[0];
+      pipeLinks.push({ item: 'water', points: [o.pos, i.pos], from: asEndpoint(a, o), to: asEndpoint(b, i) });
+      wired++;
+    }
   }
   if (!pa.solidIn.length && !pa.fluidIn.length) skip.push(`组 ${a.group}(${a.item}) 无对外 in 自由口`);
   if (!pb.solidOut.length && !pb.fluidOut.length) skip.push(`组 ${b.group}(${b.item}) 无对外 out 自由口`);

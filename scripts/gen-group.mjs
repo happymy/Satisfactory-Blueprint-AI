@@ -413,7 +413,7 @@ if (process.argv.includes('--dump')) {
   }
   // entries：每组一个完整 entry（对象 instanceName 列表 + bounds），供 gen-wire 用 collectPorts 找块对外自由端口
   const entryMap = placed.map((g, idx) => ({
-    item: g.step.item, layer: g.layerIdx, group: idx,
+    item: g.step.item, slug: g.step.machine, layer: g.layerIdx, group: idx,
     bounds: { minX: g.dx, minY: g.south, maxX: g.dx + g.w, maxY: g.south + g.d },
     objects: g.objects.map((o) => o.instanceName),
   }));
