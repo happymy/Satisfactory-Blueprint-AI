@@ -216,13 +216,49 @@ const place = (rows, tier, preferTop) => {
     let target = null;
     if (preferTop && layers.length) target = layers.at(-1);
     else for (let i = layers.length - 1; i >= 0; i--) if (layers[i].tier === tier) { target = layers[i]; break; }
+    // 层深上限比 size 放宽 40%：允许一层多塞几排，避免为几台机器单独开一层（省层）。
+    const depthLimit = size * 1.4;
     const nextDepth = (target?.depth ?? 0) + row.d + (target ? aisle : 0);
-    if (!target || nextDepth > size) { const nl = { tier, rows: [], depth: 0, base: 0, h: 0 }; nl.rows.push(row); nl.depth = row.d; layers.push(nl); }
+    if (!target || nextDepth > depthLimit) { const nl = { tier, rows: [], depth: 0, base: 0, h: 0 }; nl.rows.push(row); nl.depth = row.d; layers.push(nl); }
     else { target.rows.push(row); target.depth = nextDepth; }
   }
 };
 place(packRows(bottom), 0, false);
 place(packRows(top), 1, true);
+
+// 省层：最后那个稀疏的固体层（行数少）的组，尝试塞进前面同档层的现有排的 X 空隙。
+// 每排宽度上限 size；把该排 units + 待塞组重新 pack，若仍 ≤ size 就合并，删掉稀疏层。
+{
+  const solidLayers = layers.map((l, i) => ({ l, i })).filter(({ l }) => l.tier === 1);
+  if (solidLayers.length > 1) {
+    const last = solidLayers.at(-1); // 最上面的固体层（可能只有1排）
+    const spare = last.l.rows.flatMap((r) => r.units); // 该层所有组
+    // 尝试把每个 spare 组塞进前面层的某排
+    let allMerged = true;
+    for (const g of spare) {
+      let done = false;
+      for (const { l } of solidLayers.slice(0, -1)) {
+        for (let ri = 0; ri < l.rows.length; ri++) {
+          // 重排：该排现有组 + g，按 X 排，看总宽是否 ≤ size
+          const combined = [...l.rows[ri].units, g];
+          const test = packRows(combined);
+          if (test.length === 1 && test[0].w <= size) {
+            l.rows[ri] = test[0]; // 用重排后的排（dx 已重算）
+            done = true; break;
+          }
+        }
+        if (done) break;
+      }
+      if (!done) { allMerged = false; break; }
+    }
+    if (allMerged) {
+      // 整层组都塞进去了，删除该层
+      layers.splice(last.i, 1);
+      console.log(`省层: 稀疏固体层已并入其它层（省 1 层）`);
+    }
+  }
+}
+
 // 核电最顶层：所有排放同一层，不限 depth（多行）
 if (nuclear.length) {
   const rows = packRows(nuclear);
