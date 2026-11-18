@@ -99,11 +99,15 @@ export function loadTemplate(dir, file, cls, clearanceOf, cache = new Map()) {
   const zShift = hasFloor ? -(floorZ0 + 50) : 0;
   const groundTiles = floorObjs.filter((o) => Math.abs(o.transform.translation.z - floorZ0) < 1).map((o) => o.transform.translation);
   const topZ = Math.max(0, ...bp.objects.filter((o) => o.transform && (o.typePath ?? '').endsWith(`.${cls}`)).map((o) => o.transform.translation.z + zShift + (clearanceOf.get(o.typePath)?.footprint?.h ?? 12) * 100));
+  // 模板里生产机器的原始 yaw（取第一台）。用于算「统一朝向要转多少」：旋转角 = 目标 yaw − 原始 yaw。
+  const firstMachine = bp.objects.find((o) => o.transform && (o.typePath ?? '').endsWith(`.${cls}`));
+  const q = firstMachine?.transform?.rotation ?? { x: 0, y: 0, z: 0, w: 1 };
+  const origYaw = Math.round(Math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)) * 180 / Math.PI);
   const tpl = {
     file, objects: bp.objects, count,
     minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys),
     w: Math.max(...xs) - Math.min(...xs), d: Math.max(...ys) - Math.min(...ys),
-    hasFloor, zShift, groundTiles, topZ, cls,
+    hasFloor, zShift, groundTiles, topZ, cls, origYaw,
   };
   if (!count) throw new Error(`${file} 里没有 ${cls}`);
   cache.set(key, tpl);
@@ -114,8 +118,8 @@ export function loadTemplate(dir, file, cls, clearanceOf, cache = new Map()) {
 export function turner(tpl, yaw) {
   const cx = (tpl.minX + tpl.maxX) / 2;
   const cy = (tpl.minY + tpl.maxY) / 2;
-  const h = (yaw * Math.PI) / 360;
-  const cz = Math.sin(h), cw = Math.cos(h); // 绕 z 的四元数
+  const h = (yaw * Math.PI) / 360; // 四元数半角
+  const cz = Math.sin(h), cw = Math.cos(h); // 绕 z 的四元数（旋转角 = 2h = yaw）
   const rotateQ = (q) => {
     if (!q) return q;
     return {
@@ -125,9 +129,12 @@ export function turner(tpl, yaw) {
       w: -q.z * cz + q.w * cw,
     };
   };
+  // 位置旋转必须用完整角度 yaw（cos yaw / sin yaw），和四元数旋转角一致。
+  // 之前误用半角导致 yaw=180 时位置只转 90°、朝向转 180°，机器与带子/管道错位。
+  const C = Math.cos((yaw * Math.PI) / 180), S = Math.sin((yaw * Math.PI) / 180);
   const turn = (p) => {
     const x = p.x - cx, y = p.y - cy;
-    const ix = cw * x - cz * y, iy = cw * y + cz * x;
+    const ix = C * x - S * y, iy = S * x + C * y;
     return { x: cx + ix, y: cy + iy };
   };
   // 旋转后的占地尺寸/偏移
