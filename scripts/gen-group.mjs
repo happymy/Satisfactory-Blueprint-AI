@@ -388,7 +388,22 @@ for (const pole of power.poles) {
 fs.mkdirSync('tmp/gen', { recursive: true });
 const out = `tmp/gen/${name}.sbp`;
 fs.writeFileSync(out, sbp); fs.writeFileSync(out.replace(/\.sbp$/, '.sbpcfg'), cfg);
-if (process.argv.includes('--dump')) fs.writeFileSync(`tmp/${name}-layout.json`, JSON.stringify({ layers: layers.map((l) => ({ tier: l.tier, base: l.base, h: l.h, rows: l.rows.length })), groups: placed.map((g) => ({ item: g.step.item, count: g.clocks.length, bottom: g.bottom, layer: g.layerIdx })) }, null, 1));
+if (process.argv.includes('--dump')) {
+  // 机器归属映射：供步骤2组内布线用。每台机器 → {组, 产品, 层, 机器slug, 朝向}
+  const machineMap = [];
+  for (const g of placed) for (const m of g.machineEntities) {
+    const o = m.objects.find((x) => x.properties?.mPendingPotential);
+    if (!o) continue;
+    const t = o.transform.translation;
+    machineMap.push({ instance: o.instanceName, group: g.groupIndex, item: g.step.item, layer: g.layerIdx, slug: m.slug,
+      pos: { x: t.x, y: t.y, z: t.z }, yaw: Math.round(Math.atan2(2 * ((o.transform.rotation?.w ?? 1) * (o.transform.rotation?.z ?? 0)), 1 - 2 * ((o.transform.rotation?.z ?? 0) ** 2)) * 180 / Math.PI) });
+  }
+  fs.writeFileSync(`tmp/${name}-layout.json`, JSON.stringify({
+    layers: layers.map((l) => ({ tier: l.tier, base: l.base, h: l.h, rows: l.rows.length })),
+    groups: placed.map((g) => ({ item: g.step.item, count: g.clocks.length, bottom: g.bottom, layer: g.layerIdx })),
+    machines: machineMap,
+  }, null, 1));
+}
 
 console.log(`${name}: ${plan.length} 产品 / ${groups.length} 组 / ${layers.length} 层 → ${Math.round((bounds.maxX - bounds.minX) / 100)}×${Math.round((bounds.maxY - bounds.minY) / 100)} m`);
 for (const [i, l] of layers.entries()) console.log(`  第 ${i} 层 z=${l.base / 100}..${(l.base + l.h) / 100} m / ${l.tier === 0 ? '液体(最底)' : '其余'} / ${l.rows.length} 排`);
