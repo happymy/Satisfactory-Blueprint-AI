@@ -103,11 +103,14 @@ export function loadTemplate(dir, file, cls, clearanceOf, cache = new Map()) {
   const firstMachine = bp.objects.find((o) => o.transform && (o.typePath ?? '').endsWith(`.${cls}`));
   const q = firstMachine?.transform?.rotation ?? { x: 0, y: 0, z: 0, w: 1 };
   const origYaw = Math.round(Math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)) * 180 / Math.PI);
+  // 第一台机器的原点位置（多机模板取 y 最小的那台，作为下对齐参照）
+  const machinesAll = bp.objects.filter((o) => o.transform && (o.typePath ?? '').endsWith(`.${cls}`));
+  const firstPos = machinesAll.sort((a, b) => a.transform.translation.y - b.transform.translation.y)[0]?.transform.translation ?? { x: 0, y: 0, z: 0 };
   const tpl = {
     file, objects: bp.objects, count,
     minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys),
     w: Math.max(...xs) - Math.min(...xs), d: Math.max(...ys) - Math.min(...ys),
-    hasFloor, zShift, groundTiles, topZ, cls, origYaw,
+    hasFloor, zShift, groundTiles, topZ, cls, origYaw, firstPos,
   };
   if (!count) throw new Error(`${file} 里没有 ${cls}`);
   cache.set(key, tpl);
@@ -152,18 +155,18 @@ export function turner(tpl, yaw) {
  */
 export function placeTemplate(tpl, { position, yaw = 0, serial, schema, game, step, clocks, broken = [], settings = [] }) {
   const T = turner(tpl, yaw);
-  // 让旋转后的块包围盒左下角落在 position
+  // x：块包围盒左下角落在 position.x；y：块内第一台机器原点落在 position.y（下对齐参照）
   const dx = position.x - T.minX;
-  const dy = position.y - T.minY;
+  const firstRot = T.turn(tpl.firstPos);
+  const dy = position.y - firstRot.y;
   const dz = position.z;
-  // 自带地基的模板：地砖要对齐到 800k+400 格点（层地板同位置，铺地板时跳过）
-  let sx = 0, sy = 0;
+  // 自带地基的模板：x 方向地砖对齐到 800k+400 格点；y 方向不调，保证第一台机器严格下对齐到 position.y。
+  let sx = 0;
   if (tpl.hasFloor) {
     const p0 = T.turn(tpl.groundTiles[0]);
     sx = 400 - ((((p0.x + dx) % 800) + 800) % 800);
-    sy = 400 - ((((p0.y + dy) % 800) + 800) % 800);
   }
-  const finalDx = dx + sx, finalDy = dy + sy;
+  const finalDx = dx + sx, finalDy = dy;
   const ownTiles = tpl.hasFloor ? tpl.groundTiles.map((g) => { const p = T.turn(g); return `${Math.round(p.x + finalDx)},${Math.round(p.y + finalDy)}`; }) : [];
 
   const map = new Map();
