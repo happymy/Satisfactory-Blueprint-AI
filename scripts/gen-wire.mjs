@@ -1,6 +1,7 @@
-// 步骤2：组内机器布线。从布局蓝图 + 机器归属映射，按组把相邻机器的输出→输入直线串接。
-// 只布组内、同层；不跨组、不跨层。直线最短距离。
-// 用法: node scripts/gen-wire.mjs <布局蓝图.sbp> <机器映射.json> [--name group-wired]
+// 步骤2：组内机器布线。模板自带带子/管道已把机器端口整理好，
+// 因此连的是「块对外暴露的自由端口」(collectPorts)，不是机器裸端口。
+// 同组相邻块：上一块 out 自由口 → 下一块 in 自由口，直线最短距离。只布组内、同层。
+// 用法: node scripts/gen-wire.mjs <布局蓝图.sbp> <布局映射.json> [--name group-wired]
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -8,6 +9,7 @@ const { Parser } = createRequire(import.meta.url)('@etothepii/satisfactory-file-
 const { assemble, write } = await import('../src/lib/blueprint.js');
 const { addBelts } = await import('../src/lib/belt.js');
 const { addPipes } = await import('../src/lib/pipe.js');
+const { collectPorts } = await import('../src/lib/ports.js');
 const ab = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const argOf = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
 
@@ -18,88 +20,70 @@ const GAME_DIR = argOf('dir', 'C:\\Users\\GAME\\AppData\\Local\\FactoryGame\\Sav
 
 const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
 const schema = JSON.parse(fs.readFileSync('src/data/schema.json', 'utf8'));
-const PORTS = JSON.parse(fs.readFileSync('src/data/ports.json', 'utf8'));
-const FLUIDS = new Set(['water','crude-oil','heavy-oil-residue','polymer-resin','fuel','liquid-turbofuel','liquid-biofuel','sulfuric-acid','nitric-acid','alumina-solution','nitrogen-gas','rocket-fuel','dark-matter-residue']);
 
 const bp = Parser.ParseBlueprintFiles('wire', ab(fs.readFileSync(layoutSbp)), ab(fs.readFileSync(layoutSbp.replace(/\.sbp$/, '.sbpcfg'))), { throwErrors: true });
 const map = JSON.parse(fs.readFileSync(mapFile, 'utf8'));
-const machines = map.machines ?? [];
+const entriesMeta = map.entries ?? [];
 
-// 端口偏移按 yaw 旋转（完整角度）
-const rot = (v, yaw) => {
-  const h = (yaw * Math.PI) / 180;
-  return { x: v.x * Math.cos(h) - v.y * Math.sin(h), y: v.x * Math.sin(h) + v.y * Math.cos(h), z: v.z };
-};
-// 从蓝图里按 instanceName 找机器 entity（机器实体 + 其端口组件）
-const byInst = new Map();
-for (const o of bp.objects) {
-  // 机器实体 = 有 transform 且带生产属性（配方/时钟）的对象；组件实例名是「实体名.组件名」
-  if (o.transform && (o.properties?.mPendingPotential || o.properties?.mCurrentRecipe)) {
-    const comps = bp.objects.filter((x) => x.instanceName.startsWith(o.instanceName + '.'));
-    byInst.set(o.instanceName, { instanceName: o.instanceName, objects: [o, ...comps] });
-  }
-}
-// 挑端口：固体用 Output*/Input*，液体用 PipeOutput*/PipeInput*
-const pickPort = (table, kind) => {
-  const names = Object.keys(table ?? {});
-  if (kind === 'solidOut') return names.find((n) => /^out/i.test(n) && !/pipe/i.test(n));
-  if (kind === 'solidIn') return names.find((n) => /^in/i.test(n) && !/pipe/i.test(n));
-  if (kind === 'fluidOut') return names.find((n) => /pipe.*out/i.test(n));
-  if (kind === 'fluidIn') return names.find((n) => /pipe.*in/i.test(n));
-  return null;
-};
+// 蓝图对象按 instanceName 索引
+const objByInst = new Map(bp.objects.map((o) => [o.instanceName, o]));
+// 构造 entry：{objects, bounds}（供 collectPorts）
+const entries = entriesMeta.map((e) => ({
+  ...e,
+  objects: e.objects.map((n) => objByInst.get(n)).filter(Boolean),
+}));
+
+// 把 collectPorts 的 port 转成 addBelts/from 需要的 {entity, port}
+// entity 用「整组对象」构造（端口组件都在其中），instanceName = port.host 的 instanceName
+const asEndpoint = (entry, p) => ({
+  entity: { objects: entry.objects, instanceName: p.host.instanceName },
+  port: p.name,
+  pos: p.pos,
+});
 
 const beltLinks = [];
 const pipeLinks = [];
 const skip = [];
-let wired = 0, groups = 0;
+let wired = 0, pairs = 0;
 
-// 按 (item, layer) 分组，再按 x 排序；相邻间距过大的视为不同组（超运力拆出的多组）
+// 按 (item, layer) 分组，按 X 排序，切成子组（间距>3000 视为不同组）
 const buckets = new Map();
-for (const m of machines) {
-  const key = `${m.item}|${m.layer}`;
+for (const e of entries) {
+  const key = `${e.item}|${e.layer}`;
   if (!buckets.has(key)) buckets.set(key, []);
-  buckets.get(key).push(m);
+  buckets.get(key).push(e);
 }
-for (const [key, arr] of buckets) {
-  arr.sort((a, b) => a.pos.x - b.pos.x);
-  // 按 x 间距切成多个子组：间距 > 3000cm 视为不同组（组内紧贴，组间至少 1 地基+pad）
+for (const [, arr] of buckets) {
+  arr.sort((a, b) => a.bounds.minX - b.bounds.minX);
   let sub = [arr[0]];
   const flush = () => {
-    if (sub.length < 2) { sub = []; return; }
-    groups++;
-    for (let i = 1; i < sub.length; i++) connectPair(sub[i - 1], sub[i], key);
+    if (sub.length >= 2) for (let i = 1; i < sub.length; i++) connectPair(sub[i - 1], sub[i]);
     sub = [];
   };
   for (let i = 1; i < arr.length; i++) {
-    if (arr[i].pos.x - arr[i - 1].pos.x > 3000) { flush(); sub = [arr[i]]; }
+    if (arr[i].bounds.minX - arr[i - 1].bounds.maxX > 2000) { flush(); sub = [arr[i]]; }
     else sub.push(arr[i]);
   }
   flush();
 }
 
-function connectPair(a, b, key) {
-  const path = game.machines[a.slug]?.buildPath;
-  const table = PORTS[path];
-  if (!table) { skip.push(`${a.slug}: 无端口表`); return; }
-  const entA = byInst.get(a.instance), entB = byInst.get(b.instance);
-  if (!entA || !entB) { skip.push(`${a.instance} 找不到 entity`); return; }
-  // 固体：a 输出 → b 输入
-  const so = pickPort(table, 'solidOut'), si = pickPort(table, 'solidIn');
-  if (so && si && entA.objects.some((o) => o.instanceName.endsWith('.' + so)) && entB.objects.some((o) => o.instanceName.endsWith('.' + si))) {
-    const pa = { x: a.pos.x + rot(table[so], a.yaw).x, y: a.pos.y + rot(table[so], a.yaw).y, z: a.pos.z + rot(table[so], a.yaw).z };
-    const pb = { x: b.pos.x + rot(table[si], b.yaw).x, y: b.pos.y + rot(table[si], b.yaw).y, z: b.pos.z + rot(table[si], b.yaw).z };
-    beltLinks.push({ points: [pa, pb], flow: 1200, from: { entity: entA, port: so }, to: { entity: entB, port: si } });
+function connectPair(a, b) {
+  pairs++;
+  const pa = collectPorts(a), pb = collectPorts(b);
+  // 固体：上一块 solidOut → 下一块 solidIn，各取一个（就近）
+  if (pa.solidOut.length && pb.solidIn.length) {
+    const o = pa.solidOut[0], i = pb.solidIn[0];
+    beltLinks.push({ points: [o.pos, i.pos], flow: 1200, from: asEndpoint(a, o), to: asEndpoint(b, i) });
     wired++;
   }
-  // 液体：a 液体输出 → b 液体输入
-  const fo = pickPort(table, 'fluidOut'), fi = pickPort(table, 'fluidIn');
-  if (fo && fi && entA.objects.some((o) => o.instanceName.endsWith('.' + fo)) && entB.objects.some((o) => o.instanceName.endsWith('.' + fi))) {
-    const pa = { x: a.pos.x + rot(table[fo], a.yaw).x, y: a.pos.y + rot(table[fo], a.yaw).y, z: a.pos.z + rot(table[fo], a.yaw).z };
-    const pb = { x: b.pos.x + rot(table[fi], b.yaw).x, y: b.pos.y + rot(table[fi], b.yaw).y, z: b.pos.z + rot(table[fi], b.yaw).z };
-    pipeLinks.push({ item: 'water', points: [pa, pb], from: { entity: entA, port: fo }, to: { entity: entB, port: fi } });
+  // 液体：上一块 fluidOut → 下一块 fluidIn
+  if (pa.fluidOut.length && pb.fluidIn.length) {
+    const o = pa.fluidOut[0], i = pb.fluidIn[0];
+    pipeLinks.push({ item: 'water', points: [o.pos, i.pos], from: asEndpoint(a, o), to: asEndpoint(b, i) });
     wired++;
   }
+  if (!pa.solidOut.length && !pa.fluidOut.length) skip.push(`组 ${a.group}(${a.item}) 无对外 out 自由口`);
+  if (!pb.solidIn.length && !pb.fluidIn.length) skip.push(`组 ${b.group}(${b.item}) 无对外 in 自由口`);
 }
 
 let serialNo = 800000;
@@ -108,15 +92,9 @@ const belt = addBelts(schema, game, { links: beltLinks, serial });
 const pipe = addPipes(schema, { links: pipeLinks, serial });
 const problems = [...belt.problems, ...pipe.problems, ...skip];
 
-// 在布局蓝图对象之上，追加带子/管道
+// 在布局蓝图对象之上追加带子/管道
 const allObjects = [...bp.objects, ...belt.belts.flatMap((e) => e.objects), ...belt.lifts.flatMap((e) => e.objects), ...pipe.pipes.flatMap((e) => e.objects)];
-const header = structuredClone(bp.header);
-const blueprint = {
-  header,
-  config: structuredClone(bp.config),
-  compressionInfo: structuredClone(bp.compressionInfo ?? schema.compression),
-  objects: allObjects,
-};
+const blueprint = { header: structuredClone(bp.header), config: structuredClone(bp.config), compressionInfo: structuredClone(bp.compressionInfo ?? schema.compression), objects: allObjects };
 const { sbp, cfg } = write(blueprint);
 
 fs.mkdirSync('tmp/gen', { recursive: true });
@@ -126,7 +104,8 @@ fs.mkdirSync(GAME_DIR, { recursive: true });
 fs.copyFileSync(out, path.join(GAME_DIR, `${name}.sbp`));
 fs.copyFileSync(out.replace(/\.sbp$/, '.sbpcfg'), path.join(GAME_DIR, `${name}.sbpcfg`));
 
-console.log(`${name}: ${groups} 组, ${wired} 条组内连线 (带 ${belt.belts.length} / 管 ${pipe.pipes.length})`);
+console.log(`${name}: ${pairs} 对相邻块, ${wired} 条组内连线 (带 ${belt.belts.length} / 管 ${pipe.pipes.length})`);
 console.log(`对象 ${bp.objects.length} → ${allObjects.length}`);
-if (problems.length) console.warn(`提示 ${problems.length}:`, problems.slice(0, 10));
+if (skip.length) console.log(`无自由端口提示 ${skip.length}:`, skip.slice(0, 8));
+if (belt.problems.length || pipe.problems.length) console.log('布线问题:', [...belt.problems, ...pipe.problems].slice(0, 8));
 console.log(`已放入游戏目录: ${GAME_DIR}\\${name}.sbp`);

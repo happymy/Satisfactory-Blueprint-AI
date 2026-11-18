@@ -398,10 +398,17 @@ if (process.argv.includes('--dump')) {
     machineMap.push({ instance: o.instanceName, group: g.groupIndex, item: g.step.item, layer: g.layerIdx, slug: m.slug,
       pos: { x: t.x, y: t.y, z: t.z }, yaw: Math.round(Math.atan2(2 * ((o.transform.rotation?.w ?? 1) * (o.transform.rotation?.z ?? 0)), 1 - 2 * ((o.transform.rotation?.z ?? 0) ** 2)) * 180 / Math.PI) });
   }
+  // entries：每组一个完整 entry（对象 instanceName 列表 + bounds），供 gen-wire 用 collectPorts 找块对外自由端口
+  const entryMap = placed.map((g, idx) => ({
+    item: g.step.item, layer: g.layerIdx, group: idx,
+    bounds: { minX: g.dx, minY: g.south, maxX: g.dx + g.w, maxY: g.south + g.d },
+    objects: g.objects.map((o) => o.instanceName),
+  }));
   fs.writeFileSync(`tmp/${name}-layout.json`, JSON.stringify({
     layers: layers.map((l) => ({ tier: l.tier, base: l.base, h: l.h, rows: l.rows.length })),
     groups: placed.map((g) => ({ item: g.step.item, count: g.clocks.length, bottom: g.bottom, layer: g.layerIdx })),
     machines: machineMap,
+    entries: entryMap,
   }, null, 1));
 }
 
