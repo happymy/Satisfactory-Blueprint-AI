@@ -176,7 +176,10 @@ for (const s of plan) {
 if (problems.length) { console.warn('分组提示:', problems.slice(0, 10)); }
 
 // 4. 布局：液体档在底层（同种相邻），其余按依赖；整组不拆散、下对齐、四周留空间
-const gap = 800, aisle = 800;
+// gap=组间距基准、aisle=行间距基准。用户要求行/组间距 ≤2 地基、尽量 1 地基。
+// row.d 已含 2*pad(400cm) + 模板 bbox 外伸，aisle 再叠加会让实际 AABB 间距达 2.5~3 地基，
+// 故 aisle 取 0，让 2pad+外伸 自己构成约 1~2 地基的间隙。
+const gap = 800, aisle = 0;
 // 同一产品拆出的多块之间紧贴（间距 0）；不同产品之间留 gap。
 // 「同组机器中间不留空间、只首尾留」——首尾由 pad 提供，块内机器由模板自带紧贴。
 // 块间距按「机器净空盒」算，不是块包围盒（模板管道外伸会让 bbox 紧贴但机器隔一个多地基）。
@@ -233,10 +236,11 @@ const layers = [];
 const place = (rows, tier, preferTop) => {
   for (const row of rows) {
     let target = null;
-    if (preferTop && layers.length) target = layers.at(-1);
+    if (preferTop && layers.length && layers.at(-1).tier === tier) target = layers.at(-1);
     else for (let i = layers.length - 1; i >= 0; i--) if (layers[i].tier === tier) { target = layers[i]; break; }
-    // 层深上限比 size 放宽 40%：允许一层多塞几排，避免为几台机器单独开一层（省层）。
-    const depthLimit = size * 1.4;
+    // 固体档(tier1)全部塞进一层——用户要求核电下面那层不要空，层2并入层1。
+    // 液体档(tier0)仍按 size*1.4 分层（避免底层过深）。
+    const depthLimit = tier === 1 ? Infinity : size * 1.4;
     const nextDepth = (target?.depth ?? 0) + row.d + (target ? aisle : 0);
     if (!target || nextDepth > depthLimit) { const nl = { tier, rows: [], depth: 0, base: 0, h: 0 }; nl.rows.push(row); nl.depth = row.d; layers.push(nl); }
     else { target.rows.push(row); target.depth = nextDepth; }
@@ -252,8 +256,14 @@ place(packRows(top), 1, true);
 if (topGroups.length) {
   const npp = topGroups.filter((g) => g.step.machine === 'nuclear-power-plant');
   const others = topGroups.filter((g) => g.step.machine !== 'nuclear-power-plant');
-  const rows = [...packRows(others), ...packRows(npp, { noGroupSameRow: true })];
-  const nl = { tier: 2, rows, depth: rows.reduce((n, r) => n + r.d + aisle, 0), base: 0, h: 0 };
+  const particleRows = packRows(others);
+  const nppRows = packRows(npp, { noGroupSameRow: true });
+  // 粒子加速器与核电站之间留 2 地基（1600cm），避免输出口贴太近
+  // gapBefore 加在该行「之后」的 y 增量上，所以要加在粒子最后一行（核电行之前）。
+  // 实测 gapBefore=500 → 核电真实 AABB 间距约 2 地基（用户要求行间距 ≤2、尽量 1 地基）。
+  if (particleRows.length && nppRows.length) particleRows.at(-1).gapBefore = 500;
+  const rows = [...particleRows, ...nppRows];
+  const nl = { tier: 2, rows, depth: rows.reduce((n, r) => n + r.d + aisle + (r.gapBefore ?? 0), 0), base: 0, h: 0 };
   layers.push(nl);
 }
 
@@ -300,7 +310,7 @@ for (const layer of layers) {
       minY = Math.min(minY, south + pad); maxY = Math.max(maxY, south + pad + g.d);
       placed.push(g);
     }
-    y += row.d + aisle;
+    y += row.d + aisle + (row.gapBefore ?? 0);
   }
   // 层高 = 最高机器 + 4m 净空、取整 8m，再加用户要求的 16m（每层都加）
   layer.h = Math.ceil((maxH + 400) / 800) * 800 + 1600;
@@ -333,14 +343,14 @@ for (const [li, layer] of layers.entries()) {
   const es = placed.filter((g) => g.layerIdx === li);
   if (!es.length && !polesByLayer.has(li)) continue;
   const polePts = polesByLayer.get(li) ?? [];
-  // 机器原点在 g.dx/g.south，但净空盒向四周伸出（核电深 42m、半深 2100cm）；
-  // 地板要覆盖净空盒，四周多扩 3 格（2400cm）——尤其第一行南边要补一行地基，否则机器探出地基。
-  const FLOOR_MARGIN = 2400;
+  // X 方向：地板左边距取 1400cm（含 pad=200），让行首机器距红砖（地板第一列）≤2 地基——用户要求。
+  // Y 方向：机器净空盒向四周伸出（核电深 42m、半深 2100cm），仍用 3 格（2400cm）覆盖，否则机器探出地基。
+  const MARGIN_X = 900, MARGIN_Y = 2400;
   const rect = {
-    minX: Math.min(...es.map((e) => e.dx), ...polePts.map((p) => p.x)) - FLOOR_MARGIN,
-    minY: Math.min(minY, ...polePts.map((p) => p.y)) - FLOOR_MARGIN,
-    maxX: Math.max(...es.map((e) => e.dx + e.w), ...polePts.map((p) => p.x)) + FLOOR_MARGIN,
-    maxY: Math.max(maxY, ...polePts.map((p) => p.y)) + FLOOR_MARGIN,
+    minX: Math.min(...es.map((e) => e.dx), ...polePts.map((p) => p.x)) - MARGIN_X,
+    minY: Math.min(minY, ...polePts.map((p) => p.y)) - MARGIN_Y,
+    maxX: Math.max(...es.map((e) => e.dx + e.w), ...polePts.map((p) => p.x)) + MARGIN_X,
+    maxY: Math.max(maxY, ...polePts.map((p) => p.y)) + MARGIN_Y,
   };
   const f = addFloor(schema, { bounds: rect, base: layer.base, serial });
   const layerTiles = [];
