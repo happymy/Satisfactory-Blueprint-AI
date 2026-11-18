@@ -9,6 +9,7 @@
     "extract": "node scripts/extract.mjs",
     "check:csv": "node scripts/check-csv.mjs",
     "gen": "node scripts/gen.mjs",
+    "gen:group": "node scripts/gen-group.mjs",
     "spike:compose": "node scripts/spike-compose.mjs"
   },
   "dependencies": {
