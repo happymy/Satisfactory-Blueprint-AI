@@ -78,7 +78,9 @@ for (let i = 0; i < machines.length; i++) {
     const a = machines[i];
     const b = machines[j];
     if (a.z !== b.z) continue;
-    if (a.t.x - a.hx < b.t.x + b.hx && b.t.x - b.hx < a.t.x + a.hx && a.t.y - a.hy < b.t.y + b.hy && b.t.y - b.hy < a.t.y + a.hy) {
+    // 1cm 容差：模板搬用的浮点累积误差（如 1400.00012）会让正好贴合的机器被误判压占
+    const EPS = 1;
+    if (a.t.x - a.hx < b.t.x + b.hx - EPS && b.t.x - b.hx < a.t.x + a.hx - EPS && a.t.y - a.hy < b.t.y + b.hy - EPS && b.t.y - b.hy < a.t.y + a.hy - EPS) {
       clash.push(`${a.cls}#${i} × ${b.cls}#${j}`);
     }
   }
