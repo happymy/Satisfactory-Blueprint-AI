@@ -70,20 +70,33 @@ for (const [, arr] of buckets) {
 function connectPair(a, b) {
   pairs++;
   const pa = collectPorts(a), pb = collectPorts(b);
-  // 固体：上一块 solidOut → 下一块 solidIn，各取一个（就近）
-  if (pa.solidOut.length && pb.solidIn.length) {
-    const o = pa.solidOut[0], i = pb.solidIn[0];
+  // 同配方机器并联：输入连输入、输出连输出（形成进料总线 / 出料总线），不是输入接输出。
+  // 上一块(a) → 下一块(b)，各取一个同类自由口。
+  // 固体 in→in
+  if (pa.solidIn.length && pb.solidIn.length) {
+    const o = pa.solidIn[0], i = pb.solidIn[0];
     beltLinks.push({ points: [o.pos, i.pos], flow: 1200, from: asEndpoint(a, o), to: asEndpoint(b, i) });
     wired++;
   }
-  // 液体：上一块 fluidOut → 下一块 fluidIn
-  if (pa.fluidOut.length && pb.fluidIn.length) {
-    const o = pa.fluidOut[0], i = pb.fluidIn[0];
+  // 固体 out→out
+  if (pa.solidOut.length && pb.solidOut.length) {
+    const o = pa.solidOut[0], i = pb.solidOut[0];
+    beltLinks.push({ points: [o.pos, i.pos], flow: 1200, from: asEndpoint(a, o), to: asEndpoint(b, i) });
+    wired++;
+  }
+  // 液体 in→in / out→out
+  if (pa.fluidIn.length && pb.fluidIn.length) {
+    const o = pa.fluidIn[0], i = pb.fluidIn[0];
     pipeLinks.push({ item: 'water', points: [o.pos, i.pos], from: asEndpoint(a, o), to: asEndpoint(b, i) });
     wired++;
   }
-  if (!pa.solidOut.length && !pa.fluidOut.length) skip.push(`组 ${a.group}(${a.item}) 无对外 out 自由口`);
-  if (!pb.solidIn.length && !pb.fluidIn.length) skip.push(`组 ${b.group}(${b.item}) 无对外 in 自由口`);
+  if (pa.fluidOut.length && pb.fluidOut.length) {
+    const o = pa.fluidOut[0], i = pb.fluidOut[0];
+    pipeLinks.push({ item: 'water', points: [o.pos, i.pos], from: asEndpoint(a, o), to: asEndpoint(b, i) });
+    wired++;
+  }
+  if (!pa.solidIn.length && !pa.fluidIn.length) skip.push(`组 ${a.group}(${a.item}) 无对外 in 自由口`);
+  if (!pb.solidOut.length && !pb.fluidOut.length) skip.push(`组 ${b.group}(${b.item}) 无对外 out 自由口`);
 }
 
 let serialNo = 800000;
