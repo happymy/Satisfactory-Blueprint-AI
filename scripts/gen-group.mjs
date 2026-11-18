@@ -1,0 +1,282 @@
+// 终版生成器：整块搬小蓝图模板（块内带子/管道/地板原样保留）+ 地板 + 电力 + 超频碎片。
+// 布局按重写规则：朝向统一（不转90°）、同产品按运力拆组、整组横向紧挨、液体分档、下对齐。
+// 不做跨组/跨产品布线——全由玩家接。
+// 用法: node scripts/gen-group.mjs <CSV> [--name group] [--tpl-dir <目录>] [--size 160] [--dump]
+import fs from 'node:fs';
+import path from 'node:path';
+import { Parser } from '@etothepii/satisfactory-file-parser';
+import { parseFactoriolabCsv } from '../src/lib/csv.js';
+import { buildSpec } from '../src/lib/spec.js';
+import { assemble, write, verify, buildMachine } from '../src/lib/blueprint.js';
+import { addFloor } from '../src/lib/foundation.js';
+import { addPower } from '../src/lib/power.js';
+import { FLUIDS, MAP_FLUIDS, hasFluidOutput, eatsIntermediateFluid } from '../src/lib/layout-redo.js';
+import { loadTemplate, placeTemplate } from '../src/lib/template-block.js';
+import { makeNormalizer } from '../src/lib/version-normalize.js';
+
+const argOf = (name, fallback = null) => {
+  const at = process.argv.indexOf(`--${name}`);
+  return at > 0 ? process.argv[at + 1] : fallback;
+};
+const csvFile = process.argv[2];
+if (!csvFile) { console.error('用法: node scripts/gen-group.mjs <CSV> [--name group] [--tpl-dir 目录] [--size 160]'); process.exit(1); }
+const name = argOf('name', 'group');
+const tplDir = argOf('tpl-dir', 'blueprints/satble test2');
+const size = Math.round(Number(argOf('size', '160')) * 100);
+const GAME_DIR = argOf('dir', 'C:\\Users\\GAME\\AppData\\Local\\FactoryGame\\Saved\\SaveGames\\blueprints\\satble test2');
+
+const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
+const schema = JSON.parse(fs.readFileSync('src/data/schema.json', 'utf8'));
+const toAB = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+const CAP_SOLID = 1200, CAP_FLUID = 600;
+const NO_RECIPE = new Set(['nuclear-power-plant']);
+const NUCLEAR_FUELS = [
+  '/Game/FactoryGame/Resource/Parts/NuclearFuelRod/Desc_NuclearFuelRod.Desc_NuclearFuelRod_C',
+  '/Game/FactoryGame/Resource/Parts/NuclearFuelRods/Desc_PlutoniumFuelRods.Desc_PlutoniumFuelRods_C',
+  '/Game/FactoryGame/Resource/Parts/PlutoniumFuel/Desc_FicsoniumFuelRod.Desc_FicsoniumFuelRod_C',
+];
+
+// 机器 slug → 模板文件（按块内台数从多到少；制造器/精炼厂用新入库的模板）
+const TEMPLATES = {
+  smelter: ['1 冶炼器x5.sbp', '1 冶炼器x3.sbp', '1 冶炼器.sbp'],
+  foundry: ['2 铸造器x3.sbp', '2 铸造器.sbp'],
+  'constructor-id': ['3 构造器x3.sbp', '3 构造器.sbp'],
+  constructor: ['3 构造器x3.sbp', '3 构造器.sbp'],
+  assembler: ['4 组装器x3.sbp', '4 组装器.sbp'],
+  manufacturer: ['5 制造器 A.sbp', '5 制造器.sbp'],
+  // 精炼厂 C 在入库的重写模板目录（相对 tplDir 的子目录）
+  refinery: ['blueprints/重写模板/精炼厂C.sbp', '6 精炼厂 B.sbp', '6 精炼厂.sbp'],
+  blender: ['7 搅拌器 A.sbp', '7 搅拌器.sbp'],
+  packager: ['8 灌装机.sbp'],
+  'particle-accelerator': ['粒子加速站 可垂直堆叠 5级传送带.sbp'],
+  converter: ['激发态光子物质.sbp'],
+};
+
+// 1. CSV → spec → 依赖深度排序
+const csv = parseFactoriolabCsv(fs.readFileSync(csvFile, 'utf8'));
+const spec = buildSpec(csv, game);
+if (spec.problems.length) { console.error('spec 问题:', spec.problems.slice(0, 10)); process.exit(1); }
+const byItem = new Map(spec.steps.map((s) => [s.item, s]));
+const memo = new Map();
+const depthOf = (item, seen = new Set()) => {
+  if (memo.has(item)) return memo.get(item);
+  if (seen.has(item)) return 0;
+  seen.add(item);
+  const s = byItem.get(item);
+  const d = !s || s.raw ? 0 : 1 + Math.max(0, ...s.inputs.filter((i) => byItem.has(i.item) && !byItem.get(i.item).raw).map((i) => depthOf(i.item, seen)));
+  memo.set(item, d);
+  return d;
+};
+const plan = spec.steps.filter((s) => !s.raw).sort((a, b) => depthOf(a.item) - depthOf(b.item) || a.item.localeCompare(b.item));
+
+// 2. 净空表 + 模板缓存 + v60 规范化器（写回 v46 头必须）
+const clearanceOf = new Map();
+for (const m of Object.values(game.machines)) if (m.buildPath && m.clearance) clearanceOf.set(m.buildPath, m.clearance);
+const tplCache = new Map();
+const machineClass = (slug) => game.machines[slug].buildPath.split('.').pop();
+// 包装 loadTemplate：读到的模板对象先做 v60→v46 规范化（幂等，缓存后只做一次）
+const loadNormTpl = (dir, file, cls) => {
+  const tpl = loadTemplate(dir, file, cls, clearanceOf, tplCache);
+  if (!tpl._normalized) { tpl.objects = tpl.objects.map((o) => normalize(structuredClone(o))); tpl._normalized = true; }
+  return tpl;
+};
+// v46 样本提供样条/库存外壳模板（精炼厂 C 是 v60，须规范化后才能写进当前 v46 头）
+const v46SrcFile = 'blueprints/satble test2/1-4阶段黑盒超市.sbp';
+const v46bp = Parser.ParseBlueprintFiles('v46', toAB(fs.readFileSync(v46SrcFile)), toAB(fs.readFileSync(v46SrcFile.replace(/\.sbp$/, '.sbpcfg'))), { throwErrors: true });
+const normalize = makeNormalizer(schema, v46bp.objects);
+
+// 3. 每个 step 按运力拆组，每组分配模板块（块内台数 ≤ 剩余需求）
+//    一台机器占的运力 = 该台每路 in/out 流量 / 上限，取最大
+const groups = [];
+const problems = [];
+for (const s of plan) {
+  const rec = game.recipes[s.recipe];
+  const capUse = (clock) => {
+    let f = 0;
+    for (const [item, n] of [...Object.entries(rec.in), ...Object.entries(rec.out)]) {
+      f = Math.max(f, ((n * 60) / rec.time * clock) / (FLUIDS.has(item) ? CAP_FLUID : CAP_SOLID));
+    }
+    return f;
+  };
+  const files = TEMPLATES[s.machine] ?? [];
+  // 贪心：每次取能装下且不超过剩余需求的最大块
+  const clocks = s.clocks.slice();
+  let used = 0;
+  let guard = 0;
+  while (used < clocks.length && guard++ < 1000) {
+    const remain = clocks.length - used;
+    let chosen = null;
+    for (const f of files) {
+      let tpl;
+      try { tpl = loadNormTpl(tplDir, f, machineClass(s.machine)); }
+      catch (e) { problems.push(`${s.item}: 模板 ${f} 不可用（${e.message}）`); continue; }
+      if (tpl.count <= remain) { chosen = tpl; break; }
+    }
+    if (!chosen) {
+      // 没有装得下的模板：用最小模板（可能超需求，但至少摆得下；剩余台数不足时时钟按余数）
+      for (const f of files) {
+        try { chosen = loadNormTpl(tplDir, f, machineClass(s.machine)); break; } catch {}
+      }
+    }
+    const isNuclear = s.machine === 'nuclear-power-plant';
+    if (!chosen) {
+      // 无模板（含核电站）：造裸机块，每台一个，用净空盒当块尺寸
+      const c = game.machines[s.machine].clearance;
+      const w = (c.max.x - c.min.x) * 100, d = (c.max.y - c.min.y) * 100, h = (c.max.z - c.min.z) * 100;
+      const n = remain;
+      groups.push({ step: s, plain: true, count: n, w, d, topZ: h, clocks: clocks.slice(used, used + n), yaw: /GeneratorNuclear/.test(game.machines[s.machine].buildPath) ? 180 : 0, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
+      used += n;
+      continue;
+    }
+    const gClocks = clocks.slice(used, used + chosen.count);
+    used += chosen.count;
+    groups.push({ step: s, tpl: chosen, w: chosen.w, d: chosen.d, topZ: chosen.topZ, clocks: gClocks, yaw: 0, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
+  }
+}
+if (problems.length) { console.warn('分组提示:', problems.slice(0, 10)); }
+
+// 4. 布局：液体档在底层（同种相邻），其余按依赖；整组不拆散、下对齐、四周留空间
+const pad = 200, gap = 800, inner = 100, aisle = 800;
+const bottom = groups.filter((g) => g.bottom).sort((a, b) => a.fluids.localeCompare(b.fluids) || b.step.rate - a.step.rate);
+const top = groups.filter((g) => !g.bottom);
+const packRows = (list) => {
+  const rows = [];
+  let cur = [], w = 0, d = 0;
+  const emit = () => {
+    let dx = 0;
+    const units = [];
+    for (const g of cur) {
+      if (units.length) dx += gap;
+      units.push({ ...g, dx });
+      dx += g.w + 2 * pad;
+    }
+    rows.push({ units, w, d });
+  };
+  for (const g of list) {
+    const need = (cur.length ? gap : 0) + g.w + 2 * pad;
+    if (cur.length && w + need > size) { emit(); cur = []; w = 0; d = 0; }
+    if (cur.length) w += gap;
+    cur.push(g); w += g.w + 2 * pad; d = Math.max(d, g.d + 2 * pad);
+  }
+  if (cur.length) emit();
+  return rows;
+};
+const layers = [];
+const place = (rows, tier, preferTop) => {
+  for (const row of rows) {
+    let target = null;
+    if (preferTop && layers.length) target = layers.at(-1);
+    else for (let i = layers.length - 1; i >= 0; i--) if (layers[i].tier === tier) { target = layers[i]; break; }
+    const nextDepth = (target?.depth ?? 0) + row.d + (target ? aisle : 0);
+    if (!target || nextDepth > size) { const nl = { tier, rows: [], depth: 0, base: 0, h: 0 }; nl.rows.push(row); nl.depth = row.d; layers.push(nl); }
+    else { target.rows.push(row); target.depth = nextDepth; }
+  }
+};
+place(packRows(bottom), 0, false);
+place(packRows(top), 1, true);
+
+// 5. 落位 + 搬模板
+let serialNo = 600000;
+const serial = () => serialNo++;
+const placed = [];
+const broken = [], settings = [];
+const ownTilesByLayer = layers.map(() => new Set());
+let zTop = 0;
+let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+for (const layer of layers) {
+  layer.base = zTop;
+  let maxH = 0;
+  let y = 0;
+  for (const row of layer.rows) {
+    const south = y;
+    for (const g of row.units) {
+      const pos = { x: g.dx + pad, y: south + pad, z: zTop };
+      let r;
+      if (g.plain) {
+        // 裸机块：核电站等无模板的机器。按 clocks 逐台摆，带配方/时钟/碎片。
+        const objs = [], ents = [], shardsN = [];
+        for (let i = 0; i < g.clocks.length; i++) {
+          const m = buildMachine(schema, game, { slug: g.step.machine, recipe: NO_RECIPE.has(g.step.machine) ? null : g.step.recipe, clock: g.clocks[i], position: { x: pos.x + i * (g.w + 100), y: pos.y, z: zTop }, yaw: g.yaw, serial: serial() });
+          objs.push(...m.objects);
+          ents.push({ objects: m.objects, slug: g.step.machine });
+          shardsN.push(m.shards);
+        }
+        r = { objects: objs, ownTiles: [], machineEntities: ents, shards: shardsN };
+      } else {
+        r = placeTemplate(g.tpl, { position: pos, yaw: g.yaw, serial, schema, game, step: g.step, clocks: g.clocks, broken, settings });
+      }
+      g.objects = r.objects;
+      g.ownTiles = r.ownTiles;
+      g.machineEntities = r.machineEntities;
+      g.layerIdx = layers.indexOf(layer);
+      g.rowIdx = layer.rows.indexOf(row);
+      g.baseZ = zTop;
+      g.south = south + pad;
+      for (const t of r.ownTiles) ownTilesByLayer[layers.indexOf(layer)].add(t);
+      maxH = Math.max(maxH, g.topZ);
+      minX = Math.min(minX, g.dx + pad); maxX = Math.max(maxX, g.dx + pad + g.w);
+      minY = Math.min(minY, south + pad); maxY = Math.max(maxY, south + pad + g.d);
+      placed.push(g);
+    }
+    y += row.d + aisle;
+  }
+  layer.h = Math.ceil((maxH + 400) / 800) * 800;
+  zTop += layer.h;
+}
+const bounds = { minX, minY, maxX, maxY };
+
+// 6. 地板（每层一张，跳过模板自带地砖）
+const floors = [];
+for (const [li, layer] of layers.entries()) {
+  const es = placed.filter((g) => g.layerIdx === li);
+  if (!es.length) continue;
+  const rect = {
+    minX: Math.min(...es.map((e) => e.dx + pad)) - 800,
+    minY: minY - 800,
+    maxX: Math.max(...es.map((e) => e.dx + pad + e.w)) + 800,
+    maxY: maxY + 800,
+  };
+  const f = addFloor(schema, { bounds: rect, base: layer.base, serial });
+  for (const tile of f.tiles) {
+    const p = tile.objects[0].transform.translation;
+    if (ownTilesByLayer[li].has(`${Math.round(p.x)},${Math.round(p.y)}`)) continue;
+    floors.push(tile);
+  }
+}
+
+// 7. 电力（每层一张网，每机一根线）。模板块里的机器逐个接电，placement 用块包围盒近似即可。
+const powerMachines = [];
+const powerPlacements = [];
+for (const g of placed) {
+  for (const m of g.machineEntities) {
+    powerMachines.push(m);
+    powerPlacements.push({ aabb: { minX: g.dx + pad, minY: g.south, maxX: g.dx + pad + g.w, maxY: g.south + g.d }, layer: g.layerIdx, row: g.rowIdx, baseZ: g.baseZ });
+  }
+}
+const power = addPower(schema, { machines: powerMachines, placements: powerPlacements, bounds, serial });
+if (power.problems.length) console.warn('电力提示:', power.problems.slice(0, 5));
+
+// 8. 组装 + 写出
+const allEntries = [...placed.flatMap((g) => g.objects.map((o) => ({ objects: [o] }))), ...floors.map((f) => ({ objects: f.objects })), ...power.poles, ...power.wires];
+const blueprint = assemble(schema, game, allEntries, { bounds, z: Math.ceil(zTop / 800) + 1 });
+const { sbp, cfg } = write(blueprint);
+
+// 9. 自检（回读/引用/后缀 + 碎片数）
+const verifyProblems = verify(schema, game, sbp, cfg, [], [...placed.flatMap((g) => g.objects.map((o) => ({ objects: [o] }))), ...floors, ...power.poles, ...power.wires]);
+const back = Parser.ParseBlueprintFiles('v', toAB(sbp), toAB(cfg), { throwErrors: true });
+const issues = [...verifyProblems, ...broken, ...settings];
+
+fs.mkdirSync('tmp/gen', { recursive: true });
+const out = `tmp/gen/${name}.sbp`;
+fs.writeFileSync(out, sbp); fs.writeFileSync(out.replace(/\.sbp$/, '.sbpcfg'), cfg);
+if (process.argv.includes('--dump')) fs.writeFileSync(`tmp/${name}-layout.json`, JSON.stringify({ layers: layers.map((l) => ({ tier: l.tier, base: l.base, h: l.h, rows: l.rows.length })), groups: placed.map((g) => ({ item: g.step.item, count: g.clocks.length, bottom: g.bottom, layer: g.layerIdx })) }, null, 1));
+
+console.log(`${name}: ${plan.length} 产品 / ${groups.length} 组 / ${layers.length} 层 → ${Math.round((bounds.maxX - bounds.minX) / 100)}×${Math.round((bounds.maxY - bounds.minY) / 100)} m`);
+for (const [i, l] of layers.entries()) console.log(`  第 ${i} 层 z=${l.base / 100}..${(l.base + l.h) / 100} m / ${l.tier === 0 ? '液体(最底)' : '其余'} / ${l.rows.length} 排`);
+console.log(`  对象 ${back.objects.length} / 地板 ${floors.length} / 电线杆 ${power.poles.length} / 电线 ${power.wires.length}`);
+if (issues.length) { console.error(`问题 ${issues.length}:\n  ${issues.slice(0, 15).join('\n  ')}`); process.exit(2); }
+console.log('自检通过');
+fs.mkdirSync(GAME_DIR, { recursive: true });
+fs.copyFileSync(out, path.join(GAME_DIR, `${name}.sbp`));
+fs.copyFileSync(out.replace(/\.sbp$/, '.sbpcfg'), path.join(GAME_DIR, `${name}.sbpcfg`));
+console.log(`已放入游戏目录: ${GAME_DIR}\\${name}.sbp`);
