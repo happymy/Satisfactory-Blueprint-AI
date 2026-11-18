@@ -178,13 +178,11 @@ const gap = 800, aisle = 800;
 // 同一产品拆出的多块之间紧贴（间距 0）；不同产品之间留 gap。
 // 「同组机器中间不留空间、只首尾留」——首尾由 pad 提供，块内机器由模板自带紧贴。
 // 块间距按「机器净空盒」算，不是块包围盒（模板管道外伸会让 bbox 紧贴但机器隔一个多地基）。
-// 目标：同产品机器净空盒紧贴（空隙 0）；不同产品机器之间留一个地基（gap）。
-// 机器 a 原点 = a.dx + a.inset；要 b原点 - a原点 = a.machineW + desired
-//   → b.dx = a.dx + a.inset - b.inset + a.machineW + desired
+// between 返回「b.dx - a.dx」：
+//   a 的机器净空盒右边界 = a.dx + a.machineMaxX；b 的左边界 = b.dx + b.machineMinX。
+//   要让两者贴合（+desired）：b.dx - a.dx = a.machineMaxX - b.machineMinX + desired。
 const between = (a, b) => {
   const desired = a.step.item === b.step.item ? 0 : gap;
-  // 让 b 的机器净空盒左边界贴 a 的右边界（+desired）：b.dx = a.dx + a.machineMaxX - b.machineMinX + desired
-  // 用净空盒边界而非机器原点/块 bbox，保证机器紧贴且不重叠（管道外伸不占机器间距）。
   return a.machineMaxX - b.machineMinX + desired;
 };
 // 最顶层：核电站 + 所有粒子加速器（用户要求两者同层）
@@ -192,29 +190,37 @@ const isTopLayer = (g) => g.step.machine === 'nuclear-power-plant' || g.step.mac
 const bottom = groups.filter((g) => g.bottom && !isTopLayer(g)).sort((a, b) => a.fluids.localeCompare(b.fluids) || a.step.item.localeCompare(b.step.item));
 const top = groups.filter((g) => !g.bottom && !isTopLayer(g));
 const topGroups = groups.filter(isTopLayer);
-const packRows = (list) => {
+const packRows = (list, { noGroupSameRow = false } = {}) => {
   const rows = [];
   // 同产品(item)的所有块聚合成一个不可分割的产品块——保证同组机器在同一行。
+  // 例外：核电站(noGroupSameRow)体积大，用户要求豁免同组同行，可多行排布省面积。
   const productBlocks = [];
   const byItem = new Map();
   for (const g of list) {
+    if (noGroupSameRow) { productBlocks.push({ item: g.step.item, units: [g] }); continue; }
     if (!byItem.has(g.step.item)) { const b = { item: g.step.item, units: [] }; byItem.set(g.step.item, b); productBlocks.push(b); }
     byItem.get(g.step.item).units.push(g);
   }
-  let cur = [], cursorX = pad, d = 0; // cursorX=本排下一个可用 x；d=本排深度
-  const emit = () => { rows.push({ units: cur, w: cursorX + pad, d }); };
+  let cur = [], rightX = pad, d = 0; // rightX=本排最右边界（bbox），d=本排深度
+  const emit = () => { rows.push({ units: cur, w: rightX, d }); };
   for (const pb of productBlocks) {
-    // 产品块宽度 = 各块宽 + 块间 between（同 item 紧贴）
-    let blockW = 0;
-    for (let i = 0; i < pb.units.length; i++) blockW += (i ? between(pb.units[i - 1], pb.units[i]) : 0) + pb.units[i].w;
+    // 产品块宽度（bbox）：首块 bbox 宽 + 后续每块 between 位移 + 末块 bbox 宽
+    let blockW = pb.units[0]?.w ?? 0;
+    for (let i = 1; i < pb.units.length; i++) blockW += between(pb.units[i - 1], pb.units[i]) + pb.units[i].w;
     const sep = cur.length ? gap + 2 * pad : 0; // 产品块之间的间隔
-    if (cur.length && cursorX + sep + blockW + pad > size) { emit(); cur = []; cursorX = pad; d = 0; }
-    if (cur.length) cursorX += sep;
+    if (cur.length && rightX + sep + blockW > size) { emit(); cur = []; rightX = pad; d = 0; }
     for (let i = 0; i < pb.units.length; i++) {
-      if (i) cursorX += between(pb.units[i - 1], pb.units[i]);
-      cur.push({ ...pb.units[i], dx: cursorX });
-      cursorX += pb.units[i].w;
-      d = Math.max(d, pb.units[i].d + 2 * pad);
+      const g = pb.units[i];
+      let dx;
+      if (i === 0) dx = rightX - pad + sep; // 首块：本排最右 + 间隔（首块时 sep=0）
+      else {
+        const prev = cur.at(-1);
+        dx = prev.dx + between(prev, g); // 后续块：贴上一块净空盒
+      }
+      if (i === 0 && !cur.length) dx = pad; // 行首第一块
+      cur.push({ ...g, dx });
+      rightX = Math.max(rightX, dx + g.w);
+      d = Math.max(d, g.d + 2 * pad);
     }
   }
   if (cur.length) emit();
@@ -239,8 +245,11 @@ place(packRows(top), 1, true);
 // 用户硬要求：同组机器必须在同一行。同 item 的块已在 packRows 里聚合成不可分割的产品块。
 
 // 最顶层（核电 + 粒子加速器）：所有排放同一层，不限 depth（多行），按依赖深度排
+// 核电站豁免"同组同行"（体积大、强行同行面积爆炸），按层宽多行排布；粒子加速器仍同行。
 if (topGroups.length) {
-  const rows = packRows(topGroups);
+  const npp = topGroups.filter((g) => g.step.machine === 'nuclear-power-plant');
+  const others = topGroups.filter((g) => g.step.machine !== 'nuclear-power-plant');
+  const rows = [...packRows(others), ...packRows(npp, { noGroupSameRow: true })];
   const nl = { tier: 2, rows, depth: rows.reduce((n, r) => n + r.d + aisle, 0), base: 0, h: 0 };
   layers.push(nl);
 }
