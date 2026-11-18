@@ -130,9 +130,11 @@ for (const s of plan) {
     }
     const gClocks = clocks.slice(used, used + chosen.count);
     used += chosen.count;
-    // 模板块原样摆放（块内机器/带子/管道都是模板作者调好的，不转）。
-    // 精炼厂/核电端口在 +Y 侧，转 180° 让进水口朝 -Y，与其他机器一致；其余保持模板原朝向。
-    const yaw = /OilRefinery|GeneratorNuclear/.test(game.machines[s.machine].buildPath) ? 180 : 0;
+    // 统一朝向：多数机器目标 yaw=0（输入朝南），精炼厂/核电端口相反目标 180。
+    // 旋转角 = 目标 − 模板原始 yaw（搅拌器原始 -90 → 转 +90「逆时针 90°」；冶炼器 x5 原始 -90 → 转 +90 变横排）。
+    // 用 placeTemplate 整体旋转（机器+带子+管道+升降机+地基一起转），不是只转机器。
+    const targetYaw = /OilRefinery|GeneratorNuclear/.test(game.machines[s.machine].buildPath) ? 180 : 0;
+    const yaw = ((targetYaw - chosen.origYaw + 540) % 360) - 180; // 归一到 (-180,180]
     const T = yaw ? turner(chosen, yaw) : { w: chosen.w, d: chosen.d };
     groups.push({ step: s, tpl: chosen, w: T.w, d: T.d, topZ: chosen.topZ, clocks: gClocks, yaw, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
   }
@@ -270,6 +272,15 @@ for (const [li, layer] of layers.entries()) {
     floors.push(tile);
   }
 }
+// 自检用的砖集合：新铺的地板 + 模板自带的地砖（后者被 addFloor 去重跳过，但确实存在）
+const allFloorKeys = new Set(floors.map((f) => { const p = f.objects[0].transform.translation; return `${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)}`; }));
+for (const g of placed) {
+  for (const o of g.objects) {
+    if (!(o.typePath ?? '').includes('/Foundation/') || !o.transform) continue;
+    const p = o.transform.translation;
+    allFloorKeys.add(`${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)}`);
+  }
+}
 
 // 8. 组装 + 写出
 const allEntries = [...placed.flatMap((g) => g.objects.map((o) => ({ objects: [o] }))), ...floors.map((f) => ({ objects: f.objects })), ...power.poles, ...power.wires];
@@ -280,11 +291,12 @@ const { sbp, cfg } = write(blueprint);
 const verifyProblems = verify(schema, game, sbp, cfg, [], [...placed.flatMap((g) => g.objects.map((o) => ({ objects: [o] }))), ...floors, ...power.poles, ...power.wires]);
 const back = Parser.ParseBlueprintFiles('v', toAB(sbp), toAB(cfg), { throwErrors: true });
 const issues = [...verifyProblems, ...broken, ...settings];
-// 自检：每根电线杆脚下（z=base）必须有地板砖（顶面 z=base 的砖，砖中心在 800k+400）
-const tileKeys = new Set(floors.map((f) => { const p = f.objects[0].transform.translation; return `${Math.round(p.x)},${Math.round(p.y)}`; }));
+// 自检：每根电线杆脚下必须有地板砖。
+// 杆原点 z = 站立平面（砖顶面），砖原点 z = 砖顶面-50（厚 100 的砖，原点在中心），故杆 z = 砖 z + 50。
 for (const pole of power.poles) {
   const p = pole.objects[0].transform.translation;
-  if (!tileKeys.has(`${Math.round(p.x)},${Math.round(p.y)}`)) issues.push(`电线杆 (${Math.round(p.x)},${Math.round(p.y)}) 脚下没有地板砖（悬空）`);
+  const wantTileZ = Math.round(p.z - 50);
+  if (!allFloorKeys.has(`${Math.round(p.x)},${Math.round(p.y)},${wantTileZ}`)) issues.push(`电线杆 (${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)}) 脚下没有地板砖（应有一块 z=${wantTileZ} 的砖）`);
 }
 
 fs.mkdirSync('tmp/gen', { recursive: true });
