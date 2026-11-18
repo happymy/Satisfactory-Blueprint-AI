@@ -11,7 +11,7 @@ import { assemble, write, verify, buildMachine } from '../src/lib/blueprint.js';
 import { addFloor } from '../src/lib/foundation.js';
 import { addPower } from '../src/lib/power.js';
 import { FLUIDS, MAP_FLUIDS, hasFluidOutput, eatsIntermediateFluid } from '../src/lib/layout-redo.js';
-import { loadTemplate, placeTemplate } from '../src/lib/template-block.js';
+import { loadTemplate, placeTemplate, turner } from '../src/lib/template-block.js';
 import { makeNormalizer } from '../src/lib/version-normalize.js';
 
 const argOf = (name, fallback = null) => {
@@ -130,13 +130,20 @@ for (const s of plan) {
     }
     const gClocks = clocks.slice(used, used + chosen.count);
     used += chosen.count;
-    groups.push({ step: s, tpl: chosen, w: chosen.w, d: chosen.d, topZ: chosen.topZ, clocks: gClocks, yaw: 0, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
+    // 模板块原样摆放（块内机器/带子/管道都是模板作者调好的，不转）。
+    // 精炼厂/核电端口在 +Y 侧，转 180° 让进水口朝 -Y，与其他机器一致；其余保持模板原朝向。
+    const yaw = /OilRefinery|GeneratorNuclear/.test(game.machines[s.machine].buildPath) ? 180 : 0;
+    const T = yaw ? turner(chosen, yaw) : { w: chosen.w, d: chosen.d };
+    groups.push({ step: s, tpl: chosen, w: T.w, d: T.d, topZ: chosen.topZ, clocks: gClocks, yaw, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
   }
 }
 if (problems.length) { console.warn('分组提示:', problems.slice(0, 10)); }
 
 // 4. 布局：液体档在底层（同种相邻），其余按依赖；整组不拆散、下对齐、四周留空间
-const pad = 200, gap = 800, inner = 100, aisle = 800;
+const pad = 200, gap = 800, aisle = 800;
+// 同一产品拆出的多块之间紧贴（间距 0）；不同产品之间留 gap。
+// 「同组机器中间不留空间、只首尾留」——首尾由 pad 提供，块内机器由模板自带紧贴。
+const between = (a, b) => (a.step.item === b.step.item ? 0 : gap);
 const bottom = groups.filter((g) => g.bottom).sort((a, b) => a.fluids.localeCompare(b.fluids) || b.step.rate - a.step.rate);
 const top = groups.filter((g) => !g.bottom);
 const packRows = (list) => {
@@ -146,16 +153,16 @@ const packRows = (list) => {
     let dx = 0;
     const units = [];
     for (const g of cur) {
-      if (units.length) dx += gap;
+      if (units.length) dx += between(units.at(-1), g);
       units.push({ ...g, dx });
       dx += g.w + 2 * pad;
     }
     rows.push({ units, w, d });
   };
   for (const g of list) {
-    const need = (cur.length ? gap : 0) + g.w + 2 * pad;
+    const need = (cur.length ? between(cur.at(-1), g) : 0) + g.w + 2 * pad;
     if (cur.length && w + need > size) { emit(); cur = []; w = 0; d = 0; }
-    if (cur.length) w += gap;
+    if (cur.length) w += between(cur.at(-1), g);
     cur.push(g); w += g.w + 2 * pad; d = Math.max(d, g.d + 2 * pad);
   }
   if (cur.length) emit();
@@ -225,26 +232,7 @@ for (const layer of layers) {
 }
 const bounds = { minX, minY, maxX, maxY };
 
-// 6. 地板（每层一张，跳过模板自带地砖）
-const floors = [];
-for (const [li, layer] of layers.entries()) {
-  const es = placed.filter((g) => g.layerIdx === li);
-  if (!es.length) continue;
-  const rect = {
-    minX: Math.min(...es.map((e) => e.dx + pad)) - 800,
-    minY: minY - 800,
-    maxX: Math.max(...es.map((e) => e.dx + pad + e.w)) + 800,
-    maxY: maxY + 800,
-  };
-  const f = addFloor(schema, { bounds: rect, base: layer.base, serial });
-  for (const tile of f.tiles) {
-    const p = tile.objects[0].transform.translation;
-    if (ownTilesByLayer[li].has(`${Math.round(p.x)},${Math.round(p.y)}`)) continue;
-    floors.push(tile);
-  }
-}
-
-// 7. 电力（每层一张网，每机一根线）。模板块里的机器逐个接电，placement 用块包围盒近似即可。
+// 6. 电力（每层一张网，每机一根线）。模板块里的机器逐个接电，placement 用块包围盒近似即可。
 const powerMachines = [];
 const powerPlacements = [];
 for (const g of placed) {
@@ -256,6 +244,33 @@ for (const g of placed) {
 const power = addPower(schema, { machines: powerMachines, placements: powerPlacements, bounds, serial });
 if (power.problems.length) console.warn('电力提示:', power.problems.slice(0, 5));
 
+// 7. 地板（每层一张，跳过模板自带地砖）。bounds 纳入该层所有电线杆落点，确保杆脚有砖、不悬空。
+const polesByLayer = new Map();
+for (const pole of power.poles) {
+  const p = pole.objects[0].transform.translation;
+  for (const [li, layer] of layers.entries()) {
+    if (Math.abs(p.z - layer.base) < 400) { if (!polesByLayer.has(li)) polesByLayer.set(li, []); polesByLayer.get(li).push(p); break; }
+  }
+}
+const floors = [];
+for (const [li, layer] of layers.entries()) {
+  const es = placed.filter((g) => g.layerIdx === li);
+  if (!es.length && !polesByLayer.has(li)) continue;
+  const polePts = polesByLayer.get(li) ?? [];
+  const rect = {
+    minX: Math.min(...es.map((e) => e.dx + pad), ...polePts.map((p) => p.x)) - 800,
+    minY: Math.min(minY, ...polePts.map((p) => p.y)) - 800,
+    maxX: Math.max(...es.map((e) => e.dx + pad + e.w), ...polePts.map((p) => p.x)) + 800,
+    maxY: Math.max(maxY, ...polePts.map((p) => p.y)) + 800,
+  };
+  const f = addFloor(schema, { bounds: rect, base: layer.base, serial });
+  for (const tile of f.tiles) {
+    const p = tile.objects[0].transform.translation;
+    if (ownTilesByLayer[li].has(`${Math.round(p.x)},${Math.round(p.y)}`)) continue;
+    floors.push(tile);
+  }
+}
+
 // 8. 组装 + 写出
 const allEntries = [...placed.flatMap((g) => g.objects.map((o) => ({ objects: [o] }))), ...floors.map((f) => ({ objects: f.objects })), ...power.poles, ...power.wires];
 const blueprint = assemble(schema, game, allEntries, { bounds, z: Math.ceil(zTop / 800) + 1 });
@@ -265,6 +280,12 @@ const { sbp, cfg } = write(blueprint);
 const verifyProblems = verify(schema, game, sbp, cfg, [], [...placed.flatMap((g) => g.objects.map((o) => ({ objects: [o] }))), ...floors, ...power.poles, ...power.wires]);
 const back = Parser.ParseBlueprintFiles('v', toAB(sbp), toAB(cfg), { throwErrors: true });
 const issues = [...verifyProblems, ...broken, ...settings];
+// 自检：每根电线杆脚下（z=base）必须有地板砖（顶面 z=base 的砖，砖中心在 800k+400）
+const tileKeys = new Set(floors.map((f) => { const p = f.objects[0].transform.translation; return `${Math.round(p.x)},${Math.round(p.y)}`; }));
+for (const pole of power.poles) {
+  const p = pole.objects[0].transform.translation;
+  if (!tileKeys.has(`${Math.round(p.x)},${Math.round(p.y)}`)) issues.push(`电线杆 (${Math.round(p.x)},${Math.round(p.y)}) 脚下没有地板砖（悬空）`);
+}
 
 fs.mkdirSync('tmp/gen', { recursive: true });
 const out = `tmp/gen/${name}.sbp`;
