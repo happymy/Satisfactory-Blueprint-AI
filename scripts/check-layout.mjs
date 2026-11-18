@@ -30,9 +30,13 @@ const boxOf = (m) => {
   const c = byClass.get(cls)?.clearance;
   const t = m.transform.translation;
   // 压占只看实体占地（净空盒带端口余量，模板里本来就互相重叠）
-  const hx = ((c?.footprint?.w ?? 8) / 2) * 100;
-  const hy = ((c?.footprint?.d ?? 8) / 2) * 100;
-  return { cls, t, hx, hy, z: Math.round(t.z), h: (c?.footprint?.h ?? 12) * 100 };
+  // 机器旋转 90° 时 footprint 的 w/d 交换，不交换会把旋转后的机器误判压占
+  const q = m.transform.rotation ?? { x: 0, y: 0, z: 0, w: 1 };
+  const yaw = Math.round(Math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)) * 180 / Math.PI);
+  const quarter = Math.abs(yaw) === 90;
+  const w = (quarter ? (c?.footprint?.d ?? 8) : (c?.footprint?.w ?? 8)) / 2 * 100;
+  const h = (quarter ? (c?.footprint?.w ?? 8) : (c?.footprint?.d ?? 8)) / 2 * 100;
+  return { cls, t, hx: w, hy: h, z: Math.round(t.z), h: (c?.footprint?.h ?? 12) * 100 };
 };
 const machines = bp.objects.filter((o) => o.transform && o.properties?.mPendingPotential).map(boxOf);
 console.log('机器', machines.length, '/ 地板', floors.length, '/ 对象', bp.objects.length, '/ 地板 z', floorZ.map((z) => z / 100).join(' / '));

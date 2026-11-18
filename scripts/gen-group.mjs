@@ -152,21 +152,23 @@ for (const s of plan) {
     const targetYaw = /OilRefinery|GeneratorNuclear|HadronCollider/.test(game.machines[s.machine].buildPath) ? 180 : 0;
     const yaw = ((targetYaw - chosen.origYaw + 540) % 360) - 180; // 归一到 (-180,180]
     const T = yaw ? turner(chosen, yaw) : { w: chosen.w, d: chosen.d, turn: (p) => p };
-    // 机器净空盒旋转后的 w/d 与 inset：yaw=±90 时 w/d 交换，inset 用 turn 后的机器原点 - 旋转后 bbox minX。
+    // 机器净空盒 X 范围（相对旋转后 bbox minX），用于 between 精确对齐机器边界。
+    // 精确算法：最终机器原点 = T.turn(模板机器位置)；净空盒角点 = 原点 + rot(原始偏移, 目标yaw)；
+    //   相对 bbox = 角点 - T.minX。之前误用 T.turn 转净空盒偏移（多转一次）或居中近似，都不准。
     const cl = game.machines[s.machine].clearance;
-    // 块内所有机器旋转后的净空盒 X 范围（相对旋转后 bbox minX）。
-    // 用机器对象真实 transform + 净空盒角点算，保证 between 精确对齐机器边界、不重叠。
     const mxs = [];
+    const h = (targetYaw * Math.PI) / 180;
+    const cs = Math.cos(h), sn = Math.sin(h);
     for (const o of chosen.objects) {
       if (!o.transform || !(o.typePath ?? '').endsWith(`.${machineClass(s.machine)}`)) continue;
-      const t = o.transform.translation;
+      const finalOrigin = T.turn(o.transform.translation);
       for (const cx of [cl.min.x * 100, cl.max.x * 100]) for (const cy of [cl.min.y * 100, cl.max.y * 100]) {
-        const r = T.turn({ x: t.x + cx, y: t.y + cy });
-        mxs.push(r.x);
+        const rx = cx * cs - cy * sn; // 净空盒偏移按目标 yaw 旋转（targetYaw 0/180 不交换）
+        mxs.push(finalOrigin.x + rx - T.minX);
       }
     }
-    const machineMinX = (mxs.length ? Math.min(...mxs) : T.minX) - T.minX;
-    const machineMaxX = (mxs.length ? Math.max(...mxs) : T.maxX) - T.minX;
+    const machineMinX = mxs.length ? Math.min(...mxs) : 0;
+    const machineMaxX = mxs.length ? Math.max(...mxs) : T.w;
     const machineW = machineMaxX - machineMinX;
     groups.push({ step: s, tpl: chosen, w: T.w, d: T.d, machineW, machineMinX, machineMaxX, topZ: chosen.topZ, clocks: gClocks, yaw, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
   }
@@ -201,23 +203,24 @@ const packRows = (list, { noGroupSameRow = false } = {}) => {
     if (!byItem.has(g.step.item)) { const b = { item: g.step.item, units: [] }; byItem.set(g.step.item, b); productBlocks.push(b); }
     byItem.get(g.step.item).units.push(g);
   }
-  let cur = [], rightX = pad, d = 0; // rightX=本排最右边界（bbox），d=本排深度
+  // 产品块宽度（bbox）：首块宽 + 后续每块 between 位移 + 末块宽
+  for (const pb of productBlocks) {
+    pb.w = pb.units[0]?.w ?? 0;
+    for (let i = 1; i < pb.units.length; i++) pb.w += between(pb.units[i - 1], pb.units[i]) + pb.units[i].w;
+    pb.d = Math.max(...pb.units.map((u) => u.d));
+  }
+  // 顺序装箱（保持 list 顺序=生产关系/液体排序）。不用 First-Fit-Decreasing：
+  // 重排会打乱 between 依赖的相邻关系并暴露净空盒精度问题，导致机器压占（实测 Blender 压占 200cm）。
+  let cur = [], rightX = pad, d = 0;
   const emit = () => { rows.push({ units: cur, w: rightX, d }); };
   for (const pb of productBlocks) {
-    // 产品块宽度（bbox）：首块 bbox 宽 + 后续每块 between 位移 + 末块 bbox 宽
-    let blockW = pb.units[0]?.w ?? 0;
-    for (let i = 1; i < pb.units.length; i++) blockW += between(pb.units[i - 1], pb.units[i]) + pb.units[i].w;
-    const sep = cur.length ? gap + 2 * pad : 0; // 产品块之间的间隔
-    if (cur.length && rightX + sep + blockW > size) { emit(); cur = []; rightX = pad; d = 0; }
+    const sep = cur.length ? gap + 2 * pad : 0;
+    if (cur.length && rightX + sep + pb.w > size) { emit(); cur = []; rightX = pad; d = 0; }
     for (let i = 0; i < pb.units.length; i++) {
       const g = pb.units[i];
       let dx;
-      if (i === 0) dx = rightX - pad + sep; // 首块：本排最右 + 间隔（首块时 sep=0）
-      else {
-        const prev = cur.at(-1);
-        dx = prev.dx + between(prev, g); // 后续块：贴上一块净空盒
-      }
-      if (i === 0 && !cur.length) dx = pad; // 行首第一块
+      if (i === 0) dx = cur.length ? (cur.at(-1).dx + cur.at(-1).w + gap + 2 * pad - pad) : pad;
+      else dx = cur.at(-1).dx + between(cur.at(-1), g);
       cur.push({ ...g, dx });
       rightX = Math.max(rightX, dx + g.w);
       d = Math.max(d, g.d + 2 * pad);
