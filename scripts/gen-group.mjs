@@ -194,19 +194,28 @@ const top = groups.filter((g) => !g.bottom && !isTopLayer(g));
 const topGroups = groups.filter(isTopLayer);
 const packRows = (list) => {
   const rows = [];
-  let cur = [], maxRight = pad, d = 0; // maxRight=本排已占最右
-  const emit = () => {
-    rows.push({ units: cur, w: maxRight + pad, d });
-  };
+  // 同产品(item)的所有块聚合成一个不可分割的产品块——保证同组机器在同一行。
+  const productBlocks = [];
+  const byItem = new Map();
   for (const g of list) {
-    // 候选：第一块落在行首 pad；后续块 bbox 左下角 = 上一块 dx + between
-    const candDx = cur.length ? cur.at(-1).dx + between(cur.at(-1), g) : pad;
-    const candRight = candDx + g.w;
-    if (cur.length && candRight + pad > size) { emit(); cur = []; maxRight = pad; d = 0; }
-    const dx = cur.length ? cur.at(-1).dx + between(cur.at(-1), g) : pad;
-    cur.push({ ...g, dx });
-    maxRight = Math.max(maxRight, dx + g.w);
-    d = Math.max(d, g.d + 2 * pad);
+    if (!byItem.has(g.step.item)) { const b = { item: g.step.item, units: [] }; byItem.set(g.step.item, b); productBlocks.push(b); }
+    byItem.get(g.step.item).units.push(g);
+  }
+  let cur = [], cursorX = pad, d = 0; // cursorX=本排下一个可用 x；d=本排深度
+  const emit = () => { rows.push({ units: cur, w: cursorX + pad, d }); };
+  for (const pb of productBlocks) {
+    // 产品块宽度 = 各块宽 + 块间 between（同 item 紧贴）
+    let blockW = 0;
+    for (let i = 0; i < pb.units.length; i++) blockW += (i ? between(pb.units[i - 1], pb.units[i]) : 0) + pb.units[i].w;
+    const sep = cur.length ? gap + 2 * pad : 0; // 产品块之间的间隔
+    if (cur.length && cursorX + sep + blockW + pad > size) { emit(); cur = []; cursorX = pad; d = 0; }
+    if (cur.length) cursorX += sep;
+    for (let i = 0; i < pb.units.length; i++) {
+      if (i) cursorX += between(pb.units[i - 1], pb.units[i]);
+      cur.push({ ...pb.units[i], dx: cursorX });
+      cursorX += pb.units[i].w;
+      d = Math.max(d, pb.units[i].d + 2 * pad);
+    }
   }
   if (cur.length) emit();
   return rows;
@@ -226,39 +235,8 @@ const place = (rows, tier, preferTop) => {
 };
 place(packRows(bottom), 0, false);
 place(packRows(top), 1, true);
-
-// 省层：最后那个稀疏的固体层（行数少）的组，尝试塞进前面同档层的现有排的 X 空隙。
-// 每排宽度上限 size；把该排 units + 待塞组重新 pack，若仍 ≤ size 就合并，删掉稀疏层。
-{
-  const solidLayers = layers.map((l, i) => ({ l, i })).filter(({ l }) => l.tier === 1);
-  if (solidLayers.length > 1) {
-    const last = solidLayers.at(-1); // 最上面的固体层（可能只有1排）
-    const spare = last.l.rows.flatMap((r) => r.units); // 该层所有组
-    // 尝试把每个 spare 组塞进前面层的某排
-    let allMerged = true;
-    for (const g of spare) {
-      let done = false;
-      for (const { l } of solidLayers.slice(0, -1)) {
-        for (let ri = 0; ri < l.rows.length; ri++) {
-          // 重排：该排现有组 + g，按 X 排，看总宽是否 ≤ size
-          const combined = [...l.rows[ri].units, g];
-          const test = packRows(combined);
-          if (test.length === 1 && test[0].w <= size) {
-            l.rows[ri] = test[0]; // 用重排后的排（dx 已重算）
-            done = true; break;
-          }
-        }
-        if (done) break;
-      }
-      if (!done) { allMerged = false; break; }
-    }
-    if (allMerged) {
-      // 整层组都塞进去了，删除该层
-      layers.splice(last.i, 1);
-      console.log(`省层: 稀疏固体层已并入其它层（省 1 层）`);
-    }
-  }
-}
+// 注：不用"省层后处理"——它把稀疏尾层的组逐个塞进前面层任意排，会拆散同组机器。
+// 用户硬要求：同组机器必须在同一行。同 item 的块已在 packRows 里聚合成不可分割的产品块。
 
 // 最顶层（核电 + 粒子加速器）：所有排放同一层，不限 depth（多行），按依赖深度排
 if (topGroups.length) {
