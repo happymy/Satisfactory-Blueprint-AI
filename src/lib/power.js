@@ -125,53 +125,51 @@ export function addPower(schema, { machines, placements, bounds, aisle = 600, se
   }
 
   // 杆与杆串成一张网：蓝图里没有外部电源，玩家贴完只需给任意一根杆接一次电。
-  // 按"离已联网的杆最近"依次接入，避免按行顺序连出横跨半个厂的长线。
+  // 按 z（层）分组联网——跨层不补中间杆（那会落在半空、脚下没地板）。每层各自一张网。
   const pos = (e) => e.objects[0].transform.translation;
-  const linked = poleEntities.slice(0, 1);
-  const pending = poleEntities.slice(1);
-  while (pending.length) {
-    let best = null;
-    for (const a of linked) {
-      if (wireCount(a) >= MAX_POLE_CONNECTIONS) continue; // 杆满口了，换一根当对接点
-      for (const b of pending) {
-        const pa = pos(a);
-        const pb = pos(b);
-        const d = Math.hypot(pa.x - pb.x, pa.y - pb.y, pa.z - pb.z);
-        if (!best || d < best.d) best = { a, b, d };
-      }
-    }
-    if (best.d > WIRE_RANGE) {
-      // 中间没有可用的杆：沿线补杆，否则这一片就断网
-      const pa = pos(best.a);
-      const pb = pos(best.b);
-      const steps = Math.ceil(best.d / WIRE_RANGE);
-      let prev = best.a;
-      for (let i = 1; i <= steps; i++) {
-        const t = i / steps;
-        const node =
-          i === steps
-            ? best.b
-            : {
-                ...cloneSample(pole, {
-                  serial: serial(),
-                  position: { x: onTile(pa.x + (pb.x - pa.x) * t), y: onTile(pa.y + (pb.y - pa.y) * t), z: pa.z + (pb.z - pa.z) * t },
-                }),
-                kind: 'pole',
-              };
-        if (node !== best.b) {
-          poles.push(node);
-          linked.push(node);
+  const layerOf = new Map();
+  for (const p of poleEntities) {
+    const z = Math.round(pos(p).z / 400) * 400;
+    if (!layerOf.has(z)) layerOf.set(z, []);
+    layerOf.get(z).push(p);
+  }
+  for (const groupPoles of layerOf.values()) {
+    const linked = groupPoles.slice(0, 1);
+    const pending = groupPoles.slice(1);
+    while (pending.length) {
+      let best = null;
+      for (const a of linked) {
+        if (wireCount(a) >= MAX_POLE_CONNECTIONS) continue;
+        for (const b of pending) {
+          const pa = pos(a), pb = pos(b);
+          const d = Math.hypot(pa.x - pb.x, pa.y - pb.y);
+          if (!best || d < best.d) best = { a, b, d };
         }
-        connect(prev, node);
-        prev = node;
       }
+      if (!best) break;
+      if (best.d > WIRE_RANGE) {
+        // 同层内补杆：z 固定在本层，x/y 吸附地基格点，保证脚下有砖
+        const pa = pos(best.a), pb = pos(best.b);
+        const steps = Math.ceil(best.d / WIRE_RANGE);
+        let prev = best.a;
+        for (let i = 1; i <= steps; i++) {
+          const t = i / steps;
+          const node = i === steps ? best.b : {
+            ...cloneSample(pole, { serial: serial(), position: { x: onTile(pa.x + (pb.x - pa.x) * t), y: onTile(pa.y + (pb.y - pa.y) * t), z: pa.z } }),
+            kind: 'pole',
+          };
+          if (node !== best.b) { poles.push(node); linked.push(node); }
+          connect(prev, node);
+          prev = node;
+        }
+        linked.push(best.b);
+        pending.splice(pending.indexOf(best.b), 1);
+        continue;
+      }
+      connect(best.a, best.b);
       linked.push(best.b);
       pending.splice(pending.indexOf(best.b), 1);
-      continue;
     }
-    connect(best.a, best.b);
-    linked.push(best.b);
-    pending.splice(pending.indexOf(best.b), 1);
   }
 
   // 一根杆的接口数是硬上限，超了游戏里连不上
