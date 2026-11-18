@@ -23,6 +23,7 @@ if (!csvFile) { console.error('用法: node scripts/gen-group.mjs <CSV> [--name 
 const name = argOf('name', 'group');
 const tplDir = argOf('tpl-dir', 'blueprints/satble test2');
 const size = Math.round(Number(argOf('size', '160')) * 100);
+const pad = 200; // 组四周留白（cm/边）
 const GAME_DIR = argOf('dir', 'C:\\Users\\GAME\\AppData\\Local\\FactoryGame\\Saved\\SaveGames\\blueprints\\satble test2');
 
 const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
@@ -124,9 +125,15 @@ for (const s of plan) {
       const c = game.machines[s.machine].clearance;
       const cw = (c.max.x - c.min.x) * 100, cd = (c.max.y - c.min.y) * 100, h = (c.max.z - c.min.z) * 100;
       const n = remain;
-      // 裸机块整组横向一串：声明的 w 必须含全部 n 台（否则 packing 以为只占 1 台，侵入邻组）
-      const w = n * cw + (n - 1) * 100;
-      groups.push({ step: s, plain: true, count: n, w, d: cd, machineW: cw, machineInsetX: 0, topZ: h, clocks: clocks.slice(used, used + n), yaw: /GeneratorNuclear/.test(game.machines[s.machine].buildPath) ? 180 : 0, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
+      // 裸机块按每层宽度拆成多行子串：每行最多 k 台，避免整组 252m 塞进 160m 层。
+      const perRow = Math.max(1, Math.floor((size - 2 * pad) / (cw + 100)));
+      let placedN = 0;
+      while (placedN < n) {
+        const k = Math.min(perRow, n - placedN);
+        const w = k * cw + (k - 1) * 100;
+        groups.push({ step: s, plain: true, count: k, w, d: cd, machineW: cw, machineInsetX: 0, topZ: h, clocks: clocks.slice(used + placedN, used + placedN + k), yaw: /GeneratorNuclear/.test(game.machines[s.machine].buildPath) ? 180 : 0, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
+        placedN += k;
+      }
       used += n;
       continue;
     }
@@ -152,7 +159,7 @@ for (const s of plan) {
 if (problems.length) { console.warn('分组提示:', problems.slice(0, 10)); }
 
 // 4. 布局：液体档在底层（同种相邻），其余按依赖；整组不拆散、下对齐、四周留空间
-const pad = 200, gap = 800, aisle = 800;
+const gap = 800, aisle = 800;
 // 同一产品拆出的多块之间紧贴（间距 0）；不同产品之间留 gap。
 // 「同组机器中间不留空间、只首尾留」——首尾由 pad 提供，块内机器由模板自带紧贴。
 // 块间距按「机器净空盒」算，不是块包围盒（模板管道外伸会让 bbox 紧贴但机器隔一个多地基）。
@@ -161,10 +168,15 @@ const pad = 200, gap = 800, aisle = 800;
 //   → b.dx = a.dx + a.inset - b.inset + a.machineW + desired
 const between = (a, b) => {
   const desired = a.step.item === b.step.item ? 0 : gap;
+  // 裸机块（核电等）内多台横向串，块间按整块宽算；模板块按机器净空盒算（管道外伸补偿）
+  if (a.plain) return a.w + desired;
   return a.machineInsetX - b.machineInsetX + a.machineW + desired;
 };
-const bottom = groups.filter((g) => g.bottom).sort((a, b) => a.fluids.localeCompare(b.fluids) || a.step.item.localeCompare(b.step.item));
-const top = groups.filter((g) => !g.bottom);
+const isNuclear = (g) => g.step.machine === 'nuclear-power-plant';
+const bottom = groups.filter((g) => g.bottom && !isNuclear(g)).sort((a, b) => a.fluids.localeCompare(b.fluids) || a.step.item.localeCompare(b.step.item));
+const top = groups.filter((g) => !g.bottom && !isNuclear(g));
+// 核电站单独一档放最顶层，多行排布（体积大、台数多，独占顶层不挤占其它层）
+const nuclear = groups.filter(isNuclear);
 const packRows = (list) => {
   const rows = [];
   let cur = [], maxRight = pad, d = 0; // maxRight=本排已占最右
@@ -197,6 +209,12 @@ const place = (rows, tier, preferTop) => {
 };
 place(packRows(bottom), 0, false);
 place(packRows(top), 1, true);
+// 核电最顶层：所有排放同一层，不限 depth（多行）
+if (nuclear.length) {
+  const rows = packRows(nuclear);
+  const nl = { tier: 2, rows, depth: rows.reduce((n, r) => n + r.d + aisle, 0), base: 0, h: 0 };
+  layers.push(nl);
+}
 
 // 5. 落位 + 搬模板
 let serialNo = 600000;
@@ -219,7 +237,7 @@ for (const layer of layers) {
         // 裸机块：核电站等无模板的机器。按 clocks 逐台摆，带配方/时钟/碎片。
         const objs = [], ents = [], shardsN = [];
         for (let i = 0; i < g.clocks.length; i++) {
-          const m = buildMachine(schema, game, { slug: g.step.machine, recipe: NO_RECIPE.has(g.step.machine) ? null : g.step.recipe, clock: g.clocks[i], position: { x: pos.x + i * (g.w + 100), y: pos.y, z: zTop }, yaw: g.yaw, serial: serial() });
+          const m = buildMachine(schema, game, { slug: g.step.machine, recipe: NO_RECIPE.has(g.step.machine) ? null : g.step.recipe, clock: g.clocks[i], position: { x: pos.x + i * (g.machineW + 100), y: pos.y, z: zTop }, yaw: g.yaw, serial: serial() });
           objs.push(...m.objects);
           ents.push({ objects: m.objects, slug: g.step.machine });
           shardsN.push(m.shards);
