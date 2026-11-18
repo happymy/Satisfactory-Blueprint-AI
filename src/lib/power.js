@@ -74,6 +74,8 @@ export function addPower(schema, { machines, placements, bounds, aisle = 600, se
     wires.push({ objects: [w] });
   };
 
+  // 电线杆必须站在地基上：把落点吸到 8 m 地砖中心（800k+400），否则会悬空在砖缝/砖边
+  const onTile = (v) => Math.round((v - 400) / 800) * 800 + 400;
   // 机器按"层 + 行"分组（layout 已经给了层号/行号），每组杆立在行末走廊里
   const rows = new Map();
   const zOf = (p) => p.baseZ ?? 0;
@@ -94,7 +96,7 @@ export function addPower(schema, { machines, placements, bounds, aisle = 600, se
       const centerX =
         (Math.min(...group.map((x) => x.p.aabb.minX)) + Math.max(...group.map((x) => x.p.aabb.maxX))) / 2;
       const entity = {
-        ...cloneSample(pole, { serial: serial(), position: { x: centerX, y: poleY, z: poleZ } }),
+        ...cloneSample(pole, { serial: serial(), position: { x: onTile(centerX), y: onTile(poleY), z: poleZ } }),
         kind: 'pole',
       };
       poles.push(entity);
@@ -152,7 +154,7 @@ export function addPower(schema, { machines, placements, bounds, aisle = 600, se
             : {
                 ...cloneSample(pole, {
                   serial: serial(),
-                  position: { x: pa.x + (pb.x - pa.x) * t, y: pa.y + (pb.y - pa.y) * t, z: pa.z + (pb.z - pa.z) * t },
+                  position: { x: onTile(pa.x + (pb.x - pa.x) * t), y: onTile(pa.y + (pb.y - pa.y) * t), z: pa.z + (pb.z - pa.z) * t },
                 }),
                 kind: 'pole',
               };
