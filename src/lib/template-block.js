@@ -193,10 +193,17 @@ export function placeTemplate(tpl, { position, yaw = 0, serial, schema, game, st
     if (v.itemReference && v.legacyItemStateActor !== undefined) { v.itemState = { hasValidStruct: false }; delete v.legacyItemStateActor; }
     for (const x of Object.values(v)) normalizeItemState(x);
   };
-  const objs = tpl.objects.map((o) => {
+  // 模板自带的电线杆/电线不搬：它们的落点是模板作者手摆的（非地基格点），搬过来会悬空。
+  // 全部电线杆/电线由 addPower 统一生成（吸附到地基格点、保证不悬空）。
+  const POWER_CLS = /Build_PowerPole|Build_PowerLine/;
+  const objs = [];
+  for (const o of tpl.objects) {
+    if (POWER_CLS.test(o.typePath ?? '')) continue;
     const c = structuredClone(o);
     normalizeItemState(c.properties);
     normalizeItemState(c.specialProperties);
+    // 模板里的接线引用被删的杆会悬空；清空 mWires，由 addPower 重新登记
+    if (c.properties?.mWires?.values) c.properties.mWires.values = [];
     c.instanceName = newName(o.instanceName);
     if (c.parentEntityName) c.parentEntityName = newName(c.parentEntityName);
     rewrite(c);
@@ -214,8 +221,8 @@ export function placeTemplate(tpl, { position, yaw = 0, serial, schema, game, st
       c.transform.translation.z += dz + tpl.zShift;
       if (c.transform.rotation) c.transform.rotation = T.rotateQ(c.transform.rotation);
     }
-    return c;
-  });
+    objs.push(c);
+  }
 
   // 块内机器写配方与时钟/碎片（按 x 排序，前 N-1 台 250%、末台吃余数）
   const rec = step.recipe ? game.recipes[step.recipe] : null;
