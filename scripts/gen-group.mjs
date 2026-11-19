@@ -242,22 +242,17 @@ const packRows = (list, { noGroupSameRow = false } = {}) => {
   return rows;
 };
 const layers = [];
-// 按排数均分到各层：贪心塞满会让尾层只剩 1 排（太空）。游戏不限高，层数多一点、每层体积小一点。
 const place = (rows, tier) => {
   if (!rows.length) return;
-  // 用户要求合并成 3 层（液体1层 + 固体1层 + 顶层1层）——游戏不限高，宁可每层深一点。
-  const nLayers = 1;
-  const perLayer = Math.ceil(rows.length / nLayers);
-  const mine = layers.filter((l) => l.tier === tier);
-  for (let i = 0; i < rows.length; i++) {
-    const li = Math.floor(i / perLayer);
-    if (!mine[li]) { const nl = { tier, rows: [], depth: 0, base: 0, h: 0 }; mine.push(nl); layers.push(nl); }
-    mine[li].rows.push(rows[i]);
-    mine[li].depth += rows[i].d;
-  }
+  const nl = { tier, rows, depth: rows.reduce((n, r) => n + r.d, 0), base: 0, h: 0 };
+  layers.push(nl);
 };
-place(packRows(bottom), 0);
-place(packRows(top), 1);
+// 平衡每层占用：液体排全部留在最底层（沉底规则），固体排平分到两层。
+// 排已在 packRows 里按 size 装箱、同组同行已保证，这里只重新分配整排，不拆组。
+const bottomRows = packRows(bottom), topRows = packRows(top);
+const cut = Math.max(bottomRows.length, Math.ceil((bottomRows.length + topRows.length) / 2));
+place([...bottomRows, ...topRows.slice(0, cut - bottomRows.length)], 0);
+place(topRows.slice(cut - bottomRows.length), 1);
 // 注：不用"省层后处理"——它把稀疏尾层的组逐个塞进前面层任意排，会拆散同组机器。
 // 用户硬要求：同组机器必须在同一行。同 item 的块已在 packRows 里聚合成不可分割的产品块。
 
@@ -394,7 +389,20 @@ for (const [li, layer] of layers.entries()) {
     }
     paintPipe(marker.objects[0], [1, 0, 0]); // 红色
   }
-  // 粒子加速器用模板自带地基对齐，不额外补砖（用户要求）。
+  // 粒子 2×2 两行之间各缺 1 排平台砖（南北 2 地基行距让自带砖不连续）——只补这段缺口，不整层铺。
+  const particleEs = es.filter((g) => g.step.machine === 'particle-accelerator');
+  if (particleEs.length) {
+    const rowYs = [...new Set(particleEs.map((g) => Math.round(g.south)))].sort((a, b) => a - b);
+    const xs = particleEs.flatMap((g) => [g.dx + pad + g.machineMinX, g.dx + pad + g.machineMaxX]);
+    for (let i = 1; i < rowYs.length; i++) {
+      const gap = { minX: Math.min(...xs) - 400, maxX: Math.max(...xs) + 400, minY: rowYs[i - 1] + 1600, maxY: rowYs[i] - 1600 };
+      for (const tile of addFloor(schema, { bounds: gap, base: particleEs[0].baseZ + 600, serial }).tiles) {
+        const p = tile.objects[0].transform.translation;
+        if (ownTilesByLayer[li].has(`${Math.round(p.x)},${Math.round(p.y)}`)) continue;
+        floors.push(tile);
+      }
+    }
+  }
 }
 // 自检用的砖集合：新铺的地板 + 模板自带的地砖（后者被 addFloor 去重跳过，但确实存在）
 const allFloorKeys = new Set(floors.map((f) => { const p = f.objects[0].transform.translation; return `${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)}`; }));
