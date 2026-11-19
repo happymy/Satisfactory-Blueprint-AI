@@ -300,6 +300,7 @@ for (const layer of layers) {
       const pos = { x: g.dx + pad, y: south + pad, z: zTop };
       let r;
       if (g.plain) {
+        g.actualY = pos.y;
         // 裸机块：核电站等无模板的机器。按 clocks 逐台摆，带配方/时钟/碎片。
         const objs = [], ents = [], shardsN = [];
         for (let i = 0; i < g.clocks.length; i++) {
@@ -314,6 +315,12 @@ for (const layer of layers) {
       } else {
         // 补偿机器净空盒探出 bbox 左边的部分，保证机器站在地基内、距红砖 ≥1 地基
         const fixPos = { ...pos, x: pos.x - Math.min(0, g.machineMinX) };
+        // 粒子加速器：不改模板砖、不补砖——只调整摆放 y。该模板自带砖相对机器原点偏移 -1100cm，
+        // 机器原点落在 800k+300 时砖心正好是 800k+400（与 addFloor 生成地基格点一致，南北对齐）。
+        if (g.step.machine === 'particle-accelerator') {
+          fixPos.y = Math.round((pos.y - 300) / 800) * 800 + 300;
+        }
+        g.actualY = fixPos.y;
         r = placeTemplate(g.tpl, { position: fixPos, yaw: g.yaw, serial, schema, game, step: g.step, clocks: g.clocks, broken, settings });
       }
       g.objects = r.objects;
@@ -329,7 +336,7 @@ for (const layer of layers) {
       minY = Math.min(minY, south + pad); maxY = Math.max(maxY, south + pad + g.d);
       placed.push(g);
     }
-    prevMaxY = Math.max(...row.units.map((g) => south + pad + g.machineMaxY));
+    prevMaxY = Math.max(...row.units.map((g) => g.actualY + g.machineMaxY));
   }
   // 层高 = 最高机器 + 4m 净空、取整 8m，再加用户要求的 16m（每层都加）
   layer.h = Math.ceil((maxH + 400) / 800) * 800 + 1600;
@@ -388,20 +395,6 @@ for (const [li, layer] of layers.entries()) {
       if (p.x < mp.x - 1 || (Math.abs(p.x - mp.x) < 1 && p.y < mp.y - 1)) { marker = tile; mp.x = p.x; mp.y = p.y; }
     }
     paintPipe(marker.objects[0], [1, 0, 0]); // 红色
-  }
-  // 粒子 2×2 两行之间各缺 1 排平台砖（南北 2 地基行距让自带砖不连续）——只补这段缺口，不整层铺。
-  const particleEs = es.filter((g) => g.step.machine === 'particle-accelerator');
-  if (particleEs.length) {
-    const rowYs = [...new Set(particleEs.map((g) => Math.round(g.south)))].sort((a, b) => a - b);
-    const xs = particleEs.flatMap((g) => [g.dx + pad + g.machineMinX, g.dx + pad + g.machineMaxX]);
-    for (let i = 1; i < rowYs.length; i++) {
-      const gap = { minX: Math.min(...xs) - 400, maxX: Math.max(...xs) + 400, minY: rowYs[i - 1] + 1600, maxY: rowYs[i] - 1600 };
-      for (const tile of addFloor(schema, { bounds: gap, base: particleEs[0].baseZ + 600, serial }).tiles) {
-        const p = tile.objects[0].transform.translation;
-        if (ownTilesByLayer[li].has(`${Math.round(p.x)},${Math.round(p.y)}`)) continue;
-        floors.push(tile);
-      }
-    }
   }
 }
 // 自检用的砖集合：新铺的地板 + 模板自带的地砖（后者被 addFloor 去重跳过，但确实存在）
