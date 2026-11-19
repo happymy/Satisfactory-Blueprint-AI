@@ -11,6 +11,7 @@ import { assemble, write, verify, buildMachine } from '../src/lib/blueprint.js';
 import { addFloor } from '../src/lib/foundation.js';
 import { addPower } from '../src/lib/power.js';
 import { paintPipe } from '../src/lib/pipe.js';
+import { paintEntryPipes } from '../src/lib/paint-fluids.js';
 import { FLUIDS, MAP_FLUIDS, hasFluidOutput, eatsIntermediateFluid } from '../src/lib/layout-redo.js';
 import { loadTemplate, placeTemplate, turner } from '../src/lib/template-block.js';
 import { makeNormalizer } from '../src/lib/version-normalize.js';
@@ -50,10 +51,10 @@ const TEMPLATES = {
   'constructor-id': ['3 构造器x3.sbp', '3 构造器.sbp'],
   constructor: ['3 构造器x3.sbp', '3 构造器.sbp'],
   assembler: ['4 组装器x3.sbp', '4 组装器.sbp'],
-  manufacturer: ['5 制造器 A.sbp', '5 制造器.sbp'],
+  manufacturer: ['5 制造器 C.sbp', '5 制造器 A.sbp', '5 制造器.sbp'],
   // 精炼厂 C 在入库的重写模板目录（相对 tplDir 的子目录）
   refinery: ['blueprints/重写模板/精炼厂C.sbp', '6 精炼厂 B.sbp', '6 精炼厂.sbp'],
-  blender: ['7 搅拌器 A.sbp', '7 搅拌器.sbp'],
+  blender: ['7 搅拌器 C.sbp', '7 搅拌器 A.sbp', '7 搅拌器.sbp'],
   packager: ['8 灌装机.sbp'],
   'particle-accelerator': ['粒子加速站 可垂直堆叠 5级传送带.sbp'],
   converter: ['激发态光子物质.sbp'],
@@ -155,7 +156,9 @@ for (const s of plan) {
     // 目标朝向：精炼厂/核电端口在 +Y → 180；粒子加速器按用户要求 180；其余 0（输入朝南）
     const targetYaw = /OilRefinery|GeneratorNuclear|HadronCollider/.test(game.machines[s.machine].buildPath) ? 180 : 0;
     const yaw = ((targetYaw - chosen.origYaw + 540) % 360) - 180; // 归一到 (-180,180]
-    const T = yaw ? turner(chosen, yaw) : { w: chosen.w, d: chosen.d, turn: (p) => p };
+    // 始终用 turner（哪怕 yaw=0）：yaw=0 的旧简写对象缺 minX/rotateQ，
+    // placeTemplate 要用 T.minX 算 dx、用 T.rotateQ 转四元数，缺了会算成 NaN。
+    const T = turner(chosen, yaw);
     // 机器净空盒 X 范围（相对旋转后 bbox minX），用于 between 精确对齐机器边界。
     // 精确算法：最终机器原点 = T.turn(模板机器位置)；净空盒角点 = 原点 + rot(原始偏移, 目标yaw)；
     //   相对 bbox = 角点 - T.minX。之前误用 T.turn 转净空盒偏移（多转一次）或居中近似，都不准。
@@ -328,6 +331,8 @@ for (const layer of layers) {
         g.actualY = fixPos.y;
         r = placeTemplate(g.tpl, { position: fixPos, yaw: g.yaw, serial, schema, game, step: g.step, clocks: g.clocks, broken, settings });
       }
+      // 按配方给这一组的管道染色（跟随流的液体）
+      paintEntryPipes(r.objects, game.recipes[g.step.recipe]);
       g.objects = r.objects;
       g.ownTiles = r.ownTiles;
       g.machineEntities = r.machineEntities;

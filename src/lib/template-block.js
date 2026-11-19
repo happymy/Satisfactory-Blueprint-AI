@@ -129,11 +129,15 @@ export function turner(tpl, yaw) {
   const cz = Math.sin(h), cw = Math.cos(h); // 绕 z 的四元数（旋转角 = 2h = yaw）
   const rotateQ = (q) => {
     if (!q) return q;
+    // 整块绕**世界 Z 轴**旋转：q_new = qz * q（左乘）。
+    // 之前用右乘 q * qz（局部轴），对绕 Z 姿态没影响，但对绕 X/Y 姿态的管件
+    // （如搅拌器输出侧十字 q=(0.707,0.707,0,0)）复合结果错——旋转后 yaw 不对、
+    // 少转 90°，和位置的世界旋转不一致。左乘才与 T.turn（世界 Z 旋转）一致。
     return {
-      x: q.x * cw + q.y * cz,
-      y: -q.x * cz + q.y * cw,
-      z: q.z * cw + q.w * cz,
-      w: -q.z * cz + q.w * cw,
+      x: cw * q.x - cz * q.y,
+      y: cw * q.y + cz * q.x,
+      z: cw * q.z + cz * q.w,
+      w: cw * q.w - cz * q.z,
     };
   };
   // 位置旋转必须用完整角度 yaw（cos yaw / sin yaw），和四元数旋转角一致。
