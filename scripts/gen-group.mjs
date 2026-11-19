@@ -12,6 +12,7 @@ import { addFloor } from '../src/lib/foundation.js';
 import { addPower } from '../src/lib/power.js';
 import { paintPipe } from '../src/lib/pipe.js';
 import { paintEntryPipes } from '../src/lib/paint-fluids.js';
+import { findEmptyNetActors } from '../src/lib/prune-empty-nets.js';
 import { FLUIDS, MAP_FLUIDS, hasFluidOutput, eatsIntermediateFluid } from '../src/lib/layout-redo.js';
 import { loadTemplate, placeTemplate, turner } from '../src/lib/template-block.js';
 import { makeNormalizer } from '../src/lib/version-normalize.js';
@@ -285,6 +286,7 @@ if (topGroups.length) {
 let serialNo = 600000;
 const serial = () => serialNo++;
 const placed = [];
+let pruned = 0;
 const broken = [], settings = [];
 const ownTilesByLayer = layers.map(() => new Set());
 let zTop = 0;
@@ -333,6 +335,25 @@ for (const layer of layers) {
       }
       // 按配方给这一组的管道染色（跟随流的液体）
       paintEntryPipes(r.objects, game.recipes[g.step.recipe]);
+      // 删除配方没对应物料的物流链（管/泵/阀门/接头/带子/升降机/分离合并器），保留机器/地基/支架/电线
+      const toDel = findEmptyNetActors(r.objects, game.recipes[g.step.recipe]);
+      if (toDel.size) {
+        // 删 actor 的同时删它的子组件（instanceName 以 "actor." 开头），否则子组件引用被删对象 → 悬空引用
+        r.objects = r.objects.filter((o) => !toDel.has(o.instanceName) && ![...toDel].some((d) => o.instanceName?.startsWith(d + '.')));
+        r.machineEntities = r.machineEntities.filter((e) => !toDel.has(e.objects[0]?.instanceName));
+        // 清理保留对象里指向被删 actor 的引用（否则 verify 报悬空引用）
+        const P = 'Persistent_Level:PersistentLevel.';
+        const clearRefs = (v) => {
+          if (!v || typeof v !== 'object') return;
+          if (typeof v.pathName === 'string' && v.pathName.startsWith(P)) {
+            const ent = P + v.pathName.slice(P.length).split('.')[0];
+            if (toDel.has(ent)) v.pathName = '';
+          }
+          for (const x of Object.values(v)) clearRefs(x);
+        };
+        for (const o of r.objects) { clearRefs(o.properties); clearRefs(o.specialProperties); }
+        pruned += toDel.size;
+      }
       g.objects = r.objects;
       g.ownTiles = r.ownTiles;
       g.machineEntities = r.machineEntities;
@@ -463,7 +484,7 @@ if (process.argv.includes('--dump')) {
 
 console.log(`${name}: ${plan.length} 产品 / ${groups.length} 组 / ${layers.length} 层 → ${Math.round((bounds.maxX - bounds.minX) / 100)}×${Math.round((bounds.maxY - bounds.minY) / 100)} m`);
 for (const [i, l] of layers.entries()) console.log(`  第 ${i} 层 z=${l.base / 100}..${(l.base + l.h) / 100} m / ${l.tier === 0 ? '液体(最底)' : '其余'} / ${l.rows.length} 排`);
-console.log(`  对象 ${back.objects.length} / 地板 ${floors.length} / 电线杆 ${power.poles.length} / 电线 ${power.wires.length}`);
+console.log(`  对象 ${back.objects.length} / 地板 ${floors.length} / 电线杆 ${power.poles.length} / 电线 ${power.wires.length} / 删除空网 ${pruned}`);
 if (issues.length) { console.error(`问题 ${issues.length}:\n  ${issues.slice(0, 15).join('\n  ')}`); process.exit(2); }
 console.log('自检通过');
 fs.mkdirSync(GAME_DIR, { recursive: true });
