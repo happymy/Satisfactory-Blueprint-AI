@@ -261,14 +261,9 @@ place(packRows(top), 1);
 // 注：不用"省层后处理"——它把稀疏尾层的组逐个塞进前面层任意排，会拆散同组机器。
 // 用户硬要求：同组机器必须在同一行。同 item 的块已在 packRows 里聚合成不可分割的产品块。
 
-// 最顶层（核电 + 粒子加速器）：所有排放同一层，不限 depth（多行），按依赖深度排
-// 核电站豁免"同组同行"（体积大、强行同行面积爆炸），按层宽多行排布；粒子加速器仍同行。
+// 最顶层（核电 + 粒子加速器）：都豁免"同组同行"（占地大），统一按层宽装箱、可拆多行、彼此混排。
 if (topGroups.length) {
-  const npp = topGroups.filter((g) => g.step.machine === 'nuclear-power-plant');
-  const others = topGroups.filter((g) => g.step.machine !== 'nuclear-power-plant');
-  const particleRows = packRows(others);
-  const nppRows = packRows(npp, { noGroupSameRow: true });
-  const rows = [...particleRows, ...nppRows];
+  const rows = packRows(topGroups, { noGroupSameRow: true });
   const nl = { tier: 2, rows, depth: rows.reduce((n, r) => n + r.d, 0), base: 0, h: 0 };
   layers.push(nl);
 }
@@ -384,24 +379,7 @@ for (const [li, layer] of layers.entries()) {
     }
     paintPipe(marker.objects[0], [1, 0, 0]); // 红色
   }
-  // 粒子加速器的模板自带平台地砖不够长：4 块拼接后只覆盖到 x≈19600，
-  // 但最后一台粒子 AABB 到 x≈21400，探出平台右边。在平台高度补铺一层，
-  // ownTiles（模板自带砖，按 x,y 去重）跳过已有砖，只补缺口。
-  const particleEs = es.filter((g) => g.step.machine === 'particle-accelerator');
-  if (particleEs.length) {
-    const platformBase = particleEs[0].baseZ + 600; // 机器站在 baseZ+600 的平台顶
-    // 模板自带平台砖只铺了机器净空盒的一行（y 方向），机器深 3~4 格，脚下缺砖。
-    // 按粒子机器真实 AABB 范围补铺，ownTiles(x,y) 去重跳过模板已有砖，只补真正缺的格。
-    // 上一版用整层矩形（minX-900..maxX+900）多铺了一倍多；改成 AABB 范围后只补缺口。
-    const xs = particleEs.flatMap((g) => [g.dx + pad + g.machineMinX, g.dx + pad + g.machineMaxX]);
-    const ys = particleEs.flatMap((g) => [g.south + g.machineMinY, g.south + g.machineMaxY]);
-    const pRect = { minX: Math.min(...xs) - 400, maxX: Math.max(...xs) + 400, minY: Math.min(...ys) - 800, maxY: Math.max(...ys) + 800 };
-    for (const tile of addFloor(schema, { bounds: pRect, base: platformBase, serial }).tiles) {
-      const p = tile.objects[0].transform.translation;
-      if (ownTilesByLayer[li].has(`${Math.round(p.x)},${Math.round(p.y)}`)) continue;
-      floors.push(tile);
-    }
-  }
+  // 粒子加速器用模板自带地基对齐，不额外补砖（用户要求）。
 }
 // 自检用的砖集合：新铺的地板 + 模板自带的地砖（后者被 addFloor 去重跳过，但确实存在）
 const allFloorKeys = new Set(floors.map((f) => { const p = f.objects[0].transform.translation; return `${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)}`; }));
