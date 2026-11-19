@@ -1,8 +1,9 @@
 // 管道按流的液体染色（2026-11-19 用户需求）。颜色跟随介质，同种液体全图一致。
-// 双色（电离燃油白黄相间、火箭燃料红黄相间）用游戏双色样式——待用户提供样本后补。
+// 判定方式复用 ports.js 的 pipeNets()：每张管网按它连到的机器管口定 dir(in/out)/index，
+// 再按配方的 in/out 第 index 个液体取色。配方这一侧没有液体（如纯固体输出）→ 整张网不染。
 import { paintPipe } from './pipe.js';
+import { pipeNets } from './ports.js';
 
-const SWATCH_CUSTOM = '/Game/FactoryGame/Buildable/-Shared/Customization/Swatches/SwatchDesc_Custom.SwatchDesc_Custom_C';
 // 用户给的描述 → 标准 RGB（0~1，线性色）
 export const FLUID_COLOR = {
   'water':               { name: '天蓝',   rgb: [0.20, 0.65, 0.95] },
@@ -13,95 +14,54 @@ export const FLUID_COLOR = {
   'fuel':                { name: '橘',     rgb: [1.00, 0.55, 0.10] },
   'liquid-biofuel':      { name: '绿',     rgb: [0.20, 0.85, 0.25] },
   'turbofuel':           { name: '红',     rgb: [0.95, 0.15, 0.15] },
-  'ionized-fuel':        { name: '白黄相间', rgb: [0.98, 0.98, 0.80], pair: [0.98, 0.98, 0.80, 0.95, 0.85, 0.15] }, // TODO 双色样本
-  'rocket-fuel':         { name: '红黄相间', rgb: [0.95, 0.20, 0.10], pair: [0.95, 0.15, 0.10, 0.98, 0.85, 0.10] }, // TODO 双色样本
+  'ionized-fuel':        { name: '白黄相间', rgb: [0.98, 0.98, 0.80], pair: [0.98, 0.98, 0.80, 0.95, 0.85, 0.15] },
+  'rocket-fuel':         { name: '红黄相间', rgb: [0.95, 0.20, 0.10], pair: [0.95, 0.15, 0.10, 0.98, 0.85, 0.10] },
   'excited-photonic-matter': { name: '青',  rgb: [0.10, 0.90, 0.90] },
   'dark-matter-residue': { name: '粉',     rgb: [0.95, 0.35, 0.70] },
   'crude-oil':           { name: '黑',     rgb: [0.08, 0.08, 0.08] },
   'nitrogen-gas':        { name: '银',     rgb: [0.75, 0.78, 0.82] },
 };
-// 兼容旧名
 FLUID_COLOR['liquid-turbofuel'] = FLUID_COLOR['turbofuel'];
 
 /**
- * 给一组（one entry，已解析成对象）里的所有管道染色。
- * @param {object[]} objects 该组的所有蓝图对象（含机器 actor、管件、管道、组件）
- * @param {object} recipe game.json 的配方 {in:{item:qty}, out:{item:qty}}
- * @returns {number} 染色的管道数
+ * 给一组里的所有管道染色。
+ * 每张管网用 pipeNets 判定 dir/index：连到 PipeInputFactory 的是进液网、PipeOutputFactory 是出液网。
+ * 液体 = 配方 in/out 里 FLUID_COLOR 的第 index 个；该侧没有液体就不染（保持默认色）。
+ * 同一张网里的管（含经接头/泵串联的）染同一种色。
+ * @returns 染色管道数
  */
 export function paintEntryPipes(objects, recipe) {
   if (!recipe) return 0;
   const inFluids = Object.keys(recipe.in || {}).filter((k) => FLUID_COLOR[k]);
   const outFluids = Object.keys(recipe.out || {}).filter((k) => FLUID_COLOR[k]);
-  // 管网判定：管道通过 FGPipeConnectionComponent 的 mConnectedComponent 连成网，
-  // 网里若含机器管口 FGPipeConnectionFactory(PipeInput*/PipeOutput*) 则定进/出与口序号。
-  // 简化：按组里所有液体口统计——若只有一种进液/一种出液，直接对应；
-  // 多液体按 PipeInputFactory 序号对应 inFluids 顺序（待样本验证）。
   const pipes = objects.filter((o) => /^Build_Pipeline(MK2)?_C$/.test((o.typePath || '').split('.').pop() || ''));
   if (!pipes.length) return 0;
 
-  // 找管口序号 → 液体
-  const factories = objects.filter((o) => /FGPipeConnectionFactory/.test(o.typePath || ''));
-  const portFluid = new Map(); // 端口组件 instanceName → fluid
-  const inByIndex = inFluids, outByIndex = outFluids;
-  for (const f of factories) {
-    const name = (f.instanceName || '').split('.').pop();
-    const isOut = /^PipeOutput/i.test(name);
-    const digits = name.match(/(\d+)$/);
-    const idx = digits ? Number(digits[1]) : 0;
-    const fluid = isOut ? outByIndex[idx] : inByIndex[idx];
-    if (fluid) portFluid.set(f.instanceName, fluid);
-  }
+  // 管道组件 → 管道 actor
+  const pipeCompHost = new Map();
+  for (const p of pipes) for (const c of objects)
+    if (c.instanceName?.startsWith(p.instanceName + '.') && /FGPipeConnection/.test(c.typePath || ''))
+      pipeCompHost.set(c.instanceName, p.instanceName);
 
-  // 从每个管道出发，沿 mConnectedComponent 连通分量找它属于哪个机器管口
-  const comps = new Map(); // compName → set of neighbors
-  const compHost = new Map(); // compName → host actor instanceName
-  for (const o of objects) {
-    if (!/FGPipeConnection/.test(o.typePath || '')) continue;
-    const n = o.instanceName;
-    compHost.set(n, o.parentEntityName || n.split('.')[0]);
-    const r = o.properties?.mConnectedComponent?.value?.pathName;
-    if (!comps.has(n)) comps.set(n, new Set());
-    if (r) { comps.get(n).add(r); if (!comps.has(r)) comps.set(r, new Set()); comps.get(r).add(n); }
-  }
-  // 同一个物件（泵/交汇/机器/管道）的多个口属于同一张网，必须合并，
-  // 否则 BFS 断在交汇/泵上（管→交汇→泵→机器口 这条链走不通）。
-  const byHost = new Map();
-  for (const [comp, host] of compHost) {
-    if (!byHost.has(host)) byHost.set(host, []);
-    byHost.get(host).push(comp);
-  }
-  for (const list of byHost.values()) {
-    for (let i = 1; i < list.length; i++) {
-      const a = list[0], b = list[i];
-      if (!comps.has(a)) comps.set(a, new Set());
-      if (!comps.has(b)) comps.set(b, new Set());
-      comps.get(a).add(b);
-      comps.get(b).add(a);
-    }
-  }
-  // BFS 每个管道口 → 找到连通的机器管口 → 取液体
-  const fluidOfComp = new Map(); // compName → fluid（缓存）
-  const resolveFluid = (start, seen = new Set()) => {
-    if (seen.has(start)) return null;
-    seen.add(start);
-    if (portFluid.has(start)) return portFluid.get(start);
-    if (fluidOfComp.has(start)) return fluidOfComp.get(start);
-    for (const nb of comps.get(start) || []) {
-      const f = resolveFluid(nb, seen);
-      if (f) { fluidOfComp.set(start, f); return f; }
-    }
-    return null;
-  };
+  // 用 pipeNets 的网判定（它已做连通合并 + 按机器管口定 dir/index）
+  const nets = pipeNets(objects);
   let painted = 0;
-  for (const pipe of pipes) {
-    const compNames = [...compHost.keys()].filter((c) => c.startsWith(pipe.instanceName + '.'));
-    let fluid = null;
-    for (const c of compNames) { fluid = resolveFluid(c); if (fluid) break; }
-    if (!fluid || !FLUID_COLOR[fluid]) continue;
+  for (const net of nets) {
+    const list = net.dir === 'out' ? outFluids : inFluids;
+    const fluid = net.dir === 'either' ? null : list[net.index];
+    if (!fluid || !FLUID_COLOR[fluid]) continue; // 这一侧配方没有液体 → 整张网不染
     const info = FLUID_COLOR[fluid];
-    paintPipe(pipe, info.rgb, info.pair);
-    painted++;
+    // 这张网里的管道：组件在 net.comps 里的
+    const netComps = new Set(net.comps.map((c) => c.instanceName));
+    const done = new Set();
+    for (const [comp, actor] of pipeCompHost) {
+      if (!netComps.has(comp) || done.has(actor)) continue;
+      const pipe = pipes.find((p) => p.instanceName === actor);
+      if (!pipe) continue;
+      paintPipe(pipe, info.rgb, info.pair);
+      done.add(actor);
+      painted++;
+    }
   }
   return painted;
 }
