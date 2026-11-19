@@ -137,7 +137,10 @@ for (const s of plan) {
       while (placedN < n) {
         const k = Math.min(perRow, n - placedN);
         const w = k * cw + (k - 1) * 100;
-        groups.push({ step: s, plain: true, count: k, w, d: cd, machineW: cw, machineMinX: 0, machineMaxX: w, topZ: h, clocks: clocks.slice(used + placedN, used + placedN + k), yaw: /GeneratorNuclear/.test(game.machines[s.machine].buildPath) ? 180 : 0, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
+        const nukeYaw = /GeneratorNuclear/.test(game.machines[s.machine].buildPath) ? 180 : 0;
+        // 净空盒相对机器原点的 X 偏移：yaw=180 时 minX=-max.x、maxX=-min.x
+        const boxMinX = nukeYaw === 180 ? -c.max.x * 100 : c.min.x * 100;
+        groups.push({ step: s, plain: true, count: k, w, d: cd, machineW: cw, machineMinX: boxMinX, machineMaxX: boxMinX + cw, topZ: h, clocks: clocks.slice(used + placedN, used + placedN + k), yaw: nukeYaw, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
         placedN += k;
       }
       used += n;
@@ -282,20 +285,25 @@ for (const layer of layers) {
   for (const row of layer.rows) {
     const south = y;
     for (const g of row.units) {
-      const pos = { x: g.dx, y: south + pad, z: zTop };
+      // 整组右移 pad：让机器 AABB（净空盒补偿后）落在红砖右边恰好 1 地基，不贴染色列。
+      const pos = { x: g.dx + pad, y: south + pad, z: zTop };
       let r;
       if (g.plain) {
         // 裸机块：核电站等无模板的机器。按 clocks 逐台摆，带配方/时钟/碎片。
         const objs = [], ents = [], shardsN = [];
         for (let i = 0; i < g.clocks.length; i++) {
-          const m = buildMachine(schema, game, { slug: g.step.machine, recipe: NO_RECIPE.has(g.step.machine) ? null : g.step.recipe, clock: g.clocks[i], position: { x: pos.x + i * (g.machineW + 100), y: pos.y, z: zTop }, yaw: g.yaw, serial: serial() });
+          // 补偿净空盒负偏移：让机器 AABB minX 落在 pos.x（地基内），不探出左边界。
+          const mx = pos.x - g.machineMinX + i * (g.machineW + 100);
+          const m = buildMachine(schema, game, { slug: g.step.machine, recipe: NO_RECIPE.has(g.step.machine) ? null : g.step.recipe, clock: g.clocks[i], position: { x: mx, y: pos.y, z: zTop }, yaw: g.yaw, serial: serial() });
           objs.push(...m.objects);
           ents.push({ objects: m.objects, slug: g.step.machine });
           shardsN.push(m.shards);
         }
         r = { objects: objs, ownTiles: [], machineEntities: ents, shards: shardsN };
       } else {
-        r = placeTemplate(g.tpl, { position: pos, yaw: g.yaw, serial, schema, game, step: g.step, clocks: g.clocks, broken, settings });
+        // 补偿机器净空盒探出 bbox 左边的部分，保证机器站在地基内、距红砖 ≥1 地基
+        const fixPos = { ...pos, x: pos.x - Math.min(0, g.machineMinX) };
+        r = placeTemplate(g.tpl, { position: fixPos, yaw: g.yaw, serial, schema, game, step: g.step, clocks: g.clocks, broken, settings });
       }
       g.objects = r.objects;
       g.ownTiles = r.ownTiles;
@@ -369,6 +377,24 @@ for (const [li, layer] of layers.entries()) {
       if (p.x < mp.x - 1 || (Math.abs(p.x - mp.x) < 1 && p.y < mp.y - 1)) { marker = tile; mp.x = p.x; mp.y = p.y; }
     }
     paintPipe(marker.objects[0], [1, 0, 0]); // 红色
+  }
+  // 粒子加速器的模板自带平台地砖不够长：4 块拼接后只覆盖到 x≈19600，
+  // 但最后一台粒子 AABB 到 x≈21400，探出平台右边。在平台高度补铺一层，
+  // ownTiles（模板自带砖，按 x,y 去重）跳过已有砖，只补缺口。
+  const particleEs = es.filter((g) => g.step.machine === 'particle-accelerator');
+  if (particleEs.length) {
+    const platformBase = particleEs[0].baseZ + 600; // 机器站在 baseZ+600 的平台顶
+    const pRect = {
+      minX: Math.min(...particleEs.map((g) => g.dx)) - MARGIN_X,
+      minY: Math.min(...particleEs.map((g) => g.south)) - 2400,
+      maxX: Math.max(...particleEs.map((g) => g.dx + g.w)) + MARGIN_X,
+      maxY: Math.max(...particleEs.map((g) => g.south + g.d)) + 2400,
+    };
+    for (const tile of addFloor(schema, { bounds: pRect, base: platformBase, serial }).tiles) {
+      const p = tile.objects[0].transform.translation;
+      if (ownTilesByLayer[li].has(`${Math.round(p.x)},${Math.round(p.y)}`)) continue;
+      floors.push(tile);
+    }
   }
 }
 // 自检用的砖集合：新铺的地板 + 模板自带的地砖（后者被 addFloor 去重跳过，但确实存在）
