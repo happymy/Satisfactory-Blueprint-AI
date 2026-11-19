@@ -263,7 +263,22 @@ place(packRows(top), 1);
 
 // 最顶层（核电 + 粒子加速器）：都豁免"同组同行"（占地大），统一按层宽装箱、可拆多行、彼此混排。
 if (topGroups.length) {
-  const rows = packRows(topGroups, { noGroupSameRow: true });
+  const npp = topGroups.filter((g) => g.step.machine === 'nuclear-power-plant');
+  const particles = topGroups.filter((g) => g.step.machine === 'particle-accelerator');
+  const rows = [];
+  // 粒子加速器 2×2：每 2 台并排一行（同 item 净空盒紧贴、自带砖拼成一片），共 2 行。
+  for (let i = 0; i < particles.length; i += 2) {
+    const pair = particles.slice(i, i + 2);
+    const units = [];
+    let dx = pad;
+    for (const g of pair) {
+      if (units.length) dx += between(units.at(-1), g);
+      units.push({ ...g, dx });
+    }
+    rows.push({ units, w: Math.max(...units.map((u) => u.dx + u.w)), d: Math.max(...units.map((u) => u.d)) });
+  }
+  // 核电仍豁免同组同行、按层宽多行排布
+  rows.push(...packRows(npp, { noGroupSameRow: true }));
   const nl = { tier: 2, rows, depth: rows.reduce((n, r) => n + r.d, 0), base: 0, h: 0 };
   layers.push(nl);
 }
