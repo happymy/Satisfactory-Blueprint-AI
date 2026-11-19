@@ -61,7 +61,7 @@ export const FLUID_RGB = {
 const paint = (actor, item) => FLUID_RGB[item] && paintPipe(actor, FLUID_RGB[item]);
 
 /** 给一根管子刷成指定 RGB（Custom 色卡）。骨架蓝图里按小蓝图分块上色用。 */
-export function paintPipe(actor, rgb) {
+export function paintPipe(actor, rgb, pair) {
   actor.properties.mCustomizationData = {
     type: 'StructProperty',
     name: 'mCustomizationData',
