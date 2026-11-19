@@ -479,6 +479,11 @@ function buildBelt(schema, sample, { path, serial }) {
       node.arrive,
     ),
   );
+  // 游戏 1.2.6 的带子视觉创建(GetBeltSourceSplinesOrdered)要求 mCustomizationData，
+  // schema 带子样本缺这个字段 → 建造时崩(TArray resize 2^31)。从真实样本深拷贝补上。
+  if (!actor.properties.mCustomizationData && schema.beltCustomization) {
+    actor.properties.mCustomizationData = structuredClone(schema.beltCustomization);
+  }
 
   const level = Number(className.match(/Mk(\d+)/)?.[1] ?? 0);
   return {

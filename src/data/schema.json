@@ -14875,5 +14875,35 @@
    "components": []
   },
   "source": "1 冶炼器x5 L3.sbp"
+ },
+ "beltCustomization": {
+ "type": "StructProperty",
+ "name": "mCustomizationData",
+ "propertyTagType": {
+  "name": "StructProperty",
+  "children": [
+   {
+    "name": "FactoryCustomizationData",
+    "children": []
+   }
+  ]
+ },
+ "value": {
+  "type": "FactoryCustomizationData",
+  "properties": {
+   "SwatchDesc": {
+    "type": "ObjectProperty",
+    "name": "SwatchDesc",
+    "propertyTagType": {
+     "name": "ObjectProperty",
+     "children": []
+    },
+    "value": {
+     "levelName": "",
+     "pathName": "/Game/FactoryGame/Buildable/-Shared/Customization/Swatches/SwatchDesc_Slot0.SwatchDesc_Slot0_C"
+    }
+   }
+  }
  }
+}
 }
