@@ -37,4 +37,4 @@
 - 生成后自检不通过就不写文件。
 - **2026-11-19 补充核对结论**：运力按配方算单机每路 0 超限（最高100%）、组总流量 0 超限（最高75%，核电裸机块无带除外）；同种液体相邻——11个 mustBottom 工段全在层0，除 water（地图液体豁免）外同种液体同行或相邻行；配方/时钟/碎片/配方×机型/同组不换行全对。未自动校验：四周走廊、气/液管泵的实际管路、大块空洞、依赖拓扑序。
 - **步骤2 组内布线已重生成（2026-11-19）**：`node scripts/gen-wire.mjs tmp/gen/group-nuke.sbp tmp/group-nuke-layout.json`（必须显式传当前布局与 dump，默认读 demo 旧布局）。48 对 / 137 条连线（带90/管50）、对象 9492→9912，规格核对全通过、新连线端口 0 错位；直线连接固有 13 处交叉 / 104 处并排侵占待游戏确认。demo 组内布线蓝图已与当前布局对应。
-- **游戏1.2.6建造崩溃修复（2026-11-19）**：布局版能建、布线版崩在 `GetBeltSourceSplinesOrdered()`（TArray resize 2³¹）。根因是新造带子缺 `mCustomizationData`（schema 带子样本只含 mSplineData+mBuiltWithRecipe，1.2.6 视觉创建强制读 customization）。修法：从 v36 模板真实带子提取 customization 存 `schema.beltCustomization`，`buildBelt()` 补齐（90根全有）。**schema 带子样本必须带此字段，否则布线蓝图建造即崩**。
+- **游戏1.2.6建造崩溃（2026-11-19，已解决但根因未定）**：布线版崩在 `GetBeltSourceSplinesOrdered()`（TArray resize 2³¹），布局版能建。我们补了新带子的 `mCustomizationData`（schema 带子样本原本缺，从 v36 模板真实带子提取存 `schema.beltCustomization`，90根全补齐）；**但真正让其不崩的是用户更新了 Regionator mod（ficsit.app/mod/Regionator，涉及大型蓝图建造）**——开不开 mod 都崩过、更新该 mod 后恢复。两者哪个起决定作用不确定（可能 mod 是主因），补字段本身无害（1.2.6 真实带子都有此字段）故保留。不要再断言"缺字段必崩"。
