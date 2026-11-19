@@ -23,7 +23,7 @@ const csvFile = process.argv[2];
 if (!csvFile) { console.error('用法: node scripts/gen-group.mjs <CSV> [--name group] [--tpl-dir 目录] [--size 160]'); process.exit(1); }
 const name = argOf('name', 'group');
 const tplDir = argOf('tpl-dir', 'blueprints/satble test2');
-const size = Math.round(Number(argOf('size', '160')) * 100);
+const size = Math.round(Number(argOf('size', '120')) * 100);
 const pad = 200; // 组四周留白（cm/边）
 const GAME_DIR = argOf('dir', 'C:\\Users\\GAME\\AppData\\Local\\FactoryGame\\Saved\\SaveGames\\blueprints\\satble test2');
 
@@ -138,9 +138,10 @@ for (const s of plan) {
         const k = Math.min(perRow, n - placedN);
         const w = k * cw + (k - 1) * 100;
         const nukeYaw = /GeneratorNuclear/.test(game.machines[s.machine].buildPath) ? 180 : 0;
-        // 净空盒相对机器原点的 X 偏移：yaw=180 时 minX=-max.x、maxX=-min.x
+        // 净空盒相对机器原点的偏移：yaw=180 时 min=-max、max=-min
         const boxMinX = nukeYaw === 180 ? -c.max.x * 100 : c.min.x * 100;
-        groups.push({ step: s, plain: true, count: k, w, d: cd, machineW: cw, machineMinX: boxMinX, machineMaxX: boxMinX + cw, topZ: h, clocks: clocks.slice(used + placedN, used + placedN + k), yaw: nukeYaw, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
+        const boxMinY = nukeYaw === 180 ? -c.max.y * 100 : c.min.y * 100;
+        groups.push({ step: s, plain: true, count: k, w, d: cd, machineW: cw, machineMinX: boxMinX, machineMaxX: boxMinX + cw, machineMinY: boxMinY, machineMaxY: boxMinY + cd, topZ: h, clocks: clocks.slice(used + placedN, used + placedN + k), yaw: nukeYaw, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
         placedN += k;
       }
       used += n;
@@ -159,21 +160,26 @@ for (const s of plan) {
     // 精确算法：最终机器原点 = T.turn(模板机器位置)；净空盒角点 = 原点 + rot(原始偏移, 目标yaw)；
     //   相对 bbox = 角点 - T.minX。之前误用 T.turn 转净空盒偏移（多转一次）或居中近似，都不准。
     const cl = game.machines[s.machine].clearance;
-    const mxs = [];
+    const mxs = [], mys = [];
     const h = (targetYaw * Math.PI) / 180;
     const cs = Math.cos(h), sn = Math.sin(h);
+    const firstRot = T.turn(chosen.firstPos); // 下对齐参照：placeTemplate 把这台机器原点放在 position.y
     for (const o of chosen.objects) {
       if (!o.transform || !(o.typePath ?? '').endsWith(`.${machineClass(s.machine)}`)) continue;
       const finalOrigin = T.turn(o.transform.translation);
       for (const cx of [cl.min.x * 100, cl.max.x * 100]) for (const cy of [cl.min.y * 100, cl.max.y * 100]) {
         const rx = cx * cs - cy * sn; // 净空盒偏移按目标 yaw 旋转（targetYaw 0/180 不交换）
-        mxs.push(finalOrigin.x + rx - T.minX);
+        const ry = cx * sn + cy * cs;
+        mxs.push(finalOrigin.x + rx - T.minX); // X 相对 bbox（between 用）
+        mys.push(finalOrigin.y + ry - firstRot.y); // Y 相对机器原点（g.south 基准，行间距/地基用）
       }
     }
     const machineMinX = mxs.length ? Math.min(...mxs) : 0;
     const machineMaxX = mxs.length ? Math.max(...mxs) : T.w;
+    const machineMinY = mys.length ? Math.min(...mys) : 0;
+    const machineMaxY = mys.length ? Math.max(...mys) : T.d;
     const machineW = machineMaxX - machineMinX;
-    groups.push({ step: s, tpl: chosen, w: T.w, d: T.d, machineW, machineMinX, machineMaxX, topZ: chosen.topZ, clocks: gClocks, yaw, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
+    groups.push({ step: s, tpl: chosen, w: T.w, d: T.d, machineW, machineMinX, machineMaxX, machineMinY, machineMaxY, topZ: chosen.topZ, clocks: gClocks, yaw, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
   }
 }
 if (problems.length) { console.warn('分组提示:', problems.slice(0, 10)); }
@@ -236,21 +242,22 @@ const packRows = (list, { noGroupSameRow = false } = {}) => {
   return rows;
 };
 const layers = [];
-const place = (rows, tier, preferTop) => {
-  for (const row of rows) {
-    let target = null;
-    if (preferTop && layers.length && layers.at(-1).tier === tier) target = layers.at(-1);
-    else for (let i = layers.length - 1; i >= 0; i--) if (layers[i].tier === tier) { target = layers[i]; break; }
-    // 固体档(tier1)全部塞进一层——用户要求核电下面那层不要空，层2并入层1。
-    // 液体档(tier0)仍按 size*1.4 分层（避免底层过深）。
-    const depthLimit = tier === 1 ? Infinity : size * 1.4;
-    const nextDepth = (target?.depth ?? 0) + row.d + (target ? aisle : 0);
-    if (!target || nextDepth > depthLimit) { const nl = { tier, rows: [], depth: 0, base: 0, h: 0 }; nl.rows.push(row); nl.depth = row.d; layers.push(nl); }
-    else { target.rows.push(row); target.depth = nextDepth; }
+// 按排数均分到各层：贪心塞满会让尾层只剩 1 排（太空）。游戏不限高，层数多一点、每层体积小一点。
+const place = (rows, tier) => {
+  if (!rows.length) return;
+  const totalDepth = rows.reduce((n, r) => n + r.d, 0);
+  const nLayers = Math.max(1, Math.ceil(totalDepth / (size * 1.4)));
+  const perLayer = Math.ceil(rows.length / nLayers);
+  const mine = layers.filter((l) => l.tier === tier);
+  for (let i = 0; i < rows.length; i++) {
+    const li = Math.floor(i / perLayer);
+    if (!mine[li]) { const nl = { tier, rows: [], depth: 0, base: 0, h: 0 }; mine.push(nl); layers.push(nl); }
+    mine[li].rows.push(rows[i]);
+    mine[li].depth += rows[i].d;
   }
 };
-place(packRows(bottom), 0, false);
-place(packRows(top), 1, true);
+place(packRows(bottom), 0);
+place(packRows(top), 1);
 // 注：不用"省层后处理"——它把稀疏尾层的组逐个塞进前面层任意排，会拆散同组机器。
 // 用户硬要求：同组机器必须在同一行。同 item 的块已在 packRows 里聚合成不可分割的产品块。
 
@@ -261,12 +268,8 @@ if (topGroups.length) {
   const others = topGroups.filter((g) => g.step.machine !== 'nuclear-power-plant');
   const particleRows = packRows(others);
   const nppRows = packRows(npp, { noGroupSameRow: true });
-  // 粒子加速器与核电站之间留 2 地基（1600cm），避免输出口贴太近
-  // gapBefore 加在该行「之后」的 y 增量上，所以要加在粒子最后一行（核电行之前）。
-  // 实测 gapBefore=500 → 核电真实 AABB 间距约 2 地基（用户要求行间距 ≤2、尽量 1 地基）。
-  if (particleRows.length && nppRows.length) particleRows.at(-1).gapBefore = 500;
   const rows = [...particleRows, ...nppRows];
-  const nl = { tier: 2, rows, depth: rows.reduce((n, r) => n + r.d + aisle + (r.gapBefore ?? 0), 0), base: 0, h: 0 };
+  const nl = { tier: 2, rows, depth: rows.reduce((n, r) => n + r.d, 0), base: 0, h: 0 };
   layers.push(nl);
 }
 
@@ -281,9 +284,12 @@ let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
 for (const layer of layers) {
   layer.base = zTop;
   let maxH = 0;
-  let y = 0;
+  // 北侧（红砖方向，y 小的一侧）行间距精确 2 地基：本行机器 AABB 北边界 = 上一行 AABB 南边界 + 1600。
+  // pos.y=south+pad 是机器原点基准；机器 AABB = 原点 + machineMinY/machineMaxY（净空盒相对原点）。
+  let prevMaxY = null;
   for (const row of layer.rows) {
-    const south = y;
+    const rowMinY = Math.min(...row.units.map((g) => g.machineMinY));
+    const south = prevMaxY === null ? 0 : prevMaxY + 2 * 800 - pad - rowMinY;
     for (const g of row.units) {
       // 整组右移 pad：让机器 AABB（净空盒补偿后）落在红砖右边恰好 1 地基，不贴染色列。
       const pos = { x: g.dx + pad, y: south + pad, z: zTop };
@@ -318,7 +324,7 @@ for (const layer of layers) {
       minY = Math.min(minY, south + pad); maxY = Math.max(maxY, south + pad + g.d);
       placed.push(g);
     }
-    y += row.d + aisle + (row.gapBefore ?? 0);
+    prevMaxY = Math.max(...row.units.map((g) => south + pad + g.machineMaxY));
   }
   // 层高 = 最高机器 + 4m 净空、取整 8m，再加用户要求的 16m（每层都加）
   layer.h = Math.ceil((maxH + 400) / 800) * 800 + 1600;
@@ -384,12 +390,12 @@ for (const [li, layer] of layers.entries()) {
   const particleEs = es.filter((g) => g.step.machine === 'particle-accelerator');
   if (particleEs.length) {
     const platformBase = particleEs[0].baseZ + 600; // 机器站在 baseZ+600 的平台顶
-    const pRect = {
-      minX: Math.min(...particleEs.map((g) => g.dx)) - MARGIN_X,
-      minY: Math.min(...particleEs.map((g) => g.south)) - 2400,
-      maxX: Math.max(...particleEs.map((g) => g.dx + g.w)) + MARGIN_X,
-      maxY: Math.max(...particleEs.map((g) => g.south + g.d)) + 2400,
-    };
+    // 模板自带平台砖只铺了机器净空盒的一行（y 方向），机器深 3~4 格，脚下缺砖。
+    // 按粒子机器真实 AABB 范围补铺，ownTiles(x,y) 去重跳过模板已有砖，只补真正缺的格。
+    // 上一版用整层矩形（minX-900..maxX+900）多铺了一倍多；改成 AABB 范围后只补缺口。
+    const xs = particleEs.flatMap((g) => [g.dx + pad + g.machineMinX, g.dx + pad + g.machineMaxX]);
+    const ys = particleEs.flatMap((g) => [g.south + g.machineMinY, g.south + g.machineMaxY]);
+    const pRect = { minX: Math.min(...xs) - 400, maxX: Math.max(...xs) + 400, minY: Math.min(...ys) - 800, maxY: Math.max(...ys) + 800 };
     for (const tile of addFloor(schema, { bounds: pRect, base: platformBase, serial }).tiles) {
       const p = tile.objects[0].transform.translation;
       if (ownTilesByLayer[li].has(`${Math.round(p.x)},${Math.round(p.y)}`)) continue;
