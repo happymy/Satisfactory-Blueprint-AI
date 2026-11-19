@@ -297,7 +297,11 @@ for (const layer of layers) {
     const south = prevMaxY === null ? 0 : prevMaxY + 2 * 800 - pad - rowMinY;
     for (const g of row.units) {
       // 整组右移 pad：让机器 AABB（净空盒补偿后）落在红砖右边恰好 1 地基，不贴染色列。
-      const pos = { x: g.dx + pad, y: south + pad, z: zTop };
+      // §1 落点吸到 1m(100cm) 网格：净空盒算出的 south 可能带小数，这里向下吸附——
+      // 用 round 会把北侧行距从 2.00 推到 2.06 地基（超 2 上限），floor 得到 1.94 仍合规。
+      // y 向下吸附到 100cm：净空盒算出的 south 可能带小数（§1）。x 不吸附——
+      // 模板块内部机器相对砖有小数偏移，吸附块起点无法消除 x 非整百，反而会挤掉组间距造成机器重叠。
+      const pos = { x: g.dx + pad, y: Math.floor((south + pad) / 100) * 100, z: zTop };
       let r;
       if (g.plain) {
         g.actualY = pos.y;
