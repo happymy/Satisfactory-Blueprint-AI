@@ -245,8 +245,8 @@ const layers = [];
 // 按排数均分到各层：贪心塞满会让尾层只剩 1 排（太空）。游戏不限高，层数多一点、每层体积小一点。
 const place = (rows, tier) => {
   if (!rows.length) return;
-  const totalDepth = rows.reduce((n, r) => n + r.d, 0);
-  const nLayers = Math.max(1, Math.ceil(totalDepth / (size * 1.4)));
+  // 用户要求合并成 3 层（液体1层 + 固体1层 + 顶层1层）——游戏不限高，宁可每层深一点。
+  const nLayers = 1;
   const perLayer = Math.ceil(rows.length / nLayers);
   const mine = layers.filter((l) => l.tier === tier);
   for (let i = 0; i < rows.length; i++) {
