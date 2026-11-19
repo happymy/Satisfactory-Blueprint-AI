@@ -60,8 +60,20 @@ export const FLUID_RGB = {
 
 const paint = (actor, item) => FLUID_RGB[item] && paintPipe(actor, FLUID_RGB[item]);
 
-/** 给一根管子刷成指定 RGB（Custom 色卡）。骨架蓝图里按小蓝图分块上色用。 */
+/** 给一根管子刷成指定 RGB（Custom 色卡）。pair=[r,g,b,r,g,b] 时写 Primary+Secondary 双色。 */
 export function paintPipe(actor, rgb, pair) {
+  const colorSlot = (name, c) => ({
+    type: 'StructProperty',
+    name,
+    propertyTagType: {
+      name: 'StructProperty',
+      children: [{ name: 'LinearColor', children: [{ name: '/Script/CoreUObject', children: [] }] }],
+    },
+    flags: 8,
+    value: { r: c[0], g: c[1], b: c[2], a: 1 },
+  });
+  const props = { PrimaryColor: colorSlot('PrimaryColor', rgb) };
+  if (pair && pair.length >= 6) props.SecondaryColor = colorSlot('SecondaryColor', pair.slice(3, 6));
   actor.properties.mCustomizationData = {
     type: 'StructProperty',
     name: 'mCustomizationData',
@@ -87,21 +99,7 @@ export function paintPipe(actor, rgb, pair) {
               { name: 'FactoryCustomizationColorSlot', children: [{ name: '/Script/FactoryGame', children: [] }] },
             ],
           },
-          value: {
-            type: 'FactoryCustomizationColorSlot',
-            properties: {
-              PrimaryColor: {
-                type: 'StructProperty',
-                name: 'PrimaryColor',
-                propertyTagType: {
-                  name: 'StructProperty',
-                  children: [{ name: 'LinearColor', children: [{ name: '/Script/CoreUObject', children: [] }] }],
-                },
-                flags: 8,
-                value: { r: rgb[0], g: rgb[1], b: rgb[2], a: 1 },
-              },
-            },
-          },
+          value: { type: 'FactoryCustomizationColorSlot', properties: props },
         },
       },
     },
