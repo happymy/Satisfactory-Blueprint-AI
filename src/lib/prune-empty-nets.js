@@ -30,13 +30,15 @@ export function findEmptyNetActors(objects, recipe) {
   };
 
   // ---- 液体网：用 pipeNets 判定 ----
+  // 与固体同理：管口数字编号不一定等于配方产物数组索引，只要配方这一侧有任意液体就保留。
   const inF = Object.keys(recipe.in || {}).filter((k) => FLUIDS.has(k));
   const outF = Object.keys(recipe.out || {}).filter((k) => FLUIDS.has(k));
   for (const net of pipeNets(objects)) {
-    const list = net.dir === 'out' ? outF : inF;
-    const fluid = net.dir === 'either' ? null : list[net.index];
+    if (net.dir === 'either') continue; // 方向不明的网（支架网）不动
     const hasMachinePort = net.comps.some((c) => (c.typePath || '').endsWith('FGPipeConnectionFactory'));
-    if (!hasMachinePort || fluid) continue; // 无机器口(支架网) 或 有液体 → 保留
+    if (!hasMachinePort) continue;
+    const hasFluid = (net.dir === 'out' ? outF : inF).length > 0;
+    if (hasFluid) continue; // 这一侧有液体 → 保留
     // 这一侧配方无液体 → 删这张网的所有物流器件（含经连接的子器件）
     for (const c of net.comps) {
       const actor = actorOf(c);
@@ -45,18 +47,19 @@ export function findEmptyNetActors(objects, recipe) {
   }
 
   // ---- 固体网：仿 pipeNets，用 FGFactoryConnectionComponent ----
+  // 注意：固体口名(Input0/Output1/Output2/InPut3…)的数字是游戏内部组件编号，不是产物数组索引
+  // （Refinery 唯一输出口叫 Output1、Assembler 叫 Output0、Foundry 叫 Output2）。
+  // 所以不按口名 index 取产物——只要配方这一侧(in/out)有任意固体物料，该侧所有带子网都保留。
+  const inSolids = Object.keys(recipe.in || {}).filter((k) => !FLUIDS.has(k));
+  const outSolids = Object.keys(recipe.out || {}).filter((k) => !FLUIDS.has(k));
   for (const net of beltNets(objects)) {
-    // 机器口 → 该口物料是否存在
+    if (!net.mports.length) continue; // 无机器口的网（纯支架/装饰）不删
     let anyValid = false;
-    const hasMachinePort = net.mports.length > 0;
     for (const mp of net.mports) {
       const isOut = /^Output/i.test(mp.name);
-      const digits = mp.name.match(/(\d+)$/);
-      const idx = digits ? Number(digits[1]) : 0;
-      const solids = Object.keys(isOut ? (recipe.out || {}) : (recipe.in || {})).filter((k) => !FLUIDS.has(k));
-      if (solids[idx]) { anyValid = true; break; }
+      if ((isOut ? outSolids : inSolids).length > 0) { anyValid = true; break; }
     }
-    if (!hasMachinePort || anyValid) continue;
+    if (anyValid) continue; // 这一侧有固体物料 → 整网保留
     for (const c of net.comps) {
       const actor = actorOf(c);
       if (actor && LOGISTICS.test(actor.typePath || '') && !SUPPORT.test(actor.typePath || '')) del.add(actor.instanceName);
