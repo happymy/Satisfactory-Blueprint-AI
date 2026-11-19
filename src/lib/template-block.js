@@ -232,6 +232,9 @@ export function placeTemplate(tpl, { position, yaw = 0, serial, schema, game, st
       const p = T.turn(c.transform.translation);
       c.transform.translation.x = p.x + finalDx;
       c.transform.translation.y = p.y + finalDy;
+      // 自带地基砖的 y 吸附到 addFloor 的 800k+400 格点（模板砖常在 800k+200/300，
+      // 南北与生成地基错开 100~200cm）。只吸附砖、不动机器，保持机器严格下对齐。
+      if ((c.typePath ?? '').includes('/Foundation/')) c.transform.translation.y = Math.round((c.transform.translation.y - 400) / 800) * 800 + 400;
       c.transform.translation.z += dz + tpl.zShift;
       if (c.transform.rotation) c.transform.rotation = T.rotateQ(c.transform.rotation);
     }
