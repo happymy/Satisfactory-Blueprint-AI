@@ -392,29 +392,30 @@ for (const g of placed) {
 const power = addPower(schema, { machines: powerMachines, placements: powerPlacements, bounds, game, serial });
 if (power.problems.length) console.warn('电力提示:', power.problems.slice(0, 5));
 
-// 6.5 每组机器正上方各一块输入牌、输出牌（共 92×2=184 块）。
-// 严格按参考蓝图「告示牌 示例.sbp」的牌体数据：Huge scale=1、牌体 16×8m、
-// 输出牌在下、输入牌在上，Z 间距 800cm（参考 4 块牌 Z=600/1400 的实际数据）。
-// 牌的 X/Y 就是所对应组的中心（g.dx+g.w/2, g.south+g.d/2），Z 在该组机器净空顶上方。
-const routeCount = new Map();
-for (const g of placed) routeCount.set(g.step.item, (routeCount.get(g.step.item) ?? 0) + 1);
+// 6.5 按产品分组：同一产品的所有机器块算 1 组，每组各 1 块输入牌、输出牌。
+// 牌的数量写整工段总量（step.rate/inputs/outputs），输出牌末尾标路数 Nx（该产品的布局块数）。
+// 牌体严格按参考蓝图：Huge scale=1、16x8m；输出牌在下、输入牌在上，Z 间距 800cm。
+// 位置取该产品所有布局块的几何中心、Z 在该产品最高机器顶上方。
 const SIGN_HALF_W = 800 * SIGN_SCALE, SIGN_HALF_H = 400 * SIGN_SCALE;
-const SIGN_STEP_Z = SIGN_HALF_H * 2; // 800cm = 参考蓝图的 Z 间距 = 牌高
+const SIGN_STEP_Z = SIGN_HALF_H * 2; // 800cm = 参考蓝图的 Z 间距
 const fmtRate = (v) => (v >= 10 ? String(Math.round(v)) : v >= 1 ? String(Math.round(v * 10) / 10) : String(Math.round(v * 100) / 100));
-const signs = [];
+const signGroups = new Map();
 for (const g of placed) {
-  const step = g.step;
-  const x = g.dx + g.w / 2, cy = g.south + g.d / 2;
-  const zOut = g.baseZ + g.topZ + 200 + SIGN_HALF_H; // 输出牌（下块）中心 = 本组机器顶+200cm
+  if (!signGroups.has(g.step.item)) signGroups.set(g.step.item, []);
+  signGroups.get(g.step.item).push(g);
+}
+const signs = [];
+for (const [item, gs] of signGroups) {
+  const step = gs[0].step;
+  const x = gs.reduce((a, g) => a + g.dx + g.w / 2, 0) / gs.length;
+  const cy = gs.reduce((a, g) => a + g.south + g.d / 2, 0) / gs.length;
+  const zOut = Math.max(...gs.map((g) => g.baseZ + g.topZ)) + 200 + SIGN_HALF_H;
   const inText = (step.inputs ?? []).map((i) => `${zh(i.item)}${fmtRate(i.rate)}`).join(',');
-  const outText = `${(step.outputs ?? []).map((o) => `${zh(o.item)}${fmtRate(o.rate)}`).join(',')},${routeCount.get(step.item) ?? 1}x`;
+  const outText = `${(step.outputs ?? []).map((o) => `${zh(o.item)}${fmtRate(o.rate)}`).join(',')},${gs.length}x`;
   signs.push(addSign(SIGN, { position: { x, y: cy, z: zOut }, yaw: 180, name: outText, serial: serial() }));
   signs.push(addSign(SIGN, { position: { x, y: cy, z: zOut + SIGN_STEP_Z }, yaw: 180, name: inText, serial: serial() }));
-  if (zOut + SIGN_STEP_Z + SIGN_HALF_H > g.baseZ + layers[g.layerIdx].h) {
-    throw new Error(`提示牌超出本层净空：${step.item} 层${g.layerIdx}`);
-  }
 }
-console.log(`  提示牌: ${signs.length} 块（每组输入/输出各一块，位于各组正上方，参考尺寸 16×8m）`);
+console.log(`  提示牌: ${signs.length} 块（${signGroups.size} 产品组 × 输入/输出各一块）`);
 
 // 7. 地板（每层一张，跳过模板自带地砖）。bounds 纳入该层所有电线杆落点，确保杆脚有砖、不悬空。
 const polesByLayer = new Map();
