@@ -4,11 +4,13 @@
 > ①布局 `node scripts/gen-group.mjs "<CSV>" --name <名字> --dump`；
 > ②组内布线 `node scripts/gen-wire.mjs <布局蓝图.sbp> tmp/<名字>-layout.json`。
 > 唯一规则依据是 [`doc/布局布线规则-重写.md`](doc/布局布线规则-重写.md)：整块搬模板、
-> 保留块内带子/管道、铺地板、接电力、超频+碎片；步骤2 用 `collectPorts` 连块自由端口
-> 把同产品相邻块串起来。**不生成跨组/跨产品/跨层连线**（留给后续步骤或玩家）。
-> 关键约束（规则 §7）：朝向按机器端口统一、整块旋转；每排第一台机器下对齐；
+> 保留块内带子/管道、铺地板、接电力、超频+碎片、**每组上方一块 Huge 16×8 m 大提示牌**
+> （输入/输出物料名 + 每分钟数量 + 输出几路，写在 Name 槽、牌面朝 −Y）；
+> 步骤2（暂停）用 `collectPorts` 连块自由端口把同产品相邻块串起来。
+> **不生成跨组/跨产品/跨层连线**（留给后续步骤或玩家）。
+> 关键约束（规则 §3/§7）：朝向按机器端口统一、整块旋转；每排第一台机器下对齐；
 > 同产品按运力拆组、机器净空盒紧贴（不同产品留 1 地基）；液体气体优先沉底；
-> 电线杆按层联网不悬空；核电+粒子加速器同层、层高每层+16m。
+> 电线杆按层联网不悬空；核电+粒子加速器同层、层高每层+16m；大提示牌详见规则 §3.9/§7。
 > 本 README 下面围绕 `gen-flat.mjs`「一种产品一行 / 转 90° / 自动布线」的内容
 > 已全部过时，**仅作历史与格式证据参考**，不要再照它出图。
 
@@ -128,7 +130,7 @@ node scripts/gen-flat.mjs "<CSV>" --name flat-nuclear --dir "blueprints\satble t
   - **地图液体**（水 / 原油 / 氮气）拉到地基边缘留一个开口，由外部泵站接进来——本行 CSV 共 28 个开口；
   - **副产液体**先就近喂给同种液体的消费块（本行 5 根管、627/min），喂不完的也拉到边缘留开口（聚合物树脂 81/min），由玩家接走，不然生产块会堵死；
   - 端口一律取模板里**空着的**连接组件；管网按「同一张管网」分组判定进/出，机器自己多个口不算同一张网。
-- **每个分块前边立一块指示牌**：`输入 <产品名>`，下面逐行写清这个块要吃的每种物料和数量（`<物料> ×<rate>/min`），站在走廊里就能看清进料。
+- **（历史 gen-flat 方案）每个分块前边立一块指示牌**：`输入 <产品名>`，下面逐行写清这个块要吃的每种物料和数量（`<物料> ×<rate>/min`），站在走廊里就能看清进料。现行方案见文首：每组一块 Huge 大牌，输入/输出分别标、输出标几路。
 - 每台机器写入 `mCurrentRecipe` 与 `mPendingPotential`（老模板 v36/42 根本没存这两项，由 `schema.nodeTemplates` 补节点）。
 - **时钟策略：能拉满就拉满**。前 N−1 台设 250%，最后一台按余数设时钟（余数不足就降频，绝不空转）。台数按 `ceil(产量 / (单台产能×2.5))` 算，机器数量最少。
 - **超频同时写入能量碎片**。时钟 >100% 必须往 `mInventoryPotential` 的库存里放碎片（1 片 150%、2 片 200%、3 片 250%），否则游戏会把时钟压回 100%。本行 CSV 共 **249 片**（109 台 × 3 片，末台按实际时钟少放）。
@@ -212,7 +214,7 @@ node scripts/gen-flat.mjs "<CSV>" --name flat-nuclear --dir "blueprints\satble t
 
 ```
 scripts/
-  gen-group.mjs         终版出图：整块搬模板+地板+电力+碎片，不跨组布线（现行）
+  gen-group.mjs         终版出图：整块搬模板+地板+电力+碎片+每组大提示牌，不跨组布线（现行）
   gen-flat.mjs          旧分行多层大蓝图（历史方案，已被取代）
   gen-interface-test.mjs 小蓝图接口样本（升降机嘴 / 管道圆角，粘进游戏目测）
   check-layout.mjs      独立复核一张产物（层分布/地板/压占/净空/电线）
@@ -221,6 +223,7 @@ scripts/
   extract.mjs           en-US.json → game.json（机器/配方/净空）
   extract-schema.mjs    真实蓝图 → schema.json（机器实体与组件样本）
   extract-ports.mjs     蓝图样条反推端口坐标 → ports.json
+  extract-sign.mjs      真实蓝图 → 标牌样本（可选类名/输出文件，补齐 v60 structTag）；Huge 样本见 src/data/sign-huge.json
   check-bus/chamfer/split.mjs   早期 gen.mjs 的总线/切角/分流自检
 src/lib/
   csv.js spec.js        CSV → 生产计划（工段、台数、时钟、依赖）
@@ -232,9 +235,9 @@ src/lib/
   belt.js               带子构造 + 样条重建 + 双向连接登记
   pipe.js               管道构造（Mk2、样条重建、分段）
   transport.js          块间物流：同层固体带子 + 跨层液体管道
-  sign.js power.js      输入指示牌 / 电线杆与电线
+  sign.js power.js      每组大提示牌（Name 槽多行）/ 电线杆与电线
   bus.js splitter.js lift.js   早期 gen.mjs 用的总线/分流/升降机
-src/data/               game.json / schema.json / ports.json / pipe.json / sign.json / item-zh.json
+src/data/               game.json / schema.json / ports.json / pipe.json / sign.json / sign-huge.json / item-zh.json
 doc/设计规划.md          格式证据、架构、里程碑
 doc/生成指南.md          换一份 CSV 的操作手册（参数/日志/验收/排查）
 doc/布线风格.md          tempz1 实测 + 多层 PCB 布线算法
@@ -247,14 +250,16 @@ doc/布线规则-万能工厂.md    万能工厂 / 连接学习 实测（总线�
 ```bash
 npm run check:csv     # 只解析 CSV，打印工段/机器数，不出图
 npm run extract       # 重新生成 src/data/*.json（需要本机游戏安装）
-node scripts/gen-flat.mjs <CSV> --parts 8
+node scripts/gen-group.mjs "<CSV>" --name group-nuke --dump   # 现行出图（布局+每组大提示牌）
+node scripts/extract-sign.mjs "<参考蓝图.sbp>" Build_StandaloneWidgetSign_Huge_C src/data/sign-huge.json  # 重采 Huge 牌样本
+node scripts/gen-flat.mjs <CSV> --parts 8   # 历史方案，勿用于新出图
 ```
 
 ---
 
 ## 最后一步：在游戏里拼接蓝图
 
-生成器现在会把**电力、同层/跨层固体带子、跨层液体管道、输入指示牌**全部布好；剩下的是楼层结构、布不通的链接和外部接管。
+现行生成器（`gen-group.mjs`）会把**地板、电力、超频/碎片、每组上方的大提示牌**全部布好；块内带子/管道随模板原样保留。**不生成**跨组/跨产品/跨层连线（步骤 2 暂停、步骤 3–4 未开始）——剩下的是组间/层间接线、楼层结构和外部接管。
 
 1. **先修一块平地**。用 2 m 或 4 m 地基铺出一片足够大的平台（分层大图需要 176×184 m；分图每张 21–161 × 30–134 m）。蓝图地板基准在 z=0，地面不平会悬空或穿模。
 2. **按层放，从下往上**。第 0–1 层是地图液体 + 核电，必须贴着地放；第 2 层是中间液体；第 3–4 层是固体。每层地板高度就是生成时打印的 `z=...`（本行是 0 / 48 / 96 / 136 / 160 m）。
@@ -269,4 +274,4 @@ node scripts/gen-flat.mjs <CSV> --parts 8
 8. **先通电试一块**。建议先只放 1 号、接电、投料，确认配方和时钟正确（机器面板上应显示本工段配方与百分比），再铺剩下的。
 9. **存盘前检查**。每贴一张看一眼机器面板和指示牌；发现整块机器都是空配方，说明模板版本不对，回到 `--dir` 换模板重新生成。
 
-拼完之后，这条产线才算完整：生成器给你的是 82 个已经写好配方、时钟、碎片、电线、同层/跨层带子、跨层管道和输入指示牌的分块（自动那档分 5 层），**布不通的链接和外部液体接口**要你自己补。
+（以上最后一步是**历史 gen-flat 方案**的描述。）现行 `gen-group.mjs` 给你的是 92 组的布局 + 每组上方的大提示牌：配方/时钟/碎片/地板/电线、块内连接原样保留；**跨组/跨层接线**要你自己补（步骤 2 暂停、步骤 3–4 未开始）。
