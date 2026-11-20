@@ -353,11 +353,13 @@ for (const layer of layers) {
       } else {
         // 补偿机器净空盒探出 bbox 左边的部分，保证机器站在地基内、距红砖 ≥1 地基
         const fixPos = { ...pos, x: pos.x - Math.min(0, g.machineMinX) };
-        // 粒子加速器：不改模板砖、不补砖——只调整摆放 y。模板自带砖相对机器原点偏移 -1100cm，
-        // 机器原点须落在 800k+700，砖心才是 800k+400（与 addFloor 生成地基格点一致，南北对齐）。
-        // 上一版误用 800k+300，砖心成了 800k（整 800 的倍数），与生成地基错开半个地基(400cm)。
-        if (g.step.machine === 'particle-accelerator') {
-          fixPos.y = Math.round((pos.y - 700) / 800) * 800 + 700;
+        // 自带砖的模板：不改模板砖、不补砖——只调整摆放 y，让自带砖格点与生成地基（800k+400）对齐。
+        // 粒子加速器 yaw=180，placeTemplate 会翻转坐标，实测锚点 800k+700 已对齐（勿动）。
+        // 量子编码器/转化站 yaw=0，实测全部自带砖相对机器偏移 mod800 固定（600/500），
+        // 锚点 y≡600 / y≡700 使砖心 ≡400 (mod800)。
+        const brickAnchor = { 'particle-accelerator': 700, 'quantum-encoder': 600, converter: 700 }[g.step.machine];
+        if (brickAnchor !== undefined) {
+          fixPos.y = Math.round((pos.y - brickAnchor) / 800) * 800 + brickAnchor;
         }
         g.actualY = fixPos.y;
         r = placeTemplate(g.tpl, { position: fixPos, yaw: g.yaw, serial, schema, game, step: g.step, clocks: g.clocks, broken, settings });

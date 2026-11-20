@@ -30,9 +30,21 @@ export function makeNormalizer(schema, v46Objects) {
     return p;
   };
 
+  // ByteProperty 的 value 在 v60 里只剩 {value:N}，缺 type；写回 v46 头时
+  // FPropertyTag.writeFromProperty 要读 value.type，undefined 会崩（writeString）。
+  // 补成 'None'（游戏里 mColorSlot 等枚举槽的合法类型，和 extract-sign.mjs 一致）。
+  const fixByte = (props) => {
+    for (const v of Object.values(props ?? {})) {
+      if (v?.type === 'ByteProperty' && v.value && v.value.type === undefined) v.value.type = 'None';
+      if (v?.type === 'StructProperty') fixByte(v.value?.properties);
+      if (Array.isArray(v?.values)) for (const x of v.values) fixByte(x?.properties);
+    }
+  };
+
   /** 就地规范化一条 v60 对象，返回同一对象。 */
   return function normalize(o) {
     const p = o.properties ?? {};
+    fixByte(p);
     // 1. 库存：换成 v46 空数组形态（机器本来就不该带残留物品）
     if (p.mInventoryStacks && skStacks) p.mInventoryStacks = structuredClone(skStacks);
     if (p.mArbitrarySlotSizes) delete p.mArbitrarySlotSizes;
