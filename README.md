@@ -4,8 +4,8 @@
 > ①布局 `node scripts/gen-group.mjs "<CSV>" --name <名字> --dump`；
 > ②组内布线 `node scripts/gen-wire.mjs <布局蓝图.sbp> tmp/<名字>-layout.json`。
 > 唯一规则依据是 [`doc/布局布线规则-重写.md`](doc/布局布线规则-重写.md)：整块搬模板、
-> 保留块内带子/管道、铺地板、接电力、超频+碎片、**每组上方一块 Huge 16×8 m 大提示牌**
-> （输入/输出物料名 + 每分钟数量 + 输出几路，写在 Name 槽、牌面朝 −Y）；
+> 保留块内带子/管道、铺地板、接电力、超频+碎片、**每组上方输入/输出各一块 Huge 大提示牌**
+> （缩到 9.6×4.8 m 左右并排；物料名 + `N/m` 数量，输出另标几路，写在 Name 槽、牌面朝 −Y；文字超 5 行续牌垂直摞）；
 > 步骤2（暂停）用 `collectPorts` 连块自由端口把同产品相邻块串起来。
 > **不生成跨组/跨产品/跨层连线**（留给后续步骤或玩家）。
 > 关键约束（规则 §3/§7）：朝向按机器端口统一、整块旋转；每排第一台机器下对齐；
@@ -235,7 +235,7 @@ src/lib/
   belt.js               带子构造 + 样条重建 + 双向连接登记
   pipe.js               管道构造（Mk2、样条重建、分段）
   transport.js          块间物流：同层固体带子 + 跨层液体管道
-  sign.js power.js      每组大提示牌（Name 槽多行）/ 电线杆与电线
+  sign.js power.js      输入/输出两块大提示牌（Name 槽多行、缩放0.6）/ 电线杆与电线
   bus.js splitter.js lift.js   早期 gen.mjs 用的总线/分流/升降机
 src/data/               game.json / schema.json / ports.json / pipe.json / sign.json / sign-huge.json / item-zh.json
 doc/设计规划.md          格式证据、架构、里程碑
