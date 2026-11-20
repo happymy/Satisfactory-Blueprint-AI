@@ -392,13 +392,15 @@ for (const g of placed) {
 const power = addPower(schema, { machines: powerMachines, placements: powerPlacements, bounds, game, serial });
 if (power.problems.length) console.warn('电力提示:', power.problems.slice(0, 5));
 
-// 6.5 按产品分组：同一产品的所有机器块算 1 组，每组各 1 块输入牌、输出牌。
-// 牌的数量写整工段总量（step.rate/inputs/outputs），输出牌末尾标路数 Nx（该产品的布局块数）。
-// 牌体严格按参考蓝图：Huge scale=1、16x8m；输出牌在下、输入牌在上，Z 间距 800cm。
-// 位置取该产品所有布局块的几何中心、Z 在该产品最高机器顶上方。
+// 6.5 按产品分组出牌：每个产品 1 组（运力没超就不拆），每组各 1 块输入牌、输出牌（44 产品 = 88 块）。
+// 输出牌末尾的 Nx = 该产品供给下游几组机器（分流几路）：1 路不写，≥2 才写（如铜锭供铝壳/铜片/快捷导线=3x）。
+// 牌体严格按参考蓝图：Huge scale=1、16x8m；输出牌在下、输入牌在上，Z 间距 800cm，位置在该产品布局块中心。
 const SIGN_HALF_W = 800 * SIGN_SCALE, SIGN_HALF_H = 400 * SIGN_SCALE;
 const SIGN_STEP_Z = SIGN_HALF_H * 2; // 800cm = 参考蓝图的 Z 间距
 const fmtRate = (v) => (v >= 10 ? String(Math.round(v)) : v >= 1 ? String(Math.round(v * 10) / 10) : String(Math.round(v * 100) / 100));
+// 下游消费者数：该产品被几个下游工段消费 → 供货几路
+const consumerCount = new Map();
+for (const s of plan) for (const i of s.inputs ?? []) consumerCount.set(i.item, (consumerCount.get(i.item) ?? 0) + 1);
 const signGroups = new Map();
 for (const g of placed) {
   if (!signGroups.has(g.step.item)) signGroups.set(g.step.item, []);
@@ -411,11 +413,12 @@ for (const [item, gs] of signGroups) {
   const cy = gs.reduce((a, g) => a + g.south + g.d / 2, 0) / gs.length;
   const zOut = Math.max(...gs.map((g) => g.baseZ + g.topZ)) + 200 + SIGN_HALF_H;
   const inText = (step.inputs ?? []).map((i) => `${zh(i.item)}${fmtRate(i.rate)}`).join(',');
-  const outText = `${(step.outputs ?? []).map((o) => `${zh(o.item)}${fmtRate(o.rate)}`).join(',')},${gs.length}x`;
+  const routes = consumerCount.get(item) ?? 0;
+  const outText = `${(step.outputs ?? []).map((o) => `${zh(o.item)}${fmtRate(o.rate)}`).join(',')}${routes >= 2 ? ',' + routes + 'x' : ''}`;
   signs.push(addSign(SIGN, { position: { x, y: cy, z: zOut }, yaw: 180, name: outText, serial: serial() }));
   signs.push(addSign(SIGN, { position: { x, y: cy, z: zOut + SIGN_STEP_Z }, yaw: 180, name: inText, serial: serial() }));
 }
-console.log(`  提示牌: ${signs.length} 块（${signGroups.size} 产品组 × 输入/输出各一块）`);
+console.log(`  提示牌: ${signs.length} 块（${signGroups.size} 产品组 × 输入/输出各一块，Nx=供下游路数）`);
 
 // 7. 地板（每层一张，跳过模板自带地砖）。bounds 纳入该层所有电线杆落点，确保杆脚有砖、不悬空。
 const polesByLayer = new Map();
