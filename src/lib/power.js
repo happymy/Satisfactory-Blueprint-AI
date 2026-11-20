@@ -23,7 +23,7 @@ const powerComp = (entity) =>
  * 给已排好的机器接电：按行分组，每组一台杆，机器各拉一根线，杆与杆串成一张网。
  * @param {{machines: object[], placements: object[], bounds: object, aisle?: number, serial: () => number}} opts
  */
-export function addPower(schema, { machines, placements, bounds, aisle = 600, serial }) {
+export function addPower(schema, { machines, placements, bounds, game, aisle = 600, serial }) {
   const pole = schema.buildings?.[POLE_PATH];
   if (!pole) throw new Error('schema 里没有电线杆样本，先跑 npm run extract');
   if (!schema.wire?.object) throw new Error('schema 里没有电线样本');
@@ -33,6 +33,42 @@ export function addPower(schema, { machines, placements, bounds, aisle = 600, se
   const poles = [];
   const wires = [];
   const poleEntities = [];
+
+  // 机器真实净空盒 AABB（按 yaw 旋转 clearance），用于电线杆避让——
+  // 原来杆落点只吸附地砖格点，没查机器盒，17 根杆侵入机器本体。
+  const yawOf = (q) => q ? Math.atan2(2*(q.w*q.z+q.x*q.y), 1-2*(q.y*q.y+q.z*q.z)) : 0;
+  const machineBoxes = [];
+  if (game) for (const m of machines) {
+    const actor = m.objects?.[0];
+    const t = actor?.transform?.translation; if (!t) continue;
+    const cl = game.machines?.[m.slug]?.clearance; if (!cl) continue;
+    const a = yawOf(actor.transform.rotation), cs = Math.cos(a), sn = Math.sin(a), xs = [], ys = [];
+    for (const cx of [cl.min.x*100, cl.max.x*100]) for (const cy of [cl.min.y*100, cl.max.y*100]) {
+      xs.push(t.x + cx*cs - cy*sn); ys.push(t.y + cx*sn + cy*cs);
+    }
+    machineBoxes.push({ x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), z: t.z, cx: (xs[0]+xs[3])/2, cy: (ys[0]+ys[3])/2 });
+  }
+  const inside = (x, y, z, pad = 100) => machineBoxes.find((b) =>
+    Math.abs(b.z - z) < 200 && x > b.x0-pad && x < b.x1+pad && y > b.y0-pad && y < b.y1+pad);
+  // 就近避让：螺旋搜索最近的空地砖格点（沿边挪会在紧贴的机器间来回跳）。
+  const onTile = (v) => Math.round((v - 400) / 800) * 800 + 400;
+  const freePolePos = (x, y, z) => {
+    const px = onTile(x), py = onTile(y);
+    if (!inside(px, py, z)) return { x: px, y: py, z };
+    // 从原落点向外一圈圈找最近的空格点（8 邻域螺旋，半径最大 6 格 = 48 m）
+    for (let ring = 1; ring <= 6; ring++) {
+      let best = null;
+      for (let dx = -ring; dx <= ring; dx++) for (let dy = -ring; dy <= ring; dy++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+        const cx = px + dx*800, cy = py + dy*800;
+        if (inside(cx, cy, z)) continue;
+        const d = dx*dx + dy*dy;
+        if (!best || d < best.d) best = { x: cx, y: cy, d };
+      }
+      if (best) return { x: best.x, y: best.y, z };
+    }
+    return { x: px, y: py, z }; // 实在找不到，保持原位（极端情况）
+  };
 
   const ensureWires = (comp) => {
     comp.properties ??= {};
@@ -74,8 +110,6 @@ export function addPower(schema, { machines, placements, bounds, aisle = 600, se
     wires.push({ objects: [w] });
   };
 
-  // 电线杆必须站在地基上：把落点吸到 8 m 地砖中心（800k+400），否则会悬空在砖缝/砖边
-  const onTile = (v) => Math.round((v - 400) / 800) * 800 + 400;
   // 机器按"层 + 行"分组（layout 已经给了层号/行号），每组杆立在行末走廊里
   const rows = new Map();
   const zOf = (p) => p.baseZ ?? 0;
@@ -95,8 +129,9 @@ export function addPower(schema, { machines, placements, bounds, aisle = 600, se
       if (!group.length) return;
       const centerX =
         (Math.min(...group.map((x) => x.p.aabb.minX)) + Math.max(...group.map((x) => x.p.aabb.maxX))) / 2;
+      const fp = freePolePos(centerX, poleY, poleZ);
       const entity = {
-        ...cloneSample(pole, { serial: serial(), position: { x: onTile(centerX), y: onTile(poleY), z: poleZ } }),
+        ...cloneSample(pole, { serial: serial(), position: fp }),
         kind: 'pole',
       };
       poles.push(entity);
@@ -155,7 +190,7 @@ export function addPower(schema, { machines, placements, bounds, aisle = 600, se
         for (let i = 1; i <= steps; i++) {
           const t = i / steps;
           const node = i === steps ? best.b : {
-            ...cloneSample(pole, { serial: serial(), position: { x: onTile(pa.x + (pb.x - pa.x) * t), y: onTile(pa.y + (pb.y - pa.y) * t), z: pa.z } }),
+            ...cloneSample(pole, { serial: serial(), position: freePolePos(pa.x + (pb.x - pa.x) * t, pa.y + (pb.y - pa.y) * t, pa.z) }),
             kind: 'pole',
           };
           if (node !== best.b) { poles.push(node); linked.push(node); }
