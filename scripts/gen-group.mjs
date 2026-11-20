@@ -396,12 +396,14 @@ if (power.problems.length) console.warn('电力提示:', power.problems.slice(0,
 // 输入牌、输出牌左右并排（同一高度），文字超出 5 行容量的续牌才垂直往上摞。
 // 数值写本组总数值、用 /m 省字数；牌面 Name 槽 \r\n 多行（参考蓝图实测 5 行大字可读）。
 // step.rate/inputs/outputs 是整工段总量；本组占比 = sum(g.clocks)/sum(step.clocks)。
-// 同层同 y 的组牌面（两块合计宽 19.2m）横向重叠时逐个抬高一个牌位（500cm）。
+// 同层且牌面 y 接近（<100cm）的组牌面横向重叠时抬高一个牌位（600cm）。
 const routeCount = new Map();
 for (const g of placed) routeCount.set(g.step.item, (routeCount.get(g.step.item) ?? 0) + 1);
-// 牌面缩到 0.6（9.6×4.8m）：输入/输出左右并排（合计宽 19.2m），续牌垂直间距 500cm。
-const SIGN_HALF_W = 800 * SIGN_SCALE, SIGN_HALF_H = 400 * SIGN_SCALE, SIGN_STEP_Z = SIGN_HALF_H * 2 + 20, SIGN_LINES = 5;
-const SIGN_GROUP_W = SIGN_HALF_W * 4; // 两块牌并排的总宽（cm）
+// 牌面缩到 0.6（9.6×4.8m）：输入/输出左右并排、中心距 1800cm（牌面间留 840cm 空隙，避免文字贴在一起）。
+const SIGN_HALF_W = 800 * SIGN_SCALE, SIGN_HALF_H = 400 * SIGN_SCALE, SIGN_STEP_Z = SIGN_HALF_H * 2 + 120, SIGN_LINES = 5;
+const SIGN_SIDE_DX = 900; // 输入/输出牌相对组中心的 X 偏移（cm）
+const SIGN_GROUP_W = (SIGN_SIDE_DX + SIGN_HALF_W) * 2; // 两块牌合计跨度（cm）
+const SIGN_Y_TOL = 100; // 牌面 y 差小于此值视为同一平面（防止不同排 y 微差漏判重叠）
 // 尾台时钟很低时流量可能不足 1/m，保留小数避免显示 0（核电铀燃料棒实测 0.28）
 const fmtRate = (v) => (v >= 10 ? String(Math.round(v)) : v >= 1 ? String(Math.round(v * 10) / 10) : String(Math.round(v * 100) / 100));
 // 一组文字 → 若干块牌：标题占 1 行、尾行（输出几路）占 1 行，超出容量就再生成一块。
@@ -415,7 +417,7 @@ const packSign = (title, lines, tail = '') => {
   if (!out.length) out.push([title, ...(tail ? [tail] : [])].join('\r\n'));
   return out;
 };
-const signsByRow = new Map();
+const signsByLayer = new Map();
 const signs = [];
 for (const g of placed) {
   const step = g.step;
@@ -424,14 +426,14 @@ for (const g of placed) {
   const outLines = (step.outputs ?? []).map((o) => `${zh(o.item)} ${fmtRate(o.rate * share)}/m`);
   const inTexts = packSign('输入', inLines);
   const outTexts = packSign('输出', outLines, `输出 ${routeCount.get(step.item) ?? 1} 路`);
-  // 同层同 y（牌面实际所在平面）按 x 递增贪心分配高度层：两块牌合计区间相交就抬高一级。
+  // 同层且牌面 y 接近的组按 x 递增贪心分配高度层：两块牌合计区间相交就抬高一级。
   const cx = g.dx + g.w / 2, cy = g.south + g.d / 2;
-  const key = `${g.layerIdx}-${Math.round(cy)}`;
-  const rowSigns = signsByRow.get(key) ?? [];
+  const layerSigns = signsByLayer.get(g.layerIdx) ?? [];
   let level = 0;
-  while (rowSigns.some((x) => x.level === level && x.x1 > cx - SIGN_GROUP_W / 2 && x.x0 < cx + SIGN_GROUP_W / 2)) level++;
-  rowSigns.push({ x0: cx - SIGN_GROUP_W / 2, x1: cx + SIGN_GROUP_W / 2, level });
-  signsByRow.set(key, rowSigns);
+  while (layerSigns.some((s) => s.level === level && Math.abs(s.cy - cy) < SIGN_Y_TOL &&
+    s.x1 > cx - SIGN_GROUP_W / 2 && s.x0 < cx + SIGN_GROUP_W / 2)) level++;
+  layerSigns.push({ x0: cx - SIGN_GROUP_W / 2, x1: cx + SIGN_GROUP_W / 2, cy, level });
+  signsByLayer.set(g.layerIdx, layerSigns);
   const zBase = g.baseZ + g.topZ + 200 + SIGN_HALF_H + level * SIGN_STEP_Z; // 两块牌基准中心高
   const extra = Math.max(inTexts.length, outTexts.length) - 1; // 续牌往上摞的块数
   if (zBase + extra * SIGN_STEP_Z + SIGN_HALF_H > g.baseZ + layers[g.layerIdx].h) {
@@ -439,13 +441,13 @@ for (const g of placed) {
   }
   for (const [i, text] of inTexts.entries()) {
     signs.push(addSign(SIGN, {
-      position: { x: cx - SIGN_HALF_W, y: cy, z: zBase + (inTexts.length - 1 - i) * SIGN_STEP_Z }, yaw: 180,
+      position: { x: cx - SIGN_SIDE_DX, y: cy, z: zBase + (inTexts.length - 1 - i) * SIGN_STEP_Z }, yaw: 180,
       name: text, serial: serial(),
     }));
   }
   for (const [i, text] of outTexts.entries()) {
     signs.push(addSign(SIGN, {
-      position: { x: cx + SIGN_HALF_W, y: cy, z: zBase + (outTexts.length - 1 - i) * SIGN_STEP_Z }, yaw: 180,
+      position: { x: cx + SIGN_SIDE_DX, y: cy, z: zBase + (outTexts.length - 1 - i) * SIGN_STEP_Z }, yaw: 180,
       name: text, serial: serial(),
     }));
   }
