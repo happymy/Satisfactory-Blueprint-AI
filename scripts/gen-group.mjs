@@ -13,7 +13,7 @@ import { addPower } from '../src/lib/power.js';
 import { paintPipe } from '../src/lib/pipe.js';
 import { paintEntryPipes } from '../src/lib/paint-fluids.js';
 import { findEmptyNetActors } from '../src/lib/prune-empty-nets.js';
-import { addSign } from '../src/lib/sign.js';
+import { addSign, SIGN_SCALE } from '../src/lib/sign.js';
 import { FLUIDS, MAP_FLUIDS, hasFluidOutput, eatsIntermediateFluid } from '../src/lib/layout-redo.js';
 import { loadTemplate, placeTemplate, turner } from '../src/lib/template-block.js';
 import { makeNormalizer } from '../src/lib/version-normalize.js';
@@ -392,43 +392,63 @@ for (const g of placed) {
 const power = addPower(schema, { machines: powerMachines, placements: powerPlacements, bounds, game, serial });
 if (power.problems.length) console.warn('电力提示:', power.problems.slice(0, 5));
 
-// 6.5 每组机器上方悬一块大提示牌（Huge 16×8m，yaw=180 有字面朝 -Y）：
-// 牌面 Name 槽多行文字：输入/输出分区，各物料 × 每分钟用量，输出另标几路。
+// 6.5 每组机器上方悬大提示牌（Huge 缩到 9.6×4.8m，yaw=180 有字面朝 -Y）：
+// 输入牌、输出牌左右并排（同一高度），文字超出 5 行容量的续牌才垂直往上摞。
+// 数值写本组总数值、用 /m 省字数；牌面 Name 槽 \r\n 多行（参考蓝图实测 5 行大字可读）。
 // step.rate/inputs/outputs 是整工段总量；本组占比 = sum(g.clocks)/sum(step.clocks)。
-// 同一排里牌面（宽 16m）横向重叠的组逐个抬高一个牌位（850cm），避免文字互相穿插。
+// 同层同 y 的组牌面（两块合计宽 19.2m）横向重叠时逐个抬高一个牌位（500cm）。
 const routeCount = new Map();
 for (const g of placed) routeCount.set(g.step.item, (routeCount.get(g.step.item) ?? 0) + 1);
-const SIGN_FACE_W = 1600, SIGN_STEP_Z = 850;
-// 尾台时钟很低时流量可能不足 1/分钟，保留小数避免显示 0（核电铀燃料棒实测 0.28）
+// 牌面缩到 0.6（9.6×4.8m）：输入/输出左右并排（合计宽 19.2m），续牌垂直间距 500cm。
+const SIGN_HALF_W = 800 * SIGN_SCALE, SIGN_HALF_H = 400 * SIGN_SCALE, SIGN_STEP_Z = SIGN_HALF_H * 2 + 20, SIGN_LINES = 5;
+const SIGN_GROUP_W = SIGN_HALF_W * 4; // 两块牌并排的总宽（cm）
+// 尾台时钟很低时流量可能不足 1/m，保留小数避免显示 0（核电铀燃料棒实测 0.28）
 const fmtRate = (v) => (v >= 10 ? String(Math.round(v)) : v >= 1 ? String(Math.round(v * 10) / 10) : String(Math.round(v * 100) / 100));
+// 一组文字 → 若干块牌：标题占 1 行、尾行（输出几路）占 1 行，超出容量就再生成一块。
+const packSign = (title, lines, tail = '') => {
+  const cap = SIGN_LINES - 1 - (tail ? 1 : 0);
+  const out = [];
+  for (let i = 0; i < lines.length; i += cap) {
+    const isLast = i + cap >= lines.length;
+    out.push([title, ...lines.slice(i, i + cap), ...(tail && isLast ? [tail] : [])].join('\r\n'));
+  }
+  if (!out.length) out.push([title, ...(tail ? [tail] : [])].join('\r\n'));
+  return out;
+};
 const signsByRow = new Map();
 const signs = [];
 for (const g of placed) {
   const step = g.step;
   const share = g.clocks.reduce((a, b) => a + b, 0) / step.clocks.reduce((a, b) => a + b, 0);
-  const inLines = (step.inputs ?? []).map((i) => `${zh(i.item)} ${fmtRate(i.rate * share)}/分钟`);
-  const outLines = (step.outputs ?? []).map((o) => `${zh(o.item)} ${fmtRate(o.rate * share)}/分钟`);
-  const text = [
-    ...(inLines.length ? ['输入', ...inLines] : []),
-    '输出', ...outLines,
-    `输出 ${routeCount.get(step.item) ?? 1} 路`,
-  ].join('\r\n');
-  // 同排按摆放顺序（x 递增）贪心分配高度层：牌面横向区间相交就抬高一级。
-  const cx = g.dx + g.w / 2;
-  const key = `${g.layerIdx}-${g.rowIdx}`;
+  const inLines = (step.inputs ?? []).map((i) => `${zh(i.item)} ${fmtRate(i.rate * share)}/m`);
+  const outLines = (step.outputs ?? []).map((o) => `${zh(o.item)} ${fmtRate(o.rate * share)}/m`);
+  const inTexts = packSign('输入', inLines);
+  const outTexts = packSign('输出', outLines, `输出 ${routeCount.get(step.item) ?? 1} 路`);
+  // 同层同 y（牌面实际所在平面）按 x 递增贪心分配高度层：两块牌合计区间相交就抬高一级。
+  const cx = g.dx + g.w / 2, cy = g.south + g.d / 2;
+  const key = `${g.layerIdx}-${Math.round(cy)}`;
   const rowSigns = signsByRow.get(key) ?? [];
   let level = 0;
-  while (rowSigns.some((x) => x.level === level && x.x1 > cx - SIGN_FACE_W / 2 && x.x0 < cx + SIGN_FACE_W / 2)) level++;
-  rowSigns.push({ x0: cx - SIGN_FACE_W / 2, x1: cx + SIGN_FACE_W / 2, level });
+  while (rowSigns.some((x) => x.level === level && x.x1 > cx - SIGN_GROUP_W / 2 && x.x0 < cx + SIGN_GROUP_W / 2)) level++;
+  rowSigns.push({ x0: cx - SIGN_GROUP_W / 2, x1: cx + SIGN_GROUP_W / 2, level });
   signsByRow.set(key, rowSigns);
-  const z = g.baseZ + g.topZ + 600 + level * SIGN_STEP_Z; // 牌面中心 = 机器顶+200(牌底)+400(半高)
-  if (g.baseZ + g.topZ + 1000 + level * SIGN_STEP_Z > g.baseZ + layers[g.layerIdx].h) {
-    throw new Error(`提示牌超出本层净空：${step.item} 层${g.layerIdx} 排${g.rowIdx} 抬高${level}级`);
+  const zBase = g.baseZ + g.topZ + 200 + SIGN_HALF_H + level * SIGN_STEP_Z; // 两块牌基准中心高
+  const extra = Math.max(inTexts.length, outTexts.length) - 1; // 续牌往上摞的块数
+  if (zBase + extra * SIGN_STEP_Z + SIGN_HALF_H > g.baseZ + layers[g.layerIdx].h) {
+    throw new Error(`提示牌超出本层净空：${step.item} 层${g.layerIdx} 排${g.rowIdx} ${inTexts.length}/${outTexts.length}块 抬高${level}级`);
   }
-  signs.push(addSign(SIGN, {
-    position: { x: cx, y: g.south + g.d / 2, z }, yaw: 180,
-    name: text, serial: serial(),
-  }));
+  for (const [i, text] of inTexts.entries()) {
+    signs.push(addSign(SIGN, {
+      position: { x: cx - SIGN_HALF_W, y: cy, z: zBase + (inTexts.length - 1 - i) * SIGN_STEP_Z }, yaw: 180,
+      name: text, serial: serial(),
+    }));
+  }
+  for (const [i, text] of outTexts.entries()) {
+    signs.push(addSign(SIGN, {
+      position: { x: cx + SIGN_HALF_W, y: cy, z: zBase + (outTexts.length - 1 - i) * SIGN_STEP_Z }, yaw: 180,
+      name: text, serial: serial(),
+    }));
+  }
 }
 
 // 7. 地板（每层一张，跳过模板自带地砖）。bounds 纳入该层所有电线杆落点，确保杆脚有砖、不悬空。
