@@ -392,75 +392,25 @@ for (const g of placed) {
 const power = addPower(schema, { machines: powerMachines, placements: powerPlacements, bounds, game, serial });
 if (power.problems.length) console.warn('电力提示:', power.problems.slice(0, 5));
 
-// 6.5 每组机器上方悬大提示牌（Huge 缩到 9.6×4.8m，yaw=180 有字面朝 -Y）：
-// 每组横排 1 列、垂直最多摞 2 块（输入在上、输出在下），数值为本组总数值、单位 /m。
-// 关键：牌面是平面，不同排（y 不同）的牌正面投影仍会叠字——所以同层所有组按 X 全局错开：
-//   排序按 (排号, 组中心 X)，每组的牌 X = max(组中心 + 排号×牌位, 上一组牌 X + 牌位)。
-//   这样同层任意两块牌 X 至少差一个牌宽，正面投影绝不重叠；Y 仍用各组实际 y（前后位置）。
+// 6.5 全局 2 块大提示牌：输入汇总 + 输出汇总（含路数 Nx），放在整张蓝图顶层上方。
+// 严格按参考蓝图「告示牌 示例.sbp」：Huge scale=1、牌体 16×8m、两块牌中心 X 间距 1600cm（牌面宽）。
+// 只有 2 块牌，彼此按参考间距摆放，不存在牌与牌重叠；文字一行写完（不换行）、尽量省字。
 const routeCount = new Map();
 for (const g of placed) routeCount.set(g.step.item, (routeCount.get(g.step.item) ?? 0) + 1);
 const SIGN_HALF_W = 800 * SIGN_SCALE, SIGN_HALF_H = 400 * SIGN_SCALE;
-const SIGN_STEP_Z = SIGN_HALF_H * 2 + 20; // 每组内输入/输出两块牌的垂直间距（500cm）
-const SIGN_LEVEL_STEP = SIGN_STEP_Z * 2; // 两个高度层之间隔 1000cm，避免 A 组输入牌与 B 组输出牌同高
-const SIGN_PITCH_X = SIGN_HALF_W * 2 + 100; // X 方向相邻牌中心最小间距（1060cm > 牌宽 960cm）
-const SIGN_LINES = 5;
-// 尾台时钟很低时流量可能不足 1/m，保留小数避免显示 0（核电铀燃料棒实测 0.28）
 const fmtRate = (v) => (v >= 10 ? String(Math.round(v)) : v >= 1 ? String(Math.round(v * 10) / 10) : String(Math.round(v * 100) / 100));
-// 一组文字 → 一块牌（标题 1 行 + 尾行 1 行，最多 5 行）；超出就报错，避免偷偷丢物料行。
-const packSign = (title, lines, tail = '') => {
-  const text = [title, ...lines, ...(tail ? [tail] : [])];
-  if (text.length > SIGN_LINES) throw new Error(`提示牌文字超 ${SIGN_LINES} 行：${title} ${lines.length} 项`);
-  return text.join('\r\n');
-};
-// 同层按 2 个高度层分配牌位：相邻排交替 level 0/1（Z 差 500cm > 牌高 480cm，正面不叠）；
-// 同一 level 内再按 (排号, 组中心X) 全局贪心拉开 X（≥1060cm > 牌宽 960cm），隔排再偏移一个牌位。
-// 这样任意两块牌要么 X 不同、要么 Z 不同，正面投影绝不重叠；Y 仍用各组实际 y（前后位置）。
-const signX = new Map(), signLevel = new Map();
-const layerMaxTop = layers.map((_, li) => Math.max(...placed.filter((g) => g.layerIdx === li).map((g) => g.topZ)));
-for (const [li, layer] of layers.entries()) {
-  const rows = new Map();
-  for (const g of placed.filter((g) => g.layerIdx === li)) {
-    if (!rows.has(g.rowIdx)) rows.set(g.rowIdx, []);
-    rows.get(g.rowIdx).push(g);
-  }
-  for (const level of [0, 1]) {
-    const wants = [];
-    for (const [ri, row] of rows.entries()) {
-      if (ri % 2 !== level) continue;
-      const offset = Math.floor(ri / 2) * SIGN_PITCH_X;
-      for (const g of row) wants.push({ g, want: g.dx + g.w / 2 + offset });
-    }
-    wants.sort((a, b) => a.want - b.want);
-    let prevX = -Infinity;
-    for (const { g, want } of wants) {
-      const x = Math.max(want, prevX + SIGN_PITCH_X);
-      signX.set(g, x); signLevel.set(g, level); prevX = x;
-    }
-  }
-}
-const signs = [];
-for (const g of placed) {
-  const step = g.step;
-  const share = g.clocks.reduce((a, b) => a + b, 0) / step.clocks.reduce((a, b) => a + b, 0);
-  const inLines = (step.inputs ?? []).map((i) => `${zh(i.item)} ${fmtRate(i.rate * share)}/m`);
-  const outLines = (step.outputs ?? []).map((o) => `${zh(o.item)} ${fmtRate(o.rate * share)}/m`);
-  const x = signX.get(g), cy = g.south + g.d / 2;
-  // Z 只由 level 决定：用本层最高的 topZ 做统一基准。若用各组自身 topZ，不同 level 的牌实际 Z 会撞上
-  // （实测 48 对），所以统一抬到最高机器上方，矮机器上的牌就悬得高一点，不影响读取。
-  const zBase = g.baseZ + layerMaxTop[g.layerIdx] + SIGN_HALF_H + signLevel.get(g) * SIGN_LEVEL_STEP;
-  // 每组垂直最多 2 块：输入牌在下块上方 500cm
-  signs.push(addSign(SIGN, {
-    position: { x, y: cy, z: zBase + SIGN_STEP_Z }, yaw: 180,
-    name: packSign('输入', inLines), serial: serial(),
-  }));
-  signs.push(addSign(SIGN, {
-    position: { x, y: cy, z: zBase }, yaw: 180,
-    name: packSign('输出', outLines, `输出 ${routeCount.get(step.item) ?? 1} 路`), serial: serial(),
-  }));
-  if (zBase + SIGN_STEP_Z + SIGN_HALF_H > g.baseZ + layers[g.layerIdx].h) { // level1 顶 = maxTop + 240 + 1000 + 500 + 240 = maxTop+1980 < +2000
-    throw new Error(`提示牌超出本层净空：${step.item} 层${g.layerIdx} 排${g.rowIdx}（本层最高机器 ${layerMaxTop[g.layerIdx]}cm）`);
-  }
-}
+// 输入：每个物料按各产品数量求和；输出：每个产品列产量 + 路数（1 路 = 1x，3 路 = 3x）。
+const inTotal = new Map();
+for (const s of plan) for (const i of s.inputs ?? []) inTotal.set(i.item, (inTotal.get(i.item) ?? 0) + i.rate);
+const inText = `输入${[...inTotal].map(([item, rate]) => `${zh(item)}${fmtRate(rate)}`).join(',')}`;
+const outText = `输出${plan.map((s) => `${zh(s.item)}${routeCount.get(s.item) ?? 1}x${fmtRate(s.rate)}`).join(',')}`;
+const signCx = (bounds.minX + bounds.maxX) / 2, signCy = (bounds.minY + bounds.maxY) / 2;
+const signZ = zTop + SIGN_HALF_H + 200; // 顶层上方 200cm 留空
+const signs = [
+  addSign(SIGN, { position: { x: signCx - SIGN_HALF_W, y: signCy, z: signZ }, yaw: 180, name: inText, serial: serial() }),
+  addSign(SIGN, { position: { x: signCx + SIGN_HALF_W, y: signCy, z: signZ }, yaw: 180, name: outText, serial: serial() }),
+];
+console.log(`  提示牌文字长度: 输入 ${inText.length} 字符 / 输出 ${outText.length} 字符`);
 
 // 7. 地板（每层一张，跳过模板自带地砖）。bounds 纳入该层所有电线杆落点，确保杆脚有砖、不悬空。
 const polesByLayer = new Map();
