@@ -392,33 +392,46 @@ for (const g of placed) {
 const power = addPower(schema, { machines: powerMachines, placements: powerPlacements, bounds, game, serial });
 if (power.problems.length) console.warn('电力提示:', power.problems.slice(0, 5));
 
-// 6.5 按产品分组出牌：每个产品 1 组（运力没超就不拆），每组各 1 块输入牌、输出牌（44 产品 = 88 块）。
-// 输出牌末尾的 Nx = 该产品供给下游几组机器（分流几路）：1 路不写，≥2 才写（如铜锭供铝壳/铜片/快捷导线=3x）。
-// 牌体严格按参考蓝图：Huge scale=1、16x8m；输出牌在下、输入牌在上，Z 间距 800cm，位置在该产品布局块中心。
+// 6.5 按运力分组出牌：每个产品若流量超运力就拆多组（铜锭 587<1200→1组；氧化铝溶液 625>600→2组），
+// 每组各 1 块输入牌、输出牌。输出牌 Nx = 供给下游几组机器（下游产品超运力拆几组就贡献几，1路不写）。
+// 牌体严格按参考蓝图：Huge scale=1、16x8m；输出牌在下、输入牌在上，Z 间距 800cm，位置在该组机器中心。
 const SIGN_HALF_W = 800 * SIGN_SCALE, SIGN_HALF_H = 400 * SIGN_SCALE;
 const SIGN_STEP_Z = SIGN_HALF_H * 2; // 800cm = 参考蓝图的 Z 间距
 const fmtRate = (v) => (v >= 10 ? String(Math.round(v)) : v >= 1 ? String(Math.round(v * 10) / 10) : String(Math.round(v * 100) / 100));
-// 下游消费者数：该产品被几个下游工段消费 → 供货几路
-const consumerCount = new Map();
-for (const s of plan) for (const i of s.inputs ?? []) consumerCount.set(i.item, (consumerCount.get(i.item) ?? 0) + 1);
-const signGroups = new Map();
+// 一个 step 的运力组数：超过 Mk6 带 1200 / Mk2 管 600 就拆组
+const capOf = (s) => s.outputs?.some((o) => FLUIDS.has(o.item)) || s.inputs?.some((i) => FLUIDS.has(i.item)) ? CAP_FLUID : CAP_SOLID;
+const groupCount = (s) => Math.max(1, Math.ceil(s.rate / capOf(s)));
+// 下游消费者按机器组数：某下游产品拆 k 组且都吃上游，就给上游贡献 k 路
+const consumeGroups = new Map();
+for (const s of plan) for (const i of s.inputs ?? []) {
+  consumeGroups.set(i.item, (consumeGroups.get(i.item) ?? 0) + groupCount(s));
+}
+// 按产品收集布局块，再按运力组数轮流分配到各组
+const blocksByItem = new Map();
 for (const g of placed) {
-  if (!signGroups.has(g.step.item)) signGroups.set(g.step.item, []);
-  signGroups.get(g.step.item).push(g);
+  if (!blocksByItem.has(g.step.item)) blocksByItem.set(g.step.item, []);
+  blocksByItem.get(g.step.item).push(g);
 }
 const signs = [];
-for (const [item, gs] of signGroups) {
-  const step = gs[0].step;
-  const x = gs.reduce((a, g) => a + g.dx + g.w / 2, 0) / gs.length;
-  const cy = gs.reduce((a, g) => a + g.south + g.d / 2, 0) / gs.length;
-  const zOut = Math.max(...gs.map((g) => g.baseZ + g.topZ)) + 200 + SIGN_HALF_H;
-  const inText = (step.inputs ?? []).map((i) => `${zh(i.item)}${fmtRate(i.rate)}`).join(',');
-  const routes = consumerCount.get(item) ?? 0;
-  const outText = `${(step.outputs ?? []).map((o) => `${zh(o.item)}${fmtRate(o.rate)}`).join(',')}${routes >= 2 ? ',' + routes + 'x' : ''}`;
-  signs.push(addSign(SIGN, { position: { x, y: cy, z: zOut }, yaw: 180, name: outText, serial: serial() }));
-  signs.push(addSign(SIGN, { position: { x, y: cy, z: zOut + SIGN_STEP_Z }, yaw: 180, name: inText, serial: serial() }));
+for (const [item, blocks] of blocksByItem) {
+  const step = blocks[0].step, n = groupCount(step);
+  const totalClock = step.clocks.reduce((a, b) => a + b, 0);
+  for (let k = 0; k < n; k++) {
+    const bs = blocks.filter((_, i) => i % n === k);
+    if (!bs.length) continue;
+    const gClock = bs.reduce((a, b) => a + b.clocks.reduce((x, y) => x + y, 0), 0);
+    const share = gClock / totalClock;
+    const x = bs.reduce((a, b) => a + b.dx + b.w / 2, 0) / bs.length;
+    const cy = bs.reduce((a, b) => a + b.south + b.d / 2, 0) / bs.length;
+    const zOut = Math.max(...bs.map((b) => b.baseZ + b.topZ)) + 200 + SIGN_HALF_H;
+    const inText = (step.inputs ?? []).map((i) => `${zh(i.item)}${fmtRate(i.rate * share)}`).join(',');
+    const routes = consumeGroups.get(item) ?? 0;
+    const outText = `${(step.outputs ?? []).map((o) => `${zh(o.item)}${fmtRate(o.rate * share)}`).join(',')}${routes >= 2 ? ',' + routes + 'x' : ''}`;
+    signs.push(addSign(SIGN, { position: { x, y: cy, z: zOut }, yaw: 180, name: outText, serial: serial() }));
+    signs.push(addSign(SIGN, { position: { x, y: cy, z: zOut + SIGN_STEP_Z }, yaw: 180, name: inText, serial: serial() }));
+  }
 }
-console.log(`  提示牌: ${signs.length} 块（${signGroups.size} 产品组 × 输入/输出各一块，Nx=供下游路数）`);
+console.log(`  提示牌: ${signs.length} 块（按运力分组，Nx=供下游机器组数）`);
 
 // 7. 地板（每层一张，跳过模板自带地砖）。bounds 纳入该层所有电线杆落点，确保杆脚有砖、不悬空。
 const polesByLayer = new Map();
