@@ -100,11 +100,26 @@ const v46bp = Parser.ParseBlueprintFiles('v46', toAB(fs.readFileSync(v46SrcFile)
 const normalize = makeNormalizer(schema, v46bp.objects);
 
 // 3. 每个 step 按运力拆组，每组分配模板块（块内台数 ≤ 剩余需求）
-//    一台机器占的运力 = 该台每路 in/out 流量 / 上限，取最大
+//    产品总流量超过运力就拆组：固体 Mk6 带 1200 / 液体 Mk2 管 600。
+//    「同产品超运力拆多组」是硬规则——氧化铝溶液 625>600 必须拆 2 组，不能整机紧挨算 1 组。
 const groups = [];
 const problems = [];
+// 运力按产品（含副产）是否有流体判断
+const capOfStep = (s) => (s.outputs ?? []).some((o) => FLUIDS.has(o.item)) ? CAP_FLUID : CAP_SOLID;
 for (const s of plan) {
   const rec = game.recipes[s.recipe];
+  // 先把 step 的机器按累计流量切成若干运力组：每组总流量 ≤ 运力。
+  // 例：氧化铝溶液 625>600 → clocks[2.5,2.5,0.2] 切成 [2.5,2.5]=600 + [0.2]=25 两组。
+  const totalClock = s.clocks.reduce((a, b) => a + b, 0) || 1;
+  const cap = capOfStep(s);
+  const runOf = []; // 每台机器属于哪个运力组
+  let run = 0, acc = 0;
+  for (const c of s.clocks) {
+    const flow = s.rate * c / totalClock;
+    if (acc > 0 && acc + flow > cap + 1e-6) { run++; acc = 0; }
+    runOf.push(run); acc += flow;
+  }
+  const runCount = run + 1;
   const capUse = (clock) => {
     let f = 0;
     for (const [item, n] of [...Object.entries(rec.in), ...Object.entries(rec.out)]) {
@@ -119,12 +134,16 @@ for (const s of plan) {
   let guard = 0;
   while (used < clocks.length && guard++ < 1000) {
     const remain = clocks.length - used;
+    // 块不能跨运力组：当前组的剩余台数 = 从 used 起 runOf 相同的一段长度
+    const curRun = runOf[used];
+    let runRemain = 0;
+    while (used + runRemain < clocks.length && runOf[used + runRemain] === curRun) runRemain++;
     let chosen = null;
     for (const f of files) {
       let tpl;
       try { tpl = loadNormTpl(tplDir, f, machineClass(s.machine)); }
       catch (e) { problems.push(`${s.item}: 模板 ${f} 不可用（${e.message}）`); continue; }
-      if (tpl.count <= remain) { chosen = tpl; break; }
+      if (tpl.count <= remain && tpl.count <= runRemain) { chosen = tpl; break; }
     }
     if (!chosen) {
       // 没有装得下的模板：用最小模板（可能超需求，但至少摆得下；剩余台数不足时时钟按余数）
@@ -148,7 +167,7 @@ for (const s of plan) {
         // 净空盒相对机器原点的偏移：yaw=180 时 min=-max、max=-min
         const boxMinX = nukeYaw === 180 ? -c.max.x * 100 : c.min.x * 100;
         const boxMinY = nukeYaw === 180 ? -c.max.y * 100 : c.min.y * 100;
-        groups.push({ step: s, plain: true, count: k, w, d: cd, machineW: cw, machineMinX: boxMinX, machineMaxX: boxMinX + cw, machineMinY: boxMinY, machineMaxY: boxMinY + cd, topZ: h, clocks: clocks.slice(used + placedN, used + placedN + k), yaw: nukeYaw, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
+        groups.push({ step: s, plain: true, count: k, w, d: cd, machineW: cw, machineMinX: boxMinX, machineMaxX: boxMinX + cw, machineMinY: boxMinY, machineMaxY: boxMinY + cd, topZ: h, clocks: clocks.slice(used + placedN, used + placedN + k), yaw: nukeYaw, runGroup: runOf[used + placedN] ?? 0, runCount, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
         placedN += k;
       }
       used += n;
@@ -188,7 +207,7 @@ for (const s of plan) {
     const machineMinY = mys.length ? Math.min(...mys) : 0;
     const machineMaxY = mys.length ? Math.max(...mys) : T.d;
     const machineW = machineMaxX - machineMinX;
-    groups.push({ step: s, tpl: chosen, w: T.w, d: T.d, machineW, machineMinX, machineMaxX, machineMinY, machineMaxY, topZ: chosen.topZ, clocks: gClocks, yaw, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
+    groups.push({ step: s, tpl: chosen, w: T.w, d: T.d, machineW, machineMinX, machineMaxX, machineMinY, machineMaxY, topZ: chosen.topZ, clocks: gClocks, yaw, runGroup: runOf[used - gClocks.length] ?? 0, runCount, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
   }
 }
 if (problems.length) { console.warn('分组提示:', problems.slice(0, 10)); }
@@ -205,7 +224,9 @@ const gap = 800, aisle = 0;
 //   a 的机器净空盒右边界 = a.dx + a.machineMaxX；b 的左边界 = b.dx + b.machineMinX。
 //   要让两者贴合（+desired）：b.dx - a.dx = a.machineMaxX - b.machineMinX + desired。
 const between = (a, b) => {
-  const desired = a.step.item === b.step.item ? 0 : gap;
+  // 同一产品 + 同一运力组 → 紧贴（0）；不同产品、或同产品不同运力组 → 留 1 地基（gap）。
+  const sameGroup = a.step.item === b.step.item && a.runGroup === b.runGroup;
+  const desired = sameGroup ? 0 : gap;
   return a.machineMaxX - b.machineMinX + desired;
 };
 // 最顶层：核电站 + 所有粒子加速器（用户要求两者同层）
@@ -221,8 +242,11 @@ const packRows = (list, { noGroupSameRow = false } = {}) => {
   const byItem = new Map();
   for (const g of list) {
     if (noGroupSameRow) { productBlocks.push({ item: g.step.item, units: [g] }); continue; }
-    if (!byItem.has(g.step.item)) { const b = { item: g.step.item, units: [] }; byItem.set(g.step.item, b); productBlocks.push(b); }
-    byItem.get(g.step.item).units.push(g);
+    // 按 (产品, 运力组) 聚合成物理组：组内机器紧邻、组间留 gap（between 已处理）。
+    // 同一产品的多个运力组仍是相邻的产品块 → 会被顺序装进同一行（除非一行装不下才换行）。
+    const key = `${g.step.item}|${g.runGroup ?? 0}`;
+    if (!byItem.has(key)) { const b = { item: g.step.item, units: [] }; byItem.set(key, b); productBlocks.push(b); }
+    byItem.get(key).units.push(g);
   }
   // 产品块宽度（bbox）：首块宽 + 后续每块 between 位移 + 末块宽
   for (const pb of productBlocks) {
@@ -392,60 +416,41 @@ for (const g of placed) {
 const power = addPower(schema, { machines: powerMachines, placements: powerPlacements, bounds, game, serial });
 if (power.problems.length) console.warn('电力提示:', power.problems.slice(0, 5));
 
-// 6.5 按运力分组出牌：每个产品若流量超运力就拆多组（铜锭 587<1200→1组；氧化铝溶液 625>600→2组），
-// 每组各 1 块输入牌、输出牌。输出牌 Nx = 供给下游几组机器（下游产品超运力拆几组就贡献几，1路不写）。
+// 6.5 按运力组出牌：分组在布局阶段已按「产品总流量 > 运力就拆」算好（每块的 runGroup/runCount），
+// 这里直接用 runGroup 聚合，牌数值取该运力组的 clocks 占比。
+// 输出牌 Nx = 供给下游几组机器（下游拆几组就贡献几，1 路不写）。
 // 牌体严格按参考蓝图：Huge scale=1、16x8m；输出牌在下、输入牌在上，Z 间距 800cm，位置在该组机器中心。
 const SIGN_HALF_W = 800 * SIGN_SCALE, SIGN_HALF_H = 400 * SIGN_SCALE;
 const SIGN_STEP_Z = SIGN_HALF_H * 2; // 800cm = 参考蓝图的 Z 间距
 const fmtRate = (v) => (v >= 10 ? String(Math.round(v)) : v >= 1 ? String(Math.round(v * 10) / 10) : String(Math.round(v * 100) / 100));
-// 一个 step 的运力组数：按单机每路峰值是否超过 Mk6 带 1200 / Mk2 管 600 判断——
-// 这是「超运力才拆组」的正确判据（doc 规则 §3.8，全面核对结论：本机单机峰值 0 超限，全是 1 组）。
-// 不能用总 rate/cap 判断——那会把水 6135/600 错拆 11 组、铝渣 1041/600 错拆 2 组，
-// 而实际每台机器的每路流量都没超运力（抽水机每台 150*2.5=375<600）。
-const capOf = (s) => s.outputs?.some((o) => FLUIDS.has(o.item)) ? CAP_FLUID : CAP_SOLID;
-const groupCount = (s) => {
-  const rec = game.recipes[s.recipe];
-  const cap = capOf(s);
-  const peak = Math.max(...s.clocks.map((clock) =>
-    Math.max(...[...Object.entries(rec.in), ...Object.entries(rec.out)]
-      .map(([item, n]) => ((n * 60) / rec.time * clock) / (FLUIDS.has(item) ? CAP_FLUID : CAP_SOLID)))));
-  return Math.max(1, Math.ceil(peak));
-};
-// 下游消费者按机器组数：某下游产品拆 k 组且都吃上游，就给上游贡献 k 路
+// 下游消费者按运力组数（plan 里每个 step 的 runCount —— 从布局块里取）
+const stepRunCount = new Map();
+for (const g of placed) stepRunCount.set(g.step, Math.max(stepRunCount.get(g.step) ?? 0, g.runCount ?? 1));
 const consumeGroups = new Map();
 for (const s of plan) for (const i of s.inputs ?? []) {
-  consumeGroups.set(i.item, (consumeGroups.get(i.item) ?? 0) + groupCount(s));
+  consumeGroups.set(i.item, (consumeGroups.get(i.item) ?? 0) + (stepRunCount.get(s) ?? 1));
 }
-// 按产品收集布局块，按 x 排序；再按每台机器一个运力位连续切块（不是轮流），
-// 保证同组牌落在该组机器的实际中心、不同组不会算到同一位置。
-const blocksByItem = new Map();
+// 按 (产品, 运力组) 聚合布局块
+const blocksByRun = new Map();
 for (const g of placed) {
-  if (!blocksByItem.has(g.step.item)) blocksByItem.set(g.step.item, []);
-  blocksByItem.get(g.step.item).push(g);
+  const key = `${g.step.item}|${g.runGroup ?? 0}`;
+  if (!blocksByRun.has(key)) blocksByRun.set(key, []);
+  blocksByRun.get(key).push(g);
 }
 const signSpecs = []; // {x,y,zOut,inText,outText}
-for (const [item, blocks0] of blocksByItem) {
-  const blocks = [...blocks0].sort((a, b) => a.dx - b.dx); // 同产品块按 x 排
-  const step = blocks[0].step, n = groupCount(step);
+for (const [key, blocks0] of blocksByRun) {
+  const blocks = [...blocks0].sort((a, b) => a.dx - b.dx);
+  const step = blocks[0].step;
   const totalClock = step.clocks.reduce((a, b) => a + b, 0);
-  // 按 x 连续切布局块成 n 组，前面的组分到更多机器（ceil 分法）：
-  // 3 台拆 2 组 → 前 2 台一组（满速）、后 1 台一组（尾速），不是 1+2（那样满速台被拆到两组）。
-  // 每组的量 = 该组块自身 clocks 之和 / 全 step clocks 之和。
-  for (let k = 0; k < n; k++) {
-    const start = Math.ceil(k * blocks.length / n);
-    const end = Math.min(blocks.length, Math.ceil((k + 1) * blocks.length / n));
-    const bs = blocks.slice(start, end);
-    if (!bs.length) continue;
-    const gClock = bs.reduce((a, b) => a + b.clocks.reduce((x, y) => x + y, 0), 0);
-    const share = gClock / totalClock;
-    const x = bs.reduce((a, b) => a + b.dx + b.w / 2, 0) / bs.length;
-    const cy = bs.reduce((a, b) => a + b.south + b.d / 2, 0) / bs.length;
-    const zOut = Math.max(...bs.map((b) => b.baseZ + b.topZ)) + 200 + SIGN_HALF_H;
-    const inText = (step.inputs ?? []).map((i) => `${zh(i.item)}${fmtRate(i.rate * share)}`).join(',');
-    const routes = consumeGroups.get(item) ?? 0;
-    const outText = `${(step.outputs ?? []).map((o) => `${zh(o.item)}${fmtRate(o.rate * share)}`).join(',')}${routes >= 2 ? ',' + routes + 'x' : ''}`;
-    signSpecs.push({ x, y: cy, z: zOut, inText, outText });
-  }
+  const gClock = blocks.reduce((a, b) => a + b.clocks.reduce((x, y) => x + y, 0), 0);
+  const share = totalClock ? gClock / totalClock : 1;
+  const x = blocks.reduce((a, b) => a + b.dx + b.w / 2, 0) / blocks.length;
+  const cy = blocks.reduce((a, b) => a + b.south + b.d / 2, 0) / blocks.length;
+  const zOut = Math.max(...blocks.map((b) => b.baseZ + b.topZ)) + 200 + SIGN_HALF_H;
+  const inText = (step.inputs ?? []).map((i) => `${zh(i.item)}${fmtRate(i.rate * share)}`).join(',');
+  const routes = consumeGroups.get(step.item) ?? 0;
+  const outText = `${(step.outputs ?? []).map((o) => `${zh(o.item)}${fmtRate(o.rate * share)}`).join(',')}${routes >= 2 ? ',' + routes + 'x' : ''}`;
+  signSpecs.push({ x, y: cy, z: zOut, inText, outText });
 }
 // 同层同 y 的牌位按 x 排序：相邻 x 差 < 牌宽(1600cm) 的交替抬高 800cm，避免牌面横向搭接。
 const lanes = new Map();
