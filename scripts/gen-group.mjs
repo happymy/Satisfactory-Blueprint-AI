@@ -13,6 +13,7 @@ import { addPower } from '../src/lib/power.js';
 import { paintPipe } from '../src/lib/pipe.js';
 import { paintEntryPipes } from '../src/lib/paint-fluids.js';
 import { findEmptyNetActors } from '../src/lib/prune-empty-nets.js';
+import { addSign } from '../src/lib/sign.js';
 import { FLUIDS, MAP_FLUIDS, hasFluidOutput, eatsIntermediateFluid } from '../src/lib/layout-redo.js';
 import { loadTemplate, placeTemplate, turner } from '../src/lib/template-block.js';
 import { makeNormalizer } from '../src/lib/version-normalize.js';
@@ -31,6 +32,9 @@ const GAME_DIR = argOf('dir', 'C:\\Users\\GAME\\AppData\\Local\\FactoryGame\\Sav
 
 const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
 const schema = JSON.parse(fs.readFileSync('src/data/schema.json', 'utf8'));
+const SIGN = JSON.parse(fs.readFileSync('src/data/sign-huge.json', 'utf8'));
+const ITEM_ZH = JSON.parse(fs.readFileSync('src/data/item-zh.json', 'utf8'));
+const zh = (item) => ITEM_ZH[item] ?? game.recipes[item]?.name ?? item;
 const toAB = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const CAP_SOLID = 1200, CAP_FLUID = 600;
 const NO_RECIPE = new Set(['nuclear-power-plant']);
@@ -388,6 +392,45 @@ for (const g of placed) {
 const power = addPower(schema, { machines: powerMachines, placements: powerPlacements, bounds, game, serial });
 if (power.problems.length) console.warn('电力提示:', power.problems.slice(0, 5));
 
+// 6.5 每组机器上方悬一块大提示牌（Huge 16×8m，yaw=180 有字面朝 -Y）：
+// 牌面 Name 槽多行文字：输入/输出分区，各物料 × 每分钟用量，输出另标几路。
+// step.rate/inputs/outputs 是整工段总量；本组占比 = sum(g.clocks)/sum(step.clocks)。
+// 同一排里牌面（宽 16m）横向重叠的组逐个抬高一个牌位（850cm），避免文字互相穿插。
+const routeCount = new Map();
+for (const g of placed) routeCount.set(g.step.item, (routeCount.get(g.step.item) ?? 0) + 1);
+const SIGN_FACE_W = 1600, SIGN_STEP_Z = 850;
+// 尾台时钟很低时流量可能不足 1/分钟，保留小数避免显示 0（核电铀燃料棒实测 0.28）
+const fmtRate = (v) => (v >= 10 ? String(Math.round(v)) : v >= 1 ? String(Math.round(v * 10) / 10) : String(Math.round(v * 100) / 100));
+const signsByRow = new Map();
+const signs = [];
+for (const g of placed) {
+  const step = g.step;
+  const share = g.clocks.reduce((a, b) => a + b, 0) / step.clocks.reduce((a, b) => a + b, 0);
+  const inLines = (step.inputs ?? []).map((i) => `${zh(i.item)} ${fmtRate(i.rate * share)}/分钟`);
+  const outLines = (step.outputs ?? []).map((o) => `${zh(o.item)} ${fmtRate(o.rate * share)}/分钟`);
+  const text = [
+    ...(inLines.length ? ['输入', ...inLines] : []),
+    '输出', ...outLines,
+    `输出 ${routeCount.get(step.item) ?? 1} 路`,
+  ].join('\r\n');
+  // 同排按摆放顺序（x 递增）贪心分配高度层：牌面横向区间相交就抬高一级。
+  const cx = g.dx + g.w / 2;
+  const key = `${g.layerIdx}-${g.rowIdx}`;
+  const rowSigns = signsByRow.get(key) ?? [];
+  let level = 0;
+  while (rowSigns.some((x) => x.level === level && x.x1 > cx - SIGN_FACE_W / 2 && x.x0 < cx + SIGN_FACE_W / 2)) level++;
+  rowSigns.push({ x0: cx - SIGN_FACE_W / 2, x1: cx + SIGN_FACE_W / 2, level });
+  signsByRow.set(key, rowSigns);
+  const z = g.baseZ + g.topZ + 600 + level * SIGN_STEP_Z; // 牌面中心 = 机器顶+200(牌底)+400(半高)
+  if (g.baseZ + g.topZ + 1000 + level * SIGN_STEP_Z > g.baseZ + layers[g.layerIdx].h) {
+    throw new Error(`提示牌超出本层净空：${step.item} 层${g.layerIdx} 排${g.rowIdx} 抬高${level}级`);
+  }
+  signs.push(addSign(SIGN, {
+    position: { x: cx, y: g.south + g.d / 2, z }, yaw: 180,
+    name: text, serial: serial(),
+  }));
+}
+
 // 7. 地板（每层一张，跳过模板自带地砖）。bounds 纳入该层所有电线杆落点，确保杆脚有砖、不悬空。
 const polesByLayer = new Map();
 for (const pole of power.poles) {
@@ -440,12 +483,12 @@ for (const g of placed) {
 }
 
 // 8. 组装 + 写出
-const allEntries = [...placed.flatMap((g) => g.objects.map((o) => ({ objects: [o] }))), ...floors.map((f) => ({ objects: f.objects })), ...power.poles, ...power.wires];
+const allEntries = [...placed.flatMap((g) => g.objects.map((o) => ({ objects: [o] }))), ...floors.map((f) => ({ objects: f.objects })), ...power.poles, ...power.wires, ...signs.map((s) => ({ objects: s.objects }))];
 const blueprint = assemble(schema, game, allEntries, { bounds, z: Math.ceil(zTop / 800) + 1 });
 const { sbp, cfg } = write(blueprint);
 
 // 9. 自检（回读/引用/后缀 + 碎片数）
-const verifyProblems = verify(schema, game, sbp, cfg, [], [...placed.flatMap((g) => g.objects.map((o) => ({ objects: [o] }))), ...floors, ...power.poles, ...power.wires]);
+const verifyProblems = verify(schema, game, sbp, cfg, [], [...placed.flatMap((g) => g.objects.map((o) => ({ objects: [o] }))), ...floors, ...power.poles, ...power.wires, ...signs.map((s) => ({ objects: s.objects }))]);
 const back = Parser.ParseBlueprintFiles('v', toAB(sbp), toAB(cfg), { throwErrors: true });
 const issues = [...verifyProblems, ...broken, ...settings];
 // 自检：每根电线杆脚下必须有地板砖。
@@ -485,7 +528,7 @@ if (process.argv.includes('--dump')) {
 
 console.log(`${name}: ${plan.length} 产品 / ${groups.length} 组 / ${layers.length} 层 → ${Math.round((bounds.maxX - bounds.minX) / 100)}×${Math.round((bounds.maxY - bounds.minY) / 100)} m`);
 for (const [i, l] of layers.entries()) console.log(`  第 ${i} 层 z=${l.base / 100}..${(l.base + l.h) / 100} m / ${l.tier === 0 ? '液体(最底)' : '其余'} / ${l.rows.length} 排`);
-console.log(`  对象 ${back.objects.length} / 地板 ${floors.length} / 电线杆 ${power.poles.length} / 电线 ${power.wires.length} / 删除空网 ${pruned}`);
+console.log(`  对象 ${back.objects.length} / 地板 ${floors.length} / 电线杆 ${power.poles.length} / 电线 ${power.wires.length} / 删除空网 ${pruned} / 提示牌 ${signs.length}`);
 if (issues.length) { console.error(`问题 ${issues.length}:\n  ${issues.slice(0, 15).join('\n  ')}`); process.exit(2); }
 console.log('自检通过');
 fs.mkdirSync(GAME_DIR, { recursive: true });

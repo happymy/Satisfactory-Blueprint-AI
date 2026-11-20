@@ -1,6 +1,7 @@
-// 从一张真实蓝图里采一个标牌样本 → src/data/sign.json（生成器给每个分块贴输入牌用）
+// 从一张真实蓝图里采一个标牌样本（生成器把文字写进 Name 槽）
 //
-// 用法: node scripts/extract-sign.mjs "<蓝图.sbp>" [类名]
+// 用法: node scripts/extract-sign.mjs "<蓝图.sbp>" [类名] [输出文件]
+// 默认采 4×1 小牌 → src/data/sign.json；Huge 牌用类名 Build_StandaloneWidgetSign_Huge_C + 输出 src/data/sign-huge.json
 // 默认用 4×1 的立式标牌 Build_StandaloneWidgetSign_SmallVeryWide_C：
 // 一行放得下"物品 ×用量"，脚下有立柱，直接立在地板上。
 import fs from 'node:fs';
@@ -9,8 +10,9 @@ import { Parser } from '@etothepii/satisfactory-file-parser';
 
 const file = process.argv[2];
 const want = process.argv[3] ?? 'Build_StandaloneWidgetSign_SmallVeryWide_C';
+const outFile = process.argv[4] ?? 'src/data/sign.json';
 if (!file) {
-  console.error('用法: node scripts/extract-sign.mjs "<蓝图.sbp>" [类名]');
+  console.error('用法: node scripts/extract-sign.mjs "<蓝图.sbp>" [类名] [输出文件]');
   process.exit(1);
 }
 const toAB = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
@@ -28,10 +30,8 @@ if (!sign) {
 }
 // 只留"长相"和"文本槽位"：文本内容、位置、实例名由生成器改写
 const sample = structuredClone(sign);
-sample.instanceName = 'Persistent_Level:PersistentLevel.Build_StandaloneWidgetSign_SmallVeryWide_C_0';
-sample.properties.mPrefabTextElementSaveData.values = sample.properties.mPrefabTextElementSaveData.values.filter(
-  (v) => ['Name', 'Label'].includes(v.properties?.ElementName?.value),
-);
+sample.instanceName = `Persistent_Level:PersistentLevel.${want}_0`;
+// 保留全部文本槽：小牌(4×1)=Name/Label，Huge=Name/Other_0/Other_1；生成器只写存在的槽。
 for (const v of sample.properties.mPrefabTextElementSaveData.values) v.properties.Text.value = '';
 sample.transform.translation = { x: 0, y: 0, z: 0 };
 sample.transform.rotation = { x: 0, y: 0, z: 0, w: 1 };
@@ -65,5 +65,5 @@ const normalizeByte = (props) => {
   }
 };
 normalizeByte(sample.properties);
-fs.writeFileSync('src/data/sign.json', JSON.stringify(out, null, 1));
-console.log(`已写入 src/data/sign.json（${want}，${sample.properties.mPrefabTextElementSaveData.values.length} 个文本槽位）`);
+fs.writeFileSync(outFile, JSON.stringify(out, null, 1));
+console.log(`已写入 ${outFile}（${want}，${sample.properties.mPrefabTextElementSaveData.values.length} 个文本槽位）`);
