@@ -398,28 +398,43 @@ if (power.problems.length) console.warn('电力提示:', power.problems.slice(0,
 const SIGN_HALF_W = 800 * SIGN_SCALE, SIGN_HALF_H = 400 * SIGN_SCALE;
 const SIGN_STEP_Z = SIGN_HALF_H * 2; // 800cm = 参考蓝图的 Z 间距
 const fmtRate = (v) => (v >= 10 ? String(Math.round(v)) : v >= 1 ? String(Math.round(v * 10) / 10) : String(Math.round(v * 100) / 100));
-// 一个 step 的运力组数：超过 Mk6 带 1200 / Mk2 管 600 就拆组。
-// 运力按「产品本身（主产物）是固体还是流体」判断，不能看输入——
-// 铁锭配方输入含 water（湿法冶炼），但产品是固体铁锭（Mk6 带 1200），963<1200 应为 1 组。
+// 一个 step 的运力组数：按单机每路峰值是否超过 Mk6 带 1200 / Mk2 管 600 判断——
+// 这是「超运力才拆组」的正确判据（doc 规则 §3.8，全面核对结论：本机单机峰值 0 超限，全是 1 组）。
+// 不能用总 rate/cap 判断——那会把水 6135/600 错拆 11 组、铝渣 1041/600 错拆 2 组，
+// 而实际每台机器的每路流量都没超运力（抽水机每台 150*2.5=375<600）。
 const capOf = (s) => s.outputs?.some((o) => FLUIDS.has(o.item)) ? CAP_FLUID : CAP_SOLID;
-const groupCount = (s) => Math.max(1, Math.ceil(s.rate / capOf(s)));
+const groupCount = (s) => {
+  const rec = game.recipes[s.recipe];
+  const cap = capOf(s);
+  const peak = Math.max(...s.clocks.map((clock) =>
+    Math.max(...[...Object.entries(rec.in), ...Object.entries(rec.out)]
+      .map(([item, n]) => ((n * 60) / rec.time * clock) / (FLUIDS.has(item) ? CAP_FLUID : CAP_SOLID)))));
+  return Math.max(1, Math.ceil(peak));
+};
 // 下游消费者按机器组数：某下游产品拆 k 组且都吃上游，就给上游贡献 k 路
 const consumeGroups = new Map();
 for (const s of plan) for (const i of s.inputs ?? []) {
   consumeGroups.set(i.item, (consumeGroups.get(i.item) ?? 0) + groupCount(s));
 }
-// 按产品收集布局块，再按运力组数轮流分配到各组
+// 按产品收集布局块，按 x 排序；再按每台机器一个运力位连续切块（不是轮流），
+// 保证同组牌落在该组机器的实际中心、不同组不会算到同一位置。
 const blocksByItem = new Map();
 for (const g of placed) {
   if (!blocksByItem.has(g.step.item)) blocksByItem.set(g.step.item, []);
   blocksByItem.get(g.step.item).push(g);
 }
-const signs = [];
-for (const [item, blocks] of blocksByItem) {
+const signSpecs = []; // {x,y,zOut,inText,outText}
+for (const [item, blocks0] of blocksByItem) {
+  const blocks = [...blocks0].sort((a, b) => a.dx - b.dx); // 同产品块按 x 排
   const step = blocks[0].step, n = groupCount(step);
   const totalClock = step.clocks.reduce((a, b) => a + b, 0);
+  // 按 x 连续切布局块成 n 组，前面的组分到更多机器（ceil 分法）：
+  // 3 台拆 2 组 → 前 2 台一组（满速）、后 1 台一组（尾速），不是 1+2（那样满速台被拆到两组）。
+  // 每组的量 = 该组块自身 clocks 之和 / 全 step clocks 之和。
   for (let k = 0; k < n; k++) {
-    const bs = blocks.filter((_, i) => i % n === k);
+    const start = Math.ceil(k * blocks.length / n);
+    const end = Math.min(blocks.length, Math.ceil((k + 1) * blocks.length / n));
+    const bs = blocks.slice(start, end);
     if (!bs.length) continue;
     const gClock = bs.reduce((a, b) => a + b.clocks.reduce((x, y) => x + y, 0), 0);
     const share = gClock / totalClock;
@@ -429,9 +444,29 @@ for (const [item, blocks] of blocksByItem) {
     const inText = (step.inputs ?? []).map((i) => `${zh(i.item)}${fmtRate(i.rate * share)}`).join(',');
     const routes = consumeGroups.get(item) ?? 0;
     const outText = `${(step.outputs ?? []).map((o) => `${zh(o.item)}${fmtRate(o.rate * share)}`).join(',')}${routes >= 2 ? ',' + routes + 'x' : ''}`;
-    signs.push(addSign(SIGN, { position: { x, y: cy, z: zOut }, yaw: 180, name: outText, serial: serial() }));
-    signs.push(addSign(SIGN, { position: { x, y: cy, z: zOut + SIGN_STEP_Z }, yaw: 180, name: inText, serial: serial() }));
+    signSpecs.push({ x, y: cy, z: zOut, inText, outText });
   }
+}
+// 同层同 y 的牌位按 x 排序：相邻 x 差 < 牌宽(1600cm) 的交替抬高 800cm，避免牌面横向搭接。
+const lanes = new Map();
+for (const s of signSpecs) {
+  const k = `${Math.round(s.y / 100)}-${Math.round(s.z / 1000)}`;
+  if (!lanes.has(k)) lanes.set(k, []);
+  lanes.get(k).push(s);
+}
+for (const arr of lanes.values()) {
+  arr.sort((a, b) => a.x - b.x);
+  let lift = 0, prevX = -Infinity;
+  for (const s of arr) {
+    if (s.x - prevX < 1600) lift = lift ? 0 : SIGN_STEP_Z; // 与上块搭接 → 换到另一高度
+    else lift = 0;
+    s.z += lift; prevX = s.x;
+  }
+}
+const signs = [];
+for (const s of signSpecs) {
+  signs.push(addSign(SIGN, { position: { x: s.x, y: s.y, z: s.z }, yaw: 180, name: s.outText, serial: serial() }));
+  signs.push(addSign(SIGN, { position: { x: s.x, y: s.y, z: s.z + SIGN_STEP_Z }, yaw: 180, name: s.inText, serial: serial() }));
 }
 console.log(`  提示牌: ${signs.length} 块（按运力分组，Nx=供下游机器组数）`);
 
