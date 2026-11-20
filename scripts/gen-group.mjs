@@ -398,8 +398,10 @@ if (power.problems.length) console.warn('电力提示:', power.problems.slice(0,
 const SIGN_HALF_W = 800 * SIGN_SCALE, SIGN_HALF_H = 400 * SIGN_SCALE;
 const SIGN_STEP_Z = SIGN_HALF_H * 2; // 800cm = 参考蓝图的 Z 间距
 const fmtRate = (v) => (v >= 10 ? String(Math.round(v)) : v >= 1 ? String(Math.round(v * 10) / 10) : String(Math.round(v * 100) / 100));
-// 一个 step 的运力组数：超过 Mk6 带 1200 / Mk2 管 600 就拆组
-const capOf = (s) => s.outputs?.some((o) => FLUIDS.has(o.item)) || s.inputs?.some((i) => FLUIDS.has(i.item)) ? CAP_FLUID : CAP_SOLID;
+// 一个 step 的运力组数：超过 Mk6 带 1200 / Mk2 管 600 就拆组。
+// 运力按「产品本身（主产物）是固体还是流体」判断，不能看输入——
+// 铁锭配方输入含 water（湿法冶炼），但产品是固体铁锭（Mk6 带 1200），963<1200 应为 1 组。
+const capOf = (s) => s.outputs?.some((o) => FLUIDS.has(o.item)) ? CAP_FLUID : CAP_SOLID;
 const groupCount = (s) => Math.max(1, Math.ceil(s.rate / capOf(s)));
 // 下游消费者按机器组数：某下游产品拆 k 组且都吃上游，就给上游贡献 k 路
 const consumeGroups = new Map();
