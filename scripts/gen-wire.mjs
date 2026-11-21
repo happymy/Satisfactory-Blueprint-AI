@@ -362,6 +362,14 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) {
   fs.mkdirSync('tmp/gen', { recursive: true });
   fs.writeFileSync(out, sbp);
   fs.writeFileSync(out.replace(/\.sbp$/, '.sbpcfg'), cfg);
+  // 加固：写出后立即跑全维度布线自检（跨组/斜段/混接/染色/悬空/朝向），失败则不复制到游戏目录。
+  // 复用 scripts/check-wire.mjs，避免自检逻辑两处维护。
+  const { spawnSync } = await import('node:child_process');
+  const check = spawnSync(process.execPath, [
+    new URL('./check-wire.mjs', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1'),
+    out, sbpArg, layoutPath,
+  ], { stdio: 'inherit' });
+  if (check.status !== 0) { console.error('布线自检失败，未复制到游戏目录'); process.exit(2); }
   const gameDir = argOf('dir', 'C:\\Users\\GAME\\AppData\\Local\\FactoryGame\\Saved\\SaveGames\\blueprints\\satble test2');
   if (gameDir) {
     fs.copyFileSync(out, `${gameDir}\\${name}-wired.sbp`);
