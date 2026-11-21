@@ -57,7 +57,74 @@ export function findGroupLinks(entries, portsByGroup = null, objByName = null) {
   return links;
 }
 
-// main 在 Task 4 实现；先导出函数供测试。
+/** 去掉连续重复点；只消除"同向共线"的中间点（折返点必须保留，否则背对背端口方向会丢）。 */
+const cleanPath = (pts) => {
+  const out = [];
+  for (const p of pts) {
+    if (!out.length || Math.hypot(p.x - out.at(-1).x, p.y - out.at(-1).y) > 1) out.push({ ...p });
+  }
+  for (let i = 1; i < out.length - 1; i++) {
+    const a = out[i - 1], b = out[i], c = out[i + 1];
+    const horiz = Math.abs(a.y - b.y) < 1 && Math.abs(b.y - c.y) < 1;
+    const vert = Math.abs(a.x - b.x) < 1 && Math.abs(b.x - c.x) < 1;
+    // b 在 a、c 之间（同向）才消去；折返（b 在 a、c 之外）保留
+    const betweenHoriz = horiz && (b.x - a.x) * (c.x - b.x) > 0;
+    const betweenVert = vert && (b.y - a.y) * (c.y - b.y) > 0;
+    if (betweenHoriz || betweenVert) { out.splice(i, 1); i--; }
+  }
+  return out;
+};
+/** 线段是否穿过障碍 AABB（同 z 平面，只看 x/y）。 */
+const segHitsBox = (a, b, box) => {
+  if (Math.abs(a.y - b.y) < 1) {
+    return a.y > box.minY && a.y < box.maxY && Math.min(a.x, b.x) < box.maxX && Math.max(a.x, b.x) > box.minX;
+  }
+  if (Math.abs(a.x - b.x) < 1) {
+    return a.x > box.minX && a.x < box.maxX && Math.min(a.y, b.y) < box.maxY && Math.max(a.y, b.y) > box.minY;
+  }
+  return true; // 斜段（不应出现）
+};
+/**
+ * 正交折线路径：从 from 端口沿其 facing 出 lead，到 to 端口沿其 facing 反向进，
+ * 中间用 L 形（先 X 后 Y / 先 Y 后 X）连接，按不穿障碍 + 不逆行端口朝向选最优。
+ * 背对背端口会自然形成绕行（首段沿 from.facing、末段沿 to.facing 反向）。
+ */
+export function orthogonalPath(from, to, obstacles = [], lead = 400) {
+  const f = from.facing ?? { x: 1, y: 0 }, tf = to.facing ?? { x: -1, y: 0 };
+  // 端口 facing 指向块外：出线点在 from.pos+facing*lead，进线点在 to.pos+facing*lead（两侧都在 facing 方向）。
+  const s = { x: from.pos.x + f.x * lead, y: from.pos.y + f.y * lead, z: from.pos.z };
+  const t = { x: to.pos.x + tf.x * lead, y: to.pos.y + tf.y * lead, z: to.pos.z };
+  const candidates = [
+    [s, { x: t.x, y: s.y, z: s.z }, t], // 先 X 后 Y
+    [s, { x: s.x, y: t.y, z: s.z }, t], // 先 Y 后 X
+  ];
+  // 绕障候选：在障碍外侧找水平/垂直车道，走 L/Z 形。
+  for (const box of obstacles) {
+    // y 车道（绕过障碍上下）：从 s 先走到障碍 x 外再转 y，避免竖段穿障
+    for (const ly of [box.minY - 400, box.maxY + 400]) {
+      const xout = s.x < box.minX ? box.minX - 200 : box.maxX + 200;
+      candidates.push([s, { x: xout, y: s.y, z: s.z }, { x: xout, y: ly, z: s.z }, { x: t.x, y: ly, z: s.z }, t]);
+    }
+    // x 车道（绕过障碍左右）
+    for (const lx of [box.minX - 400, box.maxX + 400]) {
+      candidates.push([s, { x: lx, y: s.y, z: s.z }, { x: lx, y: t.y, z: s.z }, t]);
+    }
+  }
+  let best = null, bestCost = Infinity;
+  for (const pts of candidates) {
+    const full = cleanPath([{ ...from.pos }, ...pts, { ...to.pos }]);
+    let hits = 0, len = 0;
+    for (let i = 1; i < full.length; i++) {
+      for (const box of obstacles) if (segHitsBox(full[i - 1], full[i], box)) hits++;
+      len += Math.hypot(full[i].x - full[i - 1].x, full[i].y - full[i - 1].y);
+    }
+    const cost = hits * 100000 + len;
+    if (cost < bestCost) { bestCost = cost; best = full; }
+  }
+  return best;
+}
+
+// main 在 Task 4 实现。
 if (process.argv[1]?.endsWith('gen-wire.mjs')) {
   console.error('gen-wire: main 尚未实现（Task 4）');
 }
