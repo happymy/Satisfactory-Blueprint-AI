@@ -39,7 +39,7 @@ node scripts/gen-group.mjs "<CSV 路径>" --name <名字> --dump
 - **超频+能量碎片**（>100% 时钟必须写碎片）。
 - **大提示牌**：每个运力组在机器上方各 1 块输入牌、输出牌（Huge 原尺寸 16×8m、按参考蓝图堆叠数据摆放），
   牌面单行标物料名+数量（省略单位），输出牌末尾 `Nx` = 供给下游几组机器。
-- **不做**：跨组/跨产品/跨层连线（玩家自己接）、组内布线（暂停）。
+- **不做**：跨组/跨产品/跨层连线（玩家自己接）。组内布线由 gen-wire.mjs 单独产出。
 
 ## 自检
 
@@ -52,7 +52,8 @@ node scripts/gen-group.mjs "<CSV 路径>" --name <名字> --dump
 scripts/
   gen-group.mjs         布局出图：地板/电力/碎片 + 大提示牌
   gen-wire.mjs          组内布线：同组紧邻机器正交带/管连接（需先 gen-group --dump）
-  check-blueprint.mjs   蓝图全维度自检（NaN/引用/砖对齐/牌/杆/时钟/重叠，失败退出码1）
+  check-blueprint.mjs   布局蓝图全维度自检（NaN/引用/砖对齐/牌/杆/时钟/重叠，失败退出码1）
+  check-wire.mjs        布线蓝图全维度自检（跨组/斜段/混接/染色/悬空/朝向，gen-wire 自动调用）
   check-layout.mjs      独立复核一张产物（层分布/地板/压占/净空/电线）
   check-csv.mjs         只解析 CSV 打印工段
   extract.mjs           en-US.json → game.json（机器/配方/净空）
@@ -82,5 +83,10 @@ npm run check:csv   # 只解析 CSV，打印工段/机器数，不出图
 node scripts/gen-group.mjs "C:\Users\GAME\Downloads\factoriolab_list 核电优化配方.csv" --name group-nuke --dump
 node scripts/gen-wire.mjs tmp/gen/group-nuke.sbp --name group-nuke   # 组内布线（产出 *-wired.sbp）
 node scripts/extract-sign.mjs "<参考蓝图.sbp>" Build_StandaloneWidgetSign_Huge_C src/data/sign-huge.json
-node scripts/check-blueprint.mjs tmp/gen/<名字>.sbp   # 全维度自检（换机复用）
+node scripts/check-blueprint.mjs tmp/gen/<名字>.sbp   # 布局蓝图全维度自检（换机复用）
+node scripts/check-wire.mjs tmp/gen/<名字>-wired.sbp tmp/gen/<名字>.sbp tmp/<名字>-layout.json  # 布线自检（换机复用）
+
+# 布线铁律：带/管只走 X/Y 正交；结构朝向仅 0/90/180/270；每对相邻块只连一条线；
+# 输入总线只连 splitter、输出只连 merger；液体按端口 index 分物料、颜色统一 FLUID_COLOR；
+# 核电与多层地基小蓝图（粒子加速器/量子编码器/转化站）不布线。
 ```
