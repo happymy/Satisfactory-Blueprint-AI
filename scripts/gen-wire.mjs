@@ -11,6 +11,38 @@ import { assemble, write } from '../src/lib/blueprint.js';
 
 const toAB = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const argOf = (name, fallback = null) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
+const PORTS = JSON.parse(fs.readFileSync('src/data/ports.json', 'utf8'));
+// 局部端口偏移按机器 rotation 旋转后的 x 分量（判断朝东/朝西）
+const rotX = (q, off) => {
+  const { x: iw, y: ix, z: iy, w: iz } = q;
+  return (ix * ix + iw * iw - iy * iy - iz * iz) * off.x + 2 * (ix * iy + iw * iz) * off.y + 2 * (ix * iz - iw * iy) * off.z;
+};
+/**
+ * 一个块所有自由的东西向 solid 口（带设备类型、世界方向、位置）。
+ * 多机块的输入/输出链在块内从东到西串联，块两端各有口——必须按邻居方向选，不能用块的汇总单口。
+ */
+function allBlockPorts(e, byName) {
+  const out = [];
+  for (const n of e.objects) {
+    const o = byName.get(n);
+    if (!o || !/ConveyorAttachment(Merger|Splitter)/.test(o.typePath ?? '')) continue;
+    const table = PORTS[o.typePath];
+    if (!table) continue;
+    const dev = /Merger/.test(o.typePath) ? 'merger' : 'splitter';
+    const comps = (o._children || []).filter((c) => /ConnectionComponent/.test(c.typePath ?? ''));
+    for (const [pname, off] of Object.entries(table)) {
+      const c = comps.find((cc) => cc.instanceName.endsWith('.' + pname));
+      if (!c || c.properties?.mConnectedComponent?.value?.pathName) continue; // 只要自由口
+      const dx = rotX(o.transform.rotation, off);
+      const dirX = Math.sign(dx);
+      if (dirX === 0) continue;
+      out.push({ name: pname, comp: c.instanceName, dev, dirX, x: o.transform.translation.x + dx,
+        y: o.transform.translation.y, z: o.transform.translation.z, host: o,
+        pos: { x: o.transform.translation.x + dx, y: o.transform.translation.y, z: o.transform.translation.z } });
+    }
+  }
+  return out;
+}
 // 把 actor + 它的组件组成 entity（addBelts/addPipes 的 connect 需要 actor.objects 找端口组件）
 const makeEntity = (actor, allObjects) => ({
   instanceName: actor.instanceName,
@@ -26,6 +58,8 @@ const makeEntity = (actor, allObjects) => ({
  */
 export function findGroupLinks(entries, portsByGroup = null, objByName = null) {
   const links = [];
+  // 实际模式：用 allBlockPorts（按设备类型 + 东西方向配对）。测试模式：portsByGroup（fake 端口）
+  const useBlockPorts = !portsByGroup && objByName;
   const bucket = new Map();
   for (const e of entries) {
     if (e.slug === 'nuclear-power-plant') continue; // 核电不布线（无配方、端口语义不清）
@@ -48,6 +82,35 @@ export function findGroupLinks(entries, portsByGroup = null, objByName = null) {
       const a = arr[i - 1], b = arr[i];
       // 同运力组内所有块都串（包括有间隔的）——gap 筛选会造成漏连。
       // 分组边界已由 (item, runGroup, layer) 确定，不跨产品/运力组/层就不会串物品。
+      if (useBlockPorts) {
+        // 新逻辑：西块(a)取朝东口(dirX>0)、东块(b)取朝西口(dirX<0)，按设备类型配对。
+        // merger↔merger = 输出总线、splitter↔splitter = 输入总线。
+        const pa = allBlockPorts(a, objByName), pb = allBlockPorts(b, objByName);
+        for (const dev of ['merger', 'splitter']) {
+          const eastPort = pa.filter((p) => p.dev === dev && p.dirX > 0).sort((x, y) => y.x - x.x)[0];
+          const westPort = pb.filter((p) => p.dev === dev && p.dirX < 0).sort((x, y) => x.x - y.x)[0];
+          if (!eastPort || !westPort) continue;
+          links.push({
+            from: { entry: a, port: eastPort, group: a.group, item: a.item, runGroup: a.runGroup, row: a.row, slug: a.slug },
+            to: { entry: b, port: westPort, group: b.group, item: b.item, runGroup: b.runGroup, row: b.row, slug: b.slug },
+            kind: 'solid', bus: dev === 'merger' ? 'out' : 'in', item: a.item,
+          });
+        }
+        // 液体总线：用 collectPorts 的 fluidIn/fluidOut（东西向口），西块取朝东、东块取朝西
+        const fa = collectPorts({ bounds: a.bounds, objects: a.objects.map((n) => objByName.get(n)).filter(Boolean) });
+        const fb = collectPorts({ bounds: b.bounds, objects: b.objects.map((n) => objByName.get(n)).filter(Boolean) });
+        for (const [key, bus] of [['fluidIn', 'in'], ['fluidOut', 'out']]) {
+          const ea = (fa[key] || []).filter((p) => (p.facing?.x ?? 0) > 0).sort((x, y) => y.pos.x - x.pos.x)[0];
+          const wb = (fb[key] || []).filter((p) => (p.facing?.x ?? 0) < 0).sort((x, y) => x.pos.x - y.pos.x)[0];
+          if (!ea || !wb) continue;
+          links.push({
+            from: { entry: a, port: ea, group: a.group, item: a.item, runGroup: a.runGroup, row: a.row, slug: a.slug },
+            to: { entry: b, port: wb, group: b.group, item: b.item, runGroup: b.runGroup, row: b.row, slug: b.slug },
+            kind: 'fluid', bus, item: a.item,
+          });
+        }
+        continue;
+      }
       const pa = portsOf(a), pb = portsOf(b);
       if (!pa || !pb) continue;
       // 输入、输出是两条独立总线，各自内部串联：A.in → B.in、A.out → B.out。
@@ -182,6 +245,13 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) {
   const layout = JSON.parse(fs.readFileSync(layoutPath, 'utf8'));
   const allObjects = bp.objects;
   const byName = new Map(allObjects.map((o) => [o.instanceName, o]));
+  // 建每个 actor 的组件列表（allBlockPorts 用）
+  for (const o of allObjects) {
+    if (!o._children) o._children = [];
+  }
+  for (const o of allObjects) {
+    if (o.parentEntityName && byName.has(o.parentEntityName)) byName.get(o.parentEntityName)._children.push(o);
+  }
   // 排除自带多层地基的小蓝图（粒子加速器/量子编码器/转化站等）——用户暂未想好这些的布线方式。
   // 判定：entry 的地基对象有 >1 个不同 z 档。
   const multiBase = new Set();
@@ -193,13 +263,8 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) {
   const entries = layout.entries.filter((e) => !multiBase.has(e.group));
   console.log(`排除多层地基块 ${multiBase.size} 个，参与布线 ${entries.length} 块`);
 
-  // 端口 + 同组识别
-  const portsByGroup = new Map();
-  for (const e of entries) {
-    const objs = e.objects.map((n) => byName.get(n)).filter(Boolean);
-    portsByGroup.set(e.group, collectPorts({ bounds: e.bounds, objects: objs }));
-  }
-  const links = findGroupLinks(entries, portsByGroup);
+  // 同组识别：用块内所有自由东西向口（按设备类型 + 方向配对），不用 collectPorts 的汇总单口
+  const links = findGroupLinks(entries, null, byName);
   const allObstacles = obstaclesOf(entries, allObjects);
   console.log(`同组连接: ${links.length} 条（固体 ${links.filter((l) => l.kind === 'solid').length} / 液体 ${links.filter((l) => l.kind === 'fluid').length}）`);
 
