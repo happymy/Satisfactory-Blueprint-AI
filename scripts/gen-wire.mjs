@@ -139,12 +139,21 @@ export function orthogonalPath(from, to, obstacles = [], lead = 400) {
   return best;
 }
 
-// 障碍：所有 entry 的机器净空盒 AABB（含砖宽修正的机器真实占地）
-const obstaclesOf = (entries) => entries.map((e) => ({
-  minX: e.bounds.minX + (e.machineMinX ?? 0),
-  maxX: e.bounds.minX + (e.machineMaxX ?? e.bounds.maxX - e.bounds.minX),
-  minY: e.bounds.minY, maxY: e.bounds.maxY,
-}));
+// 障碍：机器净空盒 + 所有分合流器（splitter/merger）的实际占地。
+// 模板里 merger.Output1 在块内，带子从它出发若不绕开其他分合流器就会穿模。
+const obstaclesOf = (entries, allObjects) => {
+  const boxes = entries.map((e) => ({
+    minX: e.bounds.minX + (e.machineMinX ?? 0),
+    maxX: e.bounds.minX + (e.machineMaxX ?? e.bounds.maxX - e.bounds.minX),
+    minY: e.bounds.minY, maxY: e.bounds.maxY,
+  }));
+  for (const o of allObjects) {
+    if (!o.transform || !/ConveyorAttachment(Splitter|Merger)/.test(o.typePath ?? '')) continue;
+    const p = o.transform.translation;
+    boxes.push({ minX: p.x - 250, maxX: p.x + 250, minY: p.y - 250, maxY: p.y + 250, entity: o.instanceName });
+  }
+  return boxes;
+};
 
 if (process.argv[1]?.endsWith('gen-wire.mjs')) {
   const sbpArg = process.argv[2];
@@ -175,7 +184,7 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) {
     portsByGroup.set(e.group, collectPorts({ bounds: e.bounds, objects: objs }));
   }
   const links = findGroupLinks(entries, portsByGroup);
-  const obstacles = obstaclesOf(entries);
+  const allObstacles = obstaclesOf(entries, allObjects);
   console.log(`同组连接: ${links.length} 条（固体 ${links.filter((l) => l.kind === 'solid').length} / 液体 ${links.filter((l) => l.kind === 'fluid').length}）`);
 
   const schema = JSON.parse(fs.readFileSync('src/data/schema.json', 'utf8'));
@@ -194,6 +203,8 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) {
   for (const link of links) {
     const fromEnt = makeEntity(link.from.port.host, allObjects);
     const toEnt = makeEntity(link.to.port.host, allObjects);
+    // 排除起止端口所在的设备自身（否则它们会挡住自己门口的路）
+    const obstacles = allObstacles.filter((b) => b.entity !== fromEnt.instanceName && b.entity !== toEnt.instanceName);
     const points = orthogonalPath(link.from.port, link.to.port, obstacles).map((p) => ({ ...p }));
     if (!points || points.length < 2) { problems.push(`连接 ${link.from.group}→${link.to.group} 无路径`); continue; }
     const common = { from: { entity: fromEnt, port: link.from.port.name }, to: { entity: toEnt, port: link.to.port.name }, points };
