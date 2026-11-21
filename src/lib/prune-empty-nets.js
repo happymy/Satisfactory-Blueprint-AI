@@ -46,36 +46,22 @@ export function findEmptyNetActors(objects, recipe, machine) {
   // 所以不按口名 index 取产物——只要配方这一侧(in/out)有任意固体物料，该侧所有带子网都保留。
   const inSolids = Object.keys(recipe.in || {}).filter((k) => !FLUIDS.has(k));
   const outSolids = Object.keys(recipe.out || {}).filter((k) => !FLUIDS.has(k));
-  // 量子编码器/转化站模板自带「悬空残网」：带子组件的 mConnectedComponent 指向不存在的组件（无机器口），
-  // 是模板残留的无用带子。只对这两个机器删，其他模板保持保守（避免误删装饰网导致删数回归）。
-  const pruneDangling = machine === 'quantum-encoder' || machine === 'converter';
-  for (const net of beltNets(objects)) {
-    if (!net.mports.length) {
-      if (pruneDangling) {
-        // 网内组件全是物流件（无支架/机器）→ 残网，删。
-        // 不要求「引用全悬空」：模板自带的残网可能有一两处引用自洽，但整网无机器口即无用。
-        const allLogistics = net.comps.every((c) => {
-          const a = actorOf(c);
-          return a && LOGISTICS.test(a.typePath || '') && !SUPPORT.test(a.typePath || '');
-        });
-        if (allLogistics) {
-          for (const c of net.comps) {
-            const actor = actorOf(c);
-            if (actor && LOGISTICS.test(actor.typePath || '') && !SUPPORT.test(actor.typePath || '')) del.add(actor.instanceName);
-          }
-        }
+  // 模板预置口数固定（制造商 4 入 1 出），具体配方口数不同（computer 3 入 1 出）。
+  // 判据：同一侧（入/出）按口名数字排序——游戏里输入按 Input0,1,2,3 顺序使用（ports.json 验证
+  // Input0 x=600 / Input1 x=200 / Input2 x=-200 / Input3 x=-600），保留前 N 个（N=配方该侧物料数），
+  // 多余的删。注意：这是输入口的**使用顺序**，不是拿口名去索引产物数组（后者是 AGENTS.md 踩坑）。
+  const portNum = (name) => { const m = name.match(/(\d+)/); return m ? parseInt(m[1]) : 99; };
+  const allBelts = beltNets(objects);
+  for (const side of ['in', 'out']) {
+    const want = side === 'in' ? inSolids.length : outSolids.length;
+    const sameSide = allBelts.filter((net) => net.mports.length &&
+      net.mports.every((mp) => (side === 'out') === /^Output/i.test(mp.name)));
+    sameSide.sort((a, b) => Math.min(...a.mports.map((mp) => portNum(mp.name))) - Math.min(...b.mports.map((mp) => portNum(mp.name))));
+    for (const net of sameSide.slice(want)) {
+      for (const c of net.comps) {
+        const actor = actorOf(c);
+        if (actor && LOGISTICS.test(actor.typePath || '') && !SUPPORT.test(actor.typePath || '')) del.add(actor.instanceName);
       }
-      continue;
-    }
-    let anyValid = false;
-    for (const mp of net.mports) {
-      const isOut = /^Output/i.test(mp.name);
-      if ((isOut ? outSolids : inSolids).length > 0) { anyValid = true; break; }
-    }
-    if (anyValid) continue; // 这一侧有固体物料 → 整网保留
-    for (const c of net.comps) {
-      const actor = actorOf(c);
-      if (actor && LOGISTICS.test(actor.typePath || '') && !SUPPORT.test(actor.typePath || '')) del.add(actor.instanceName);
     }
   }
   return del;
