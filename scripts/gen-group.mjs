@@ -202,10 +202,19 @@ for (const s of plan) {
         mys.push(finalOrigin.y + ry - firstRot.y); // Y 相对机器原点（g.south 基准，行间距/地基用）
       }
     }
-    const machineMinX = mxs.length ? Math.min(...mxs) : 0;
-    const machineMaxX = mxs.length ? Math.max(...mxs) : T.w;
-    const machineMinY = mys.length ? Math.min(...mys) : 0;
-    const machineMaxY = mys.length ? Math.max(...mys) : T.d;
+    let machineMinX = mxs.length ? Math.min(...mxs) : 0;
+    let machineMaxX = mxs.length ? Math.max(...mxs) : T.w;
+    let machineMinY = mys.length ? Math.min(...mys) : 0;
+    let machineMaxY = mys.length ? Math.max(...mys) : T.d;
+    // 自带砖的机器：砖占地可能超出 game.json 净空盒（量子编码器砖宽2400>净空盒2200、
+    // 转化站砖深2500>净空盒1600），按净空盒贴合会让砖互相压住（少一列地基/行间没间隔）。
+    // 只对这两个机器用「净空盒 ∪ 砖bbox」修正对应方向；其他模板保持原净空盒逻辑（避免管道外伸导致机器隔多地基）。
+    if (s.machine === 'quantum-encoder' || s.machine === 'converter') {
+      const bx0 = 0, bx1 = T.w; // 砖 bbox 相对 bbox minX
+      const by0 = T.minY - firstRot.y, by1 = T.maxY - firstRot.y; // 砖 bbox 相对机器原点
+      machineMinX = Math.min(machineMinX, bx0); machineMaxX = Math.max(machineMaxX, bx1);
+      machineMinY = Math.min(machineMinY, by0); machineMaxY = Math.max(machineMaxY, by1);
+    }
     const machineW = machineMaxX - machineMinX;
     groups.push({ step: s, tpl: chosen, w: T.w, d: T.d, machineW, machineMinX, machineMaxX, machineMinY, machineMaxY, topZ: chosen.topZ, clocks: gClocks, yaw, runGroup: runOf[used - gClocks.length] ?? 0, runCount, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
   }
