@@ -12,11 +12,15 @@
 
 const M = 100; // m → cm
 
-// 13 种流体 slug（沿用 gen-flat 实测清单；游戏新增流体要同步这里 + pipe.js 的 FLUID_RGB）
+// 流体/气体物品 slug（权威来源：factoriolab data.json 里 types 含 fluid 且 category 为 resources/components 的 15 项）。
+// 注意：polymer-resin 是固体、liquid-turbofuel 在 game.json 里叫 turbofuel；
+// dark-matter-residue / excited-photonic-matter 是气体，必须算流体（管道运，不是带子）。
+// 改这里要同步 pipe.js 的 FLUID_RGB。
 export const FLUIDS = new Set([
-  'water', 'crude-oil', 'heavy-oil-residue', 'polymer-resin', 'fuel',
-  'liquid-turbofuel', 'liquid-biofuel', 'sulfuric-acid', 'nitric-acid',
-  'alumina-solution', 'nitrogen-gas', 'rocket-fuel', 'dark-matter-residue',
+  'water', 'crude-oil', 'nitrogen-gas', 'fuel', 'heavy-oil-residue',
+  'liquid-biofuel', 'alumina-solution', 'sulfuric-acid', 'nitric-acid',
+  'excited-photonic-matter', 'dark-matter-residue', 'dissolved-silica',
+  'turbofuel', 'rocket-fuel', 'ionized-fuel',
 ]);
 // 地图直接抽取的三种液体（抽水机/油井/资源井）
 export const MAP_FLUIDS = new Set(['water', 'crude-oil', 'nitrogen-gas']);

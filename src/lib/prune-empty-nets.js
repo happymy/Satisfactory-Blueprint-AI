@@ -2,15 +2,7 @@
 // 以及它们之间经连接组件串联的子器件。保留机器、地基、电线杆/电线、支架（用户要求）。
 // 策略（用户定）：整张网只要有任一侧有效就全留；只删连到「配方该侧无物料」机器口的独立网。
 import { pipeNets } from './ports.js';
-
-const FLUIDS = new Set([
-  'water', 'crude-oil', 'heavy-oil-residue', 'polymer-resin', 'fuel',
-  'turbofuel', 'liquid-turbofuel', 'liquid-biofuel', 'sulfuric-acid',
-  'nitric-acid', 'alumina-solution', 'nitrogen-gas', 'rocket-fuel',
-  'ionized-fuel',
-]);
-// dark-matter-residue / excited-photonic-matter 虽是"残渣/物质"名，但游戏里用带子运输（固体），
-// 不能列进 FLUIDS——否则带子网会被判"该侧无固体物料"而错删（转化站输出/量子编码器输入输出）。
+import { FLUIDS } from './layout-redo.js'; // 单一数据源：流体分类按 factoriolab 权威 15 项
 // 要删的物流器件（不含支架/机器/地基/电线）
 const LOGISTICS = /Build_Pipeline|Build_PipePump|Build_PipeValve|Build_PipelineJunction|Build_PipelineFlowIndicator|Build_ConveyorBelt|Build_ConveyorLift|Build_ConveyorAttachmentSplitter|Build_ConveyorAttachmentMerger/;
 // 保留的支架（用户"不动支架"）
