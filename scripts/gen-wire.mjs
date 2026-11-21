@@ -49,18 +49,19 @@ export function findGroupLinks(entries, portsByGroup = null, objByName = null) {
       if (bMin - aMax > 0) continue; // 有间隔 → 不同组
       const pa = portsOf(a), pb = portsOf(b);
       if (!pa || !pb) continue;
-      // 固体：上一块 solidOut → 下一块 solidIn；液体：fluidOut → fluidIn（筛 facing.x≠0）
-      for (const [outKey, inKey, kind] of [['solidOut', 'solidIn', 'solid'], ['fluidOut', 'fluidIn', 'fluid']]) {
-        const outs = (pa[outKey] || []).filter((p) => kind === 'solid' || (p.facing?.x ?? 0) !== 0);
-        const ins = (pb[inKey] || []).filter((p) => kind === 'solid' || (p.facing?.x ?? 0) !== 0);
-        if (!outs.length || !ins.length) continue;
+      // 输入、输出是两条独立总线，各自内部串联：A.in → B.in、A.out → B.out。
+      // 绝不把 out 接到 in（那会把两条总线混接）。液体口筛 facing.x≠0 避免斜管。
+      for (const [key, kind, bus] of [['solidIn', 'solid', 'in'], ['solidOut', 'solid', 'out'], ['fluidIn', 'fluid', 'in'], ['fluidOut', 'fluid', 'out']]) {
+        const portsA = (pa[key] || []).filter((p) => kind === 'solid' || (p.facing?.x ?? 0) !== 0);
+        const portsB = (pb[key] || []).filter((p) => kind === 'solid' || (p.facing?.x ?? 0) !== 0);
+        if (!portsA.length || !portsB.length) continue;
         const yCmp = (p) => p.pos.y;
-        const out = [...outs].sort((x, y) => yCmp(x) - yCmp(y))[0];
-        const inp = [...ins].sort((x, y) => yCmp(x) - yCmp(y))[0];
+        const fromPort = [...portsA].sort((x, y) => yCmp(x) - yCmp(y))[0];
+        const toPort = [...portsB].sort((x, y) => yCmp(x) - yCmp(y))[0];
         links.push({
-          from: { entry: a, port: out, group: a.group, item: a.item, runGroup: a.runGroup, row: a.row, slug: a.slug },
-          to: { entry: b, port: inp, group: b.group, item: b.item, runGroup: b.runGroup, row: b.row, slug: b.slug },
-          kind, item: a.item,
+          from: { entry: a, port: fromPort, group: a.group, item: a.item, runGroup: a.runGroup, row: a.row, slug: a.slug },
+          to: { entry: b, port: toPort, group: b.group, item: b.item, runGroup: b.runGroup, row: b.row, slug: b.slug },
+          kind, bus, item: a.item,
         });
       }
     }
@@ -165,6 +166,16 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) {
   const obstacles = obstaclesOf(entries);
   console.log(`同组连接: ${links.length} 条（固体 ${links.filter((l) => l.kind === 'solid').length} / 液体 ${links.filter((l) => l.kind === 'fluid').length}）`);
 
+  const schema = JSON.parse(fs.readFileSync('src/data/schema.json', 'utf8'));
+  const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
+  // 从 game.json 配方取该产品的流体名（用于管道染色，让用户在游戏里能识别液体）
+  const fluidOf = (item) => {
+    for (const r of Object.values(game.recipes)) {
+      const fluids = [...Object.keys(r.in), ...Object.keys(r.out)].filter((k) => FLUIDS.has(k));
+      if ((r.out[item] !== undefined || r.in[item] !== undefined) && fluids.length) return fluids[0];
+    }
+    return null;
+  };
   let serialNo = 800000;
   const serial = () => serialNo++;
   const beltLinks = [], pipeLinks = [], problems = [];
@@ -175,10 +186,8 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) {
     if (!points || points.length < 2) { problems.push(`连接 ${link.from.group}→${link.to.group} 无路径`); continue; }
     const common = { from: { entity: fromEnt, port: link.from.port.name }, to: { entity: toEnt, port: link.to.port.name }, points };
     if (link.kind === 'solid') beltLinks.push({ ...common, flow: 1200 });
-    else pipeLinks.push({ ...common, item: link.outputs?.[0] ?? link.item });
+    else pipeLinks.push({ ...common, item: fluidOf(link.item) ?? link.item });
   }
-  const schema = JSON.parse(fs.readFileSync('src/data/schema.json', 'utf8'));
-  const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
   const beltResult = beltLinks.length ? addBelts(schema, game, { links: beltLinks, serial }) : { belts: [], lifts: [], problems: [], stats: {} };
   const pipeResult = pipeLinks.length ? addPipes(schema, { links: pipeLinks, serial }) : { pipes: [], problems: [], stats: {} };
   problems.push(...beltResult.problems, ...pipeResult.problems);
