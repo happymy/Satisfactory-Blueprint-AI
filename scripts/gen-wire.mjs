@@ -56,9 +56,11 @@ export function findGroupLinks(entries, portsByGroup = null, objByName = null) {
         const portsA = (pa[key] || []).filter((p) => kind === 'solid' || (p.facing?.x ?? 0) !== 0);
         const portsB = (pb[key] || []).filter((p) => kind === 'solid' || (p.facing?.x ?? 0) !== 0);
         if (!portsA.length || !portsB.length) continue;
-        const yCmp = (p) => p.pos.y;
-        const fromPort = [...portsA].sort((x, y) => yCmp(x) - yCmp(y))[0];
-        const toPort = [...portsB].sort((x, y) => yCmp(x) - yCmp(y))[0];
+        // 找最近的口：块按 x 排序，a 在左、b 在右 → 从 a 取 x 最大（最靠右）的口、b 取 x 最小（最靠左）的口，
+        // 这样总线沿 +X 方向串联，连接距离最短。
+        const xCmp = (p) => p.pos.x;
+        const fromPort = [...portsA].sort((x, y) => xCmp(y) - xCmp(x))[0];
+        const toPort = [...portsB].sort((x, y) => xCmp(x) - xCmp(y))[0];
         links.push({
           from: { entry: a, port: fromPort, group: a.group, item: a.item, runGroup: a.runGroup, row: a.row, slug: a.slug },
           to: { entry: b, port: toPort, group: b.group, item: b.item, runGroup: b.runGroup, row: b.row, slug: b.slug },
@@ -155,7 +157,16 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) {
   const layout = JSON.parse(fs.readFileSync(layoutPath, 'utf8'));
   const allObjects = bp.objects;
   const byName = new Map(allObjects.map((o) => [o.instanceName, o]));
-  const entries = layout.entries;
+  // 排除自带多层地基的小蓝图（粒子加速器/量子编码器/转化站等）——用户暂未想好这些的布线方式。
+  // 判定：entry 的地基对象有 >1 个不同 z 档。
+  const multiBase = new Set();
+  for (const e of layout.entries) {
+    const zs = new Set(e.objects.map((n) => byName.get(n)).filter((o) => o && /\/Foundation\//.test(o.typePath ?? '') && o.transform)
+      .map((o) => Math.round(o.transform.translation.z)));
+    if (zs.size > 1) multiBase.add(e.group);
+  }
+  const entries = layout.entries.filter((e) => !multiBase.has(e.group));
+  console.log(`排除多层地基块 ${multiBase.size} 个，参与布线 ${entries.length} 块`);
 
   // 端口 + 同组识别
   const portsByGroup = new Map();
