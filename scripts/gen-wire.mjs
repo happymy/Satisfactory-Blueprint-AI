@@ -29,7 +29,10 @@ export function findGroupLinks(entries, portsByGroup = null, objByName = null) {
   const bucket = new Map();
   for (const e of entries) {
     if (e.slug === 'nuclear-power-plant') continue; // 核电不布线（无配方、端口语义不清）
-    const k = `${e.item}|${e.runGroup ?? 0}|${e.row}|${e.layer}`;
+    // 同组 = 同产品 + 同运力组 + 同层。不再按 row / gap 拆——那些造成"漏连"。
+    // 模板小蓝图已把机器的输入/输出口引到块边界（splitter.Input1 / merger.Output1），
+    // 这些就是总线接入点：同组各块的输入口串成一条输入总线、输出口串成一条输出总线。
+    const k = `${e.item}|${e.runGroup ?? 0}|${e.layer}`;
     if (!bucket.has(k)) bucket.set(k, []);
     bucket.get(k).push(e);
   }
@@ -43,10 +46,8 @@ export function findGroupLinks(entries, portsByGroup = null, objByName = null) {
     arr.sort((a, b) => a.bounds.minX - b.bounds.minX);
     for (let i = 1; i < arr.length; i++) {
       const a = arr[i - 1], b = arr[i];
-      // 净空盒世界坐标：块 bbox minX + machineMinX/MaxX（相对值）
-      const aMax = a.bounds.minX + (a.machineMaxX ?? a.bounds.maxX - a.bounds.minX);
-      const bMin = b.bounds.minX + (b.machineMinX ?? 0);
-      if (bMin - aMax > 0) continue; // 有间隔 → 不同组
+      // 同运力组内所有块都串（包括有间隔的）——gap 筛选会造成漏连。
+      // 分组边界已由 (item, runGroup, layer) 确定，不跨产品/运力组/层就不会串物品。
       const pa = portsOf(a), pb = portsOf(b);
       if (!pa || !pb) continue;
       // 输入、输出是两条独立总线，各自内部串联：A.in → B.in、A.out → B.out。
