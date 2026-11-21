@@ -2,8 +2,9 @@
 
 > 把 **FactorioLab 导出的 CSV** 变成能在《幸福工厂》里直接加载的 `.sbp` / `.sbpcfg` 布局蓝图。
 >
-> **当前唯一可用功能：布局生成**（`scripts/gen-group.mjs`）。整块搬模板（保留块内带子/管道/地板）、
-> 铺地板、接电力、超频+碎片、按运力组出大提示牌。**不生成跨组/跨产品/跨层连线**（玩家自己接）。
+> **当前可用功能**：①布局生成（`scripts/gen-group.mjs`）；②组内布线（`scripts/gen-wire.mjs`）。
+> 布局含整块搬模板、地板、电力、超频+碎片、按运力组出大提示牌；布线为同组紧邻机器的正交带/管连接。
+> **不生成跨组/跨产品/跨层连线**（玩家自己接）。
 >
 > 唯一规则依据是 [`doc/布局布线规则-重写.md`](doc/布局布线规则-重写.md)；踩坑见 [`doc/踩坑与排查经验.md`](doc/踩坑与排查经验.md)；
 > 操作手册见 [`doc/生成指南.md`](doc/生成指南.md)；进度见 [`doc/实施路线图.md`](doc/实施路线图.md)。
@@ -49,7 +50,8 @@ node scripts/gen-group.mjs "<CSV 路径>" --name <名字> --dump
 
 ```
 scripts/
-  gen-group.mjs         终版出图：布局 + 地板/电力/碎片 + 大提示牌（现行唯一入口）
+  gen-group.mjs         布局出图：地板/电力/碎片 + 大提示牌
+  gen-wire.mjs          组内布线：同组紧邻机器正交带/管连接（需先 gen-group --dump）
   check-blueprint.mjs   蓝图全维度自检（NaN/引用/砖对齐/牌/杆/时钟/重叠，失败退出码1）
   check-layout.mjs      独立复核一张产物（层分布/地板/压占/净空/电线）
   check-csv.mjs         只解析 CSV 打印工段
@@ -78,6 +80,7 @@ src/data/               game.json / schema.json / ports.json / pipe.json / sign-
 ```bash
 npm run check:csv   # 只解析 CSV，打印工段/机器数，不出图
 node scripts/gen-group.mjs "C:\Users\GAME\Downloads\factoriolab_list 核电优化配方.csv" --name group-nuke --dump
+node scripts/gen-wire.mjs tmp/gen/group-nuke.sbp --name group-nuke   # 组内布线（产出 *-wired.sbp）
 node scripts/extract-sign.mjs "<参考蓝图.sbp>" Build_StandaloneWidgetSign_Huge_C src/data/sign-huge.json
 node scripts/check-blueprint.mjs tmp/gen/<名字>.sbp   # 全维度自检（换机复用）
 ```
