@@ -376,7 +376,7 @@ for (const layer of layers) {
       // 按配方给这一组的管道染色（跟随流的液体）
       paintEntryPipes(r.objects, game.recipes[g.step.recipe]);
       // 删除配方没对应物料的物流链（管/泵/阀门/接头/带子/升降机/分离合并器），保留机器/地基/支架/电线
-      const toDel = findEmptyNetActors(r.objects, game.recipes[g.step.recipe]);
+      const toDel = findEmptyNetActors(r.objects, game.recipes[g.step.recipe], g.step.machine);
       if (toDel.size) {
         // 删 actor 的同时删它的子组件（instanceName 以 "actor." 开头），否则子组件引用被删对象 → 悬空引用
         r.objects = r.objects.filter((o) => !toDel.has(o.instanceName) && ![...toDel].some((d) => o.instanceName?.startsWith(d + '.')));

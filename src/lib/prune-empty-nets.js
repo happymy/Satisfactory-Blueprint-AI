@@ -7,8 +7,10 @@ const FLUIDS = new Set([
   'water', 'crude-oil', 'heavy-oil-residue', 'polymer-resin', 'fuel',
   'turbofuel', 'liquid-turbofuel', 'liquid-biofuel', 'sulfuric-acid',
   'nitric-acid', 'alumina-solution', 'nitrogen-gas', 'rocket-fuel',
-  'dark-matter-residue', 'ionized-fuel', 'excited-photonic-matter',
+  'ionized-fuel',
 ]);
+// dark-matter-residue / excited-photonic-matter 虽是"残渣/物质"名，但游戏里用带子运输（固体），
+// 不能列进 FLUIDS——否则带子网会被判"该侧无固体物料"而错删（转化站输出/量子编码器输入输出）。
 // 要删的物流器件（不含支架/机器/地基/电线）
 const LOGISTICS = /Build_Pipeline|Build_PipePump|Build_PipeValve|Build_PipelineJunction|Build_PipelineFlowIndicator|Build_ConveyorBelt|Build_ConveyorLift|Build_ConveyorAttachmentSplitter|Build_ConveyorAttachmentMerger/;
 // 保留的支架（用户"不动支架"）
@@ -20,7 +22,7 @@ const SUPPORT = /Build_PipeSupport|Build_ConveyorPole/;
  * @param {object} recipe game.json 配方 {in, out}
  * @returns {Set<string>} 要删除的 actor instanceName
  */
-export function findEmptyNetActors(objects, recipe) {
+export function findEmptyNetActors(objects, recipe, machine) {
   const del = new Set();
   if (!recipe) return del;
   const hostOf = new Map(objects.filter((o) => o.transform).map((o) => [o.instanceName, o]));
@@ -52,8 +54,27 @@ export function findEmptyNetActors(objects, recipe) {
   // 所以不按口名 index 取产物——只要配方这一侧(in/out)有任意固体物料，该侧所有带子网都保留。
   const inSolids = Object.keys(recipe.in || {}).filter((k) => !FLUIDS.has(k));
   const outSolids = Object.keys(recipe.out || {}).filter((k) => !FLUIDS.has(k));
+  // 量子编码器/转化站模板自带「悬空残网」：带子组件的 mConnectedComponent 指向不存在的组件（无机器口），
+  // 是模板残留的无用带子。只对这两个机器删，其他模板保持保守（避免误删装饰网导致删数回归）。
+  const pruneDangling = machine === 'quantum-encoder' || machine === 'converter';
   for (const net of beltNets(objects)) {
-    if (!net.mports.length) continue; // 无机器口的网（纯支架/装饰）不删
+    if (!net.mports.length) {
+      if (pruneDangling) {
+        // 网内组件全是物流件（无支架/机器）→ 残网，删。
+        // 不要求「引用全悬空」：模板自带的残网可能有一两处引用自洽，但整网无机器口即无用。
+        const allLogistics = net.comps.every((c) => {
+          const a = actorOf(c);
+          return a && LOGISTICS.test(a.typePath || '') && !SUPPORT.test(a.typePath || '');
+        });
+        if (allLogistics) {
+          for (const c of net.comps) {
+            const actor = actorOf(c);
+            if (actor && LOGISTICS.test(actor.typePath || '') && !SUPPORT.test(actor.typePath || '')) del.add(actor.instanceName);
+          }
+        }
+      }
+      continue;
+    }
     let anyValid = false;
     for (const mp of net.mports) {
       const isOut = /^Output/i.test(mp.name);
@@ -102,7 +123,7 @@ function beltNets(objects) {
     }
     const mports = group.filter((c) => {
       const host = hostOf.get(c.parentEntityName);
-      return host && /Build_(OilRefinery|Blender|Assembler|Constructor|Smelter|Foundry|Manufacturer|Packager|Converter|GeneratorNuclear|HadronCollider)/.test(host.typePath || '');
+      return host && /Build_(OilRefinery|Blender|Assembler|Constructor|Smelter|Foundry|Manufacturer|Packager|Converter|GeneratorNuclear|HadronCollider|QuantumEncoder)/.test(host.typePath || '');
     }).map((c) => ({ name: c.instanceName.split('.').pop(), host: hostOf.get(c.parentEntityName) }));
     nets.push({ comps: group, mports });
   }
