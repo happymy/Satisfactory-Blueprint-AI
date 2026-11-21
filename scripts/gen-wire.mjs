@@ -51,10 +51,13 @@ export function findGroupLinks(entries, portsByGroup = null, objByName = null) {
       const pa = portsOf(a), pb = portsOf(b);
       if (!pa || !pb) continue;
       // 输入、输出是两条独立总线，各自内部串联：A.in → B.in、A.out → B.out。
-      // 绝不把 out 接到 in（那会把两条总线混接）。液体口筛 facing.x≠0 避免斜管。
+      // 优先选东西向（facing.x≠0）的口——南北向口连起来会穿模/错位；
+      // 若某块没有东西向口（如 refinery 裸口 Input0 朝南），回退到任意口，避免漏连。
       for (const [key, kind, bus] of [['solidIn', 'solid', 'in'], ['solidOut', 'solid', 'out'], ['fluidIn', 'fluid', 'in'], ['fluidOut', 'fluid', 'out']]) {
-        const portsA = (pa[key] || []).filter((p) => kind === 'solid' || (p.facing?.x ?? 0) !== 0);
-        const portsB = (pb[key] || []).filter((p) => kind === 'solid' || (p.facing?.x ?? 0) !== 0);
+        const ewA = (pa[key] || []).filter((p) => (p.facing?.x ?? 0) !== 0);
+        const ewB = (pb[key] || []).filter((p) => (p.facing?.x ?? 0) !== 0);
+        const portsA = ewA.length ? ewA : (pa[key] || []);
+        const portsB = ewB.length ? ewB : (pb[key] || []);
         if (!portsA.length || !portsB.length) continue;
         // 找最近的口：块按 x 排序，a 在左、b 在右 → 从 a 取 x 最大（最靠右）的口、b 取 x 最小（最靠左）的口，
         // 这样总线沿 +X 方向串联，连接距离最短。
@@ -216,12 +219,11 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) {
   for (const link of links) {
     const fromEnt = makeEntity(link.from.port.host, allObjects);
     const toEnt = makeEntity(link.to.port.host, allObjects);
-    // 港口线 y = 块南边界 - 600cm：模板对外口在南侧，带子先出块到港口线再沿 X 走，不穿块内设备。
-    const fromPort = { ...link.from.port, laneY: link.from.entry.bounds.minY - 600 };
-    const toPort = { ...link.to.port, laneY: link.to.entry.bounds.minY - 600 };
-    // 排除起止端口所在的设备自身（否则它们会挡住自己门口的路）
-    const obstacles = allObstacles.filter((b) => b.entity !== fromEnt.instanceName && b.entity !== toEnt.instanceName);
-    const points = orthogonalPath(fromPort, toPort, obstacles).map((p) => ({ ...p }));
+    // 老办法：相邻块端口两点直线连接（最短），只有 x/y 都不同时才用正交折线（先 X 后 Y）。
+    const a = link.from.port.pos, b = link.to.port.pos;
+    const points = (Math.abs(a.x - b.x) > 1 && Math.abs(a.y - b.y) > 1)
+      ? orthogonalPath(link.from.port, link.to.port, []) // 非同线才正交折线
+      : [{ ...a }, { ...b }];
     if (!points || points.length < 2) { problems.push(`连接 ${link.from.group}→${link.to.group} 无路径`); continue; }
     const common = { from: { entity: fromEnt, port: link.from.port.name }, to: { entity: toEnt, port: link.to.port.name }, points };
     if (link.kind === 'solid') beltLinks.push({ ...common, flow: 1200 });
