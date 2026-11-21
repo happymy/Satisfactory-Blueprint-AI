@@ -109,6 +109,19 @@ export function orthogonalPath(from, to, obstacles = [], lead = 400) {
   // 端口 facing 指向块外：出线点在 from.pos+facing*lead，进线点在 to.pos+facing*lead（两侧都在 facing 方向）。
   const s = { x: from.pos.x + f.x * lead, y: from.pos.y + f.y * lead, z: from.pos.z };
   const t = { x: to.pos.x + tf.x * lead, y: to.pos.y + tf.y * lead, z: to.pos.z };
+  // 港口线（强制）：模板对外口在南侧，带子必须"先垂直出块→沿块外港口线水平→垂直进块"。
+  // 绝对不能在块内 y=600 水平横穿整个块宽——那会穿过块内的分离器/合并器/机器。
+  // 有 laneY 时只用这一种形状（垂直穿越块各一次），其他 L/Z 候选不参与竞争。
+  if (from.laneY !== undefined && to.laneY !== undefined) {
+    const lane = Math.min(from.laneY, to.laneY);
+    const pts = cleanPath([
+      { ...from.pos },
+      { x: from.pos.x, y: lane, z: from.pos.z },
+      { x: to.pos.x, y: lane, z: from.pos.z },
+      { ...to.pos },
+    ]);
+    return pts;
+  }
   const candidates = [
     [s, { x: t.x, y: s.y, z: s.z }, t], // 先 X 后 Y
     [s, { x: s.x, y: t.y, z: s.z }, t], // 先 Y 后 X
@@ -203,9 +216,12 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) {
   for (const link of links) {
     const fromEnt = makeEntity(link.from.port.host, allObjects);
     const toEnt = makeEntity(link.to.port.host, allObjects);
+    // 港口线 y = 块南边界 - 600cm：模板对外口在南侧，带子先出块到港口线再沿 X 走，不穿块内设备。
+    const fromPort = { ...link.from.port, laneY: link.from.entry.bounds.minY - 600 };
+    const toPort = { ...link.to.port, laneY: link.to.entry.bounds.minY - 600 };
     // 排除起止端口所在的设备自身（否则它们会挡住自己门口的路）
     const obstacles = allObstacles.filter((b) => b.entity !== fromEnt.instanceName && b.entity !== toEnt.instanceName);
-    const points = orthogonalPath(link.from.port, link.to.port, obstacles).map((p) => ({ ...p }));
+    const points = orthogonalPath(fromPort, toPort, obstacles).map((p) => ({ ...p }));
     if (!points || points.length < 2) { problems.push(`连接 ${link.from.group}→${link.to.group} 无路径`); continue; }
     const common = { from: { entity: fromEnt, port: link.from.port.name }, to: { entity: toEnt, port: link.to.port.name }, points };
     if (link.kind === 'solid') beltLinks.push({ ...common, flow: 1200 });
