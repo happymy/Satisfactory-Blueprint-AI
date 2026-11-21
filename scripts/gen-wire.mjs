@@ -114,9 +114,13 @@ export function findGroupLinks(entries, portsByGroup = null, objByName = null) {
           // 会把 g58 最西端设备连到 g59，穿过整机；用户看到"第二台和倒数第二台连接"。
           // 同模板设备顺序一致，从边界往内配对仍保持"同序号=同物料"不混带。
           const n = Math.min(da.length, db.length);
+          // 西块取东端 n 个、东块取西端 n 个，两边都按 x 升序、同索引配对（平行不交叉）。
+          // 之前用 da[L-1-k]↔db[k] 会让最后一对从最西连到最东，形成交叉线（燃料棒 2入1出全错）。
           for (let k = 0; k < n; k++) {
-            const eastPort = da[da.length - 1 - k].east ?? da[da.length - 1 - k].west;
-            const westPort = db[k].west ?? db[k].east;
+            const dA = da[da.length - n + k]; // 西块东端第 k 个（升序）
+            const dB = db[k];                 // 东块西端第 k 个（升序）
+            const eastPort = dA.east ?? dA.west;
+            const westPort = dB.west ?? dB.east;
             if (!eastPort || !westPort) continue;
             links.push({
               from: { entry: a, port: eastPort, group: a.group, item: a.item, runGroup: a.runGroup, row: a.row, slug: a.slug },
