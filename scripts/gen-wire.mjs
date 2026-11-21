@@ -109,12 +109,13 @@ export function findGroupLinks(entries, portsByGroup = null, objByName = null) {
             return [...m.values()].sort((x, y) => x.hostX - y.hostX); // 按设备 x 排 = 物料序号
           };
           const da = devPorts(pa), db = devPorts(pb);
-          // da/db 都按设备 x 升序（同模板设备顺序一致），同种物料 da[j]↔db[j]，
-          // 西块 a 取朝东口（或任一口）、东块 b 取朝西口（或任一口）——
-          // manufacturer 等设备自由口全朝西，靠 dirX 会漏连，故回退到任一口。
+          // 西块(a)取最东端设备、东块(b)取最西端设备（相邻边界最近），从边界往内逐对扩展。
+          // 不能简单用 da[k]↔db[k]——多机块设备数不等时（如铝锭 g58 5个 / g59 1个）
+          // 会把 g58 最西端设备连到 g59，穿过整机；用户看到"第二台和倒数第二台连接"。
+          // 同模板设备顺序一致，从边界往内配对仍保持"同序号=同物料"不混带。
           const n = Math.min(da.length, db.length);
           for (let k = 0; k < n; k++) {
-            const eastPort = da[k].east ?? da[k].west;
+            const eastPort = da[da.length - 1 - k].east ?? da[da.length - 1 - k].west;
             const westPort = db[k].west ?? db[k].east;
             if (!eastPort || !westPort) continue;
             links.push({
