@@ -5,6 +5,17 @@ import fs from 'node:fs';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { collectPorts } from '../src/lib/ports.js';
 import { FLUIDS } from '../src/lib/layout-redo.js';
+import { addBelts } from '../src/lib/belt.js';
+import { addPipes } from '../src/lib/pipe.js';
+import { assemble, write } from '../src/lib/blueprint.js';
+
+const toAB = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+const argOf = (name, fallback = null) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
+// 把 actor + 它的组件组成 entity（addBelts/addPipes 的 connect 需要 actor.objects 找端口组件）
+const makeEntity = (actor, allObjects) => ({
+  instanceName: actor.instanceName,
+  objects: allObjects.filter((o) => o.instanceName === actor.instanceName || o.instanceName.startsWith(actor.instanceName + '.')),
+});
 
 /**
  * 识别同组相邻块并配对端口。
@@ -124,7 +135,80 @@ export function orthogonalPath(from, to, obstacles = [], lead = 400) {
   return best;
 }
 
-// main 在 Task 4 实现。
+// 障碍：所有 entry 的机器净空盒 AABB（含砖宽修正的机器真实占地）
+const obstaclesOf = (entries) => entries.map((e) => ({
+  minX: e.bounds.minX + (e.machineMinX ?? 0),
+  maxX: e.bounds.minX + (e.machineMaxX ?? e.bounds.maxX - e.bounds.minX),
+  minY: e.bounds.minY, maxY: e.bounds.maxY,
+}));
+
 if (process.argv[1]?.endsWith('gen-wire.mjs')) {
-  console.error('gen-wire: main 尚未实现（Task 4）');
+  const sbpArg = process.argv[2];
+  const name = argOf('name', 'wired');
+  if (!sbpArg) { console.error('用法: node scripts/gen-wire.mjs <布局蓝图.sbp> --name <名字>'); process.exit(2); }
+  const cfgArg = sbpArg.replace(/\.sbp$/i, '.sbpcfg');
+  const layoutPath = `tmp/${name}-layout.json`;
+  if (!fs.existsSync(layoutPath)) { console.error(`缺少 ${layoutPath}，请先跑 gen-group --name ${name} --dump`); process.exit(2); }
+  const bp = Parser.ParseBlueprintFiles('v', toAB(fs.readFileSync(sbpArg)), toAB(fs.readFileSync(cfgArg)), { throwErrors: true });
+  const layout = JSON.parse(fs.readFileSync(layoutPath, 'utf8'));
+  const allObjects = bp.objects;
+  const byName = new Map(allObjects.map((o) => [o.instanceName, o]));
+  const entries = layout.entries;
+
+  // 端口 + 同组识别
+  const portsByGroup = new Map();
+  for (const e of entries) {
+    const objs = e.objects.map((n) => byName.get(n)).filter(Boolean);
+    portsByGroup.set(e.group, collectPorts({ bounds: e.bounds, objects: objs }));
+  }
+  const links = findGroupLinks(entries, portsByGroup);
+  const obstacles = obstaclesOf(entries);
+  console.log(`同组连接: ${links.length} 条（固体 ${links.filter((l) => l.kind === 'solid').length} / 液体 ${links.filter((l) => l.kind === 'fluid').length}）`);
+
+  let serialNo = 800000;
+  const serial = () => serialNo++;
+  const beltLinks = [], pipeLinks = [], problems = [];
+  for (const link of links) {
+    const fromEnt = makeEntity(link.from.port.host, allObjects);
+    const toEnt = makeEntity(link.to.port.host, allObjects);
+    const points = orthogonalPath(link.from.port, link.to.port, obstacles).map((p) => ({ ...p }));
+    if (!points || points.length < 2) { problems.push(`连接 ${link.from.group}→${link.to.group} 无路径`); continue; }
+    const common = { from: { entity: fromEnt, port: link.from.port.name }, to: { entity: toEnt, port: link.to.port.name }, points };
+    if (link.kind === 'solid') beltLinks.push({ ...common, flow: 1200 });
+    else pipeLinks.push({ ...common, item: link.outputs?.[0] ?? link.item });
+  }
+  const schema = JSON.parse(fs.readFileSync('src/data/schema.json', 'utf8'));
+  const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
+  const beltResult = beltLinks.length ? addBelts(schema, game, { links: beltLinks, serial }) : { belts: [], lifts: [], problems: [], stats: {} };
+  const pipeResult = pipeLinks.length ? addPipes(schema, { links: pipeLinks, serial }) : { pipes: [], problems: [], stats: {} };
+  problems.push(...beltResult.problems, ...pipeResult.problems);
+  console.log(`新增: 带 ${beltResult.belts.length} / 管 ${pipeResult.pipes.length} / 升降 ${beltResult.lifts.length}`);
+  if (problems.length) { console.error('布线问题:', problems.slice(0, 10)); }
+
+  // 组装：布局原有对象 + 新增带/管/升降机。布局对象保持原样（不改 mCurrentRecipe 等）。
+  const newObjs = [...beltResult.belts.flatMap((e) => e.objects), ...beltResult.lifts.flatMap((e) => e.objects), ...pipeResult.pipes.flatMap((e) => e.objects)];
+  const allEntries = [
+    ...allObjects.map((o) => ({ objects: [o] })),
+    ...beltResult.belts.map((e) => ({ objects: e.objects })),
+    ...beltResult.lifts.map((e) => ({ objects: e.objects })),
+    ...pipeResult.pipes.map((e) => ({ objects: e.objects })),
+  ];
+  const bounds = layout.layers.length ? {
+    minX: Math.min(...entries.map((e) => e.bounds.minX)),
+    minY: Math.min(...entries.map((e) => e.bounds.minY)),
+    maxX: Math.max(...entries.map((e) => e.bounds.maxX)),
+    maxY: Math.max(...entries.map((e) => e.bounds.maxY)),
+  } : null;
+  const blueprint = assemble(schema, game, allEntries, { bounds, z: Math.ceil((Math.max(...layout.layers.map((l) => l.base + l.h)) || 16000) / 800) + 1 });
+  const { sbp, cfg } = write(blueprint);
+  const out = `tmp/gen/${name}-wired.sbp`;
+  fs.mkdirSync('tmp/gen', { recursive: true });
+  fs.writeFileSync(out, sbp);
+  fs.writeFileSync(out.replace(/\.sbp$/, '.sbpcfg'), cfg);
+  const gameDir = argOf('dir', 'C:\\Users\\GAME\\AppData\\Local\\FactoryGame\\Saved\\SaveGames\\blueprints\\satble test2');
+  if (gameDir) {
+    fs.copyFileSync(out, `${gameDir}\\${name}-wired.sbp`);
+    fs.copyFileSync(out.replace(/\.sbp$/, '.sbpcfg'), `${gameDir}\\${name}-wired.sbpcfg`);
+  }
+  console.log(`已写出 ${out}（${allObjects.length + newObjs.length} 对象）`);
 }
