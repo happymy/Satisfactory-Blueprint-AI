@@ -31,7 +31,14 @@ export function findEmptyNetActors(objects, recipe, machine) {
     if (net.dir === 'either') continue; // 方向不明的网（支架网）不动
     const hasMachinePort = net.comps.some((c) => (c.typePath || '').endsWith('FGPipeConnectionFactory'));
     if (!hasMachinePort) continue;
-    const hasFluid = (net.dir === 'out' ? outF : inF).length > 0;
+    let dir = net.dir;
+    // 口名模糊的机器（如转化站 FGPipeConnectionFactory 无 PipeInput/Output 前缀）会被 pipeNets
+    // 默认判成 'in'，但配方液体可能只在输出侧（dark-matter-residue）→ 用"液体只在哪一侧"纠正方向。
+    const mains = net.comps.filter((c) => (c.typePath || '').endsWith('FGPipeConnectionFactory'));
+    const named = mains.some((c) => /PipeInput|PipeOutput/i.test(c.instanceName.split('.').pop() || ''));
+    if (!named && inF.length === 0 && outF.length > 0) dir = 'out';
+    else if (!named && outF.length === 0 && inF.length > 0) dir = 'in';
+    const hasFluid = (dir === 'out' ? outF : inF).length > 0;
     if (hasFluid) continue; // 这一侧有液体 → 保留
     // 这一侧配方无液体 → 删这张网的所有物流器件（含经连接的子器件）
     for (const c of net.comps) {
