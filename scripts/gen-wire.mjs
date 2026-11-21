@@ -12,6 +12,7 @@ import { assemble, write } from '../src/lib/blueprint.js';
 const toAB = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const argOf = (name, fallback = null) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
 const PORTS = JSON.parse(fs.readFileSync('src/data/ports.json', 'utf8'));
+const GAME = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
 // 局部端口偏移按机器 rotation 旋转后的 x 分量（判断朝东/朝西）
 const rotX = (q, off) => {
   const { x: iw, y: ix, z: iy, w: iz } = q;
@@ -123,18 +124,27 @@ export function findGroupLinks(entries, portsByGroup = null, objByName = null) {
             });
           }
         }
-        // 液体总线：用 collectPorts 的 fluidIn/fluidOut（东西向口），西块取朝东、东块取朝西
+        // 液体总线：按端口 index 分组（index 对应配方 in/out 里第几个液体物料）——
+        // 同 index 的口才能配对，否则氮气(idx1)会连到水(idx0)造成混带。
+        // 每种液体一条独立线，染色用该 index 的物料名。
         const fa = collectPorts({ bounds: a.bounds, objects: a.objects.map((n) => objByName.get(n)).filter(Boolean) });
         const fb = collectPorts({ bounds: b.bounds, objects: b.objects.map((n) => objByName.get(n)).filter(Boolean) });
         for (const [key, bus] of [['fluidIn', 'in'], ['fluidOut', 'out']]) {
-          const ea = (fa[key] || []).filter((p) => (p.facing?.x ?? 0) > 0).sort((x, y) => y.pos.x - x.pos.x)[0];
-          const wb = (fb[key] || []).filter((p) => (p.facing?.x ?? 0) < 0).sort((x, y) => x.pos.x - y.pos.x)[0];
-          if (!ea || !wb) continue;
-          links.push({
-            from: { entry: a, port: ea, group: a.group, item: a.item, runGroup: a.runGroup, row: a.row, slug: a.slug },
-            to: { entry: b, port: wb, group: b.group, item: b.item, runGroup: b.runGroup, row: b.row, slug: b.slug },
-            kind: 'fluid', bus, item: a.item,
-          });
+          const idxMap = new Map(); // index → 物料 slug
+          const recipe = Object.values(GAME.recipes).find((r) => r.out[a.item] !== undefined);
+          const fluidsSide = Object.keys(bus === 'in' ? (recipe?.in ?? {}) : (recipe?.out ?? {})).filter((x) => FLUIDS.has(x));
+          for (const p of fa[key] || []) if (p.index !== undefined) idxMap.set(p.index, fluidsSide[p.index]);
+          for (const [idx, fluid] of idxMap) {
+            if (!fluid) continue;
+            const ea = (fa[key] || []).filter((p) => p.index === idx && (p.facing?.x ?? 0) > 0).sort((x, y) => y.pos.x - x.pos.x)[0];
+            const wb = (fb[key] || []).filter((p) => p.index === idx && (p.facing?.x ?? 0) < 0).sort((x, y) => x.pos.x - y.pos.x)[0];
+            if (!ea || !wb) continue;
+            links.push({
+              from: { entry: a, port: ea, group: a.group, item: a.item, runGroup: a.runGroup, row: a.row, slug: a.slug },
+              to: { entry: b, port: wb, group: b.group, item: b.item, runGroup: b.runGroup, row: b.row, slug: b.slug },
+              kind: 'fluid', bus, item: a.item, fluid,
+            });
+          }
         }
         continue;
       }
@@ -319,7 +329,7 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) {
     if (!points || points.length < 2) { problems.push(`连接 ${link.from.group}→${link.to.group} 无路径`); continue; }
     const common = { from: { entity: fromEnt, port: link.from.port.name }, to: { entity: toEnt, port: link.to.port.name }, points };
     if (link.kind === 'solid') beltLinks.push({ ...common, flow: 1200 });
-    else pipeLinks.push({ ...common, item: fluidOf(link.item) ?? link.item });
+    else pipeLinks.push({ ...common, item: link.fluid ?? fluidOf(link.item) ?? link.item });
   }
   const beltResult = beltLinks.length ? addBelts(schema, game, { links: beltLinks, serial }) : { belts: [], lifts: [], problems: [], stats: {} };
   const pipeResult = pipeLinks.length ? addPipes(schema, { links: pipeLinks, serial }) : { pipes: [], problems: [], stats: {} };
