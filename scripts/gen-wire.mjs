@@ -77,24 +77,51 @@ export function findGroupLinks(entries, portsByGroup = null, objByName = null) {
     return collectPorts({ bounds: e.bounds, objects: objs });
   };
   for (const arr of bucket.values()) {
-    arr.sort((a, b) => a.bounds.minX - b.bounds.minX);
+    // 按块内设备（端口）的实际 x 排序，不用 bbox minX——
+    // manufacturer 等设备在块东侧、bbox 重叠，用 bbox 会把相邻块顺序排错导致漏连。
+    const centerX = (e) => {
+      const ps = useBlockPorts ? allBlockPorts(e, objByName) : [];
+      if (ps.length) return ps.reduce((s, p) => s + p.x, 0) / ps.length;
+      return (e.bounds.minX + e.bounds.maxX) / 2;
+    };
+    arr.sort((a, b) => centerX(a) - centerX(b));
     for (let i = 1; i < arr.length; i++) {
       const a = arr[i - 1], b = arr[i];
       // 同运力组内所有块都串（包括有间隔的）——gap 筛选会造成漏连。
       // 分组边界已由 (item, runGroup, layer) 确定，不跨产品/运力组/层就不会串物品。
       if (useBlockPorts) {
-        // 新逻辑：西块(a)取朝东口(dirX>0)、东块(b)取朝西口(dirX<0)，按设备类型配对。
-        // merger↔merger = 输出总线、splitter↔splitter = 输入总线。
+        // 关键：每个 splitter 对应一种输入物料、每个 merger 对应一种输出（含副产物）。
+        // 多输入/多输出配方有多个 splitter/merger，必须按设备 x 顺序一一对应配对——
+        // 否则第 k 种物料的线会和第 j 种混在一起（混带）。
         const pa = allBlockPorts(a, objByName), pb = allBlockPorts(b, objByName);
-        for (const dev of ['merger', 'splitter']) {
-          const eastPort = pa.filter((p) => p.dev === dev && p.dirX > 0).sort((x, y) => y.x - x.x)[0];
-          const westPort = pb.filter((p) => p.dev === dev && p.dirX < 0).sort((x, y) => x.x - y.x)[0];
-          if (!eastPort || !westPort) continue;
-          links.push({
-            from: { entry: a, port: eastPort, group: a.group, item: a.item, runGroup: a.runGroup, row: a.row, slug: a.slug },
-            to: { entry: b, port: westPort, group: b.group, item: b.item, runGroup: b.runGroup, row: b.row, slug: b.slug },
-            kind: 'solid', bus: dev === 'merger' ? 'out' : 'in', item: a.item,
-          });
+        for (const dev of ['splitter', 'merger']) {
+          // 按设备实例分组（每个设备取朝东/朝西各一个口）
+          const devPorts = (ports) => {
+            const m = new Map(); // host.instanceName → {hostX, east, west}
+            for (const p of ports.filter((x) => x.dev === dev)) {
+              const host = p.host.instanceName;
+              if (!m.has(host)) m.set(host, { hostX: p.host.transform.translation.x, east: null, west: null });
+              const d = m.get(host);
+              if (p.dirX > 0 && (!d.east || p.x > d.east.x)) d.east = p;
+              if (p.dirX < 0 && (!d.west || p.x < d.west.x)) d.west = p;
+            }
+            return [...m.values()].sort((x, y) => x.hostX - y.hostX); // 按设备 x 排 = 物料序号
+          };
+          const da = devPorts(pa), db = devPorts(pb);
+          // da/db 都按设备 x 升序（同模板设备顺序一致），同种物料 da[j]↔db[j]，
+          // 西块 a 取朝东口（或任一口）、东块 b 取朝西口（或任一口）——
+          // manufacturer 等设备自由口全朝西，靠 dirX 会漏连，故回退到任一口。
+          const n = Math.min(da.length, db.length);
+          for (let k = 0; k < n; k++) {
+            const eastPort = da[k].east ?? da[k].west;
+            const westPort = db[k].west ?? db[k].east;
+            if (!eastPort || !westPort) continue;
+            links.push({
+              from: { entry: a, port: eastPort, group: a.group, item: a.item, runGroup: a.runGroup, row: a.row, slug: a.slug },
+              to: { entry: b, port: westPort, group: b.group, item: b.item, runGroup: b.runGroup, row: b.row, slug: b.slug },
+              kind: 'solid', bus: dev === 'merger' ? 'out' : 'in', item: a.item,
+            });
+          }
         }
         // 液体总线：用 collectPorts 的 fluidIn/fluidOut（东西向口），西块取朝东、东块取朝西
         const fa = collectPorts({ bounds: a.bounds, objects: a.objects.map((n) => objByName.get(n)).filter(Boolean) });
