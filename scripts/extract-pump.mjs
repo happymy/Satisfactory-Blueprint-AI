@@ -14,8 +14,15 @@ if (!pump) { console.error('蓝图里没有 PipelinePump'); process.exit(1); }
 const head = pump.instanceName;
 const sample = { objects: structuredClone(bp.objects.filter((o) => o.instanceName === head || o.instanceName.startsWith(head + '.'))), className: pump.typePath.split('.').pop() };
 for (const o of sample.objects) {
-  if (o.parentEntityName === head && /ConnectionComponent/.test(o.typePath ?? '')) {
-    if (o.properties?.mConnectedComponent) o.properties.mConnectedComponent.value = { levelName: '', pathName: '' };
+  // 清掉所有组件对原蓝图对象的引用（尤其 PowerInput 指向原电线），否则克隆后悬空
+  if (o.properties?.mConnectedComponent) o.properties.mConnectedComponent.value = { levelName: '', pathName: '' };
+  if (o.properties?.mPowerInfo) o.properties.mPowerInfo.value = { levelName: '', pathName: '' };
+  if (o.properties?.mWires) o.properties.mWires.values = []; // 清掉对原蓝图电线的引用
+  for (const key of Object.keys(o.properties ?? {})) {
+    const v = o.properties[key]?.value;
+    if (v && typeof v === 'object' && typeof v.pathName === 'string' && v.pathName.startsWith('Persistent_Level:')) {
+      o.properties[key].value = { levelName: '', pathName: '' };
+    }
   }
 }
 fs.mkdirSync('src/data', { recursive: true });

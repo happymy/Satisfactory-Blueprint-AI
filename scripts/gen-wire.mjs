@@ -56,7 +56,7 @@ const isMultiBase = (e, byName) => {
 // 多层块真正的对外口 = 地基穿孔（Build_FoundationPassthrough_Lift_C）上吸附的升降机的自由 ConveyorAny 端。
 // collectPorts 只收 splitter/merger/带子样条口，漏了升降机——之前连的 splitter 口是块内节点，不是预留 I/O。
 // 方向推断：升降机另一端最终连到 Input* → 自由端是导入(in)；连到 Output* → 自由端是导出(out)。
-function collectPassthroughPorts(e, byName) {
+export function collectPassthroughPorts(e, byName) {
   const set = new Set(e.objects);
   const allActors = [...byName.values()];
   const compsOf = (o) => (o._children || []).filter((c) => /ConnectionComponent/.test(c.typePath ?? ''));

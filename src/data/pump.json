@@ -13,8 +13,8 @@
             "children": []
           },
           "value": {
-            "levelName": "Persistent_Level",
-            "pathName": "Persistent_Level:PersistentLevel.Build_PipelinePumpMk2_C_2146673282.powerInfo"
+            "levelName": "",
+            "pathName": ""
           }
         },
         "mTimeSinceStartStopProducing": {
@@ -213,12 +213,7 @@
               }
             ]
           },
-          "values": [
-            {
-              "levelName": "Persistent_Level",
-              "pathName": "Persistent_Level:PersistentLevel.Build_PowerLine_C_2146673130"
-            }
-          ]
+          "values": []
         }
       },
       "specialProperties": {
