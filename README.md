@@ -52,8 +52,10 @@ node scripts/gen-group.mjs "<CSV 路径>" --name <名字> --dump
 scripts/
   gen-group.mjs         布局出图：地板/电力/碎片 + 大提示牌
   gen-wire.mjs          组内布线：同组紧邻机器正交带/管连接（需先 gen-group --dump）
+  gen-cross.mjs         跨组/跨层布线：按物料流把 producer 组输出接 consumer 组输入（需先 gen-wire）
   check-blueprint.mjs   布局蓝图全维度自检（NaN/引用/砖对齐/牌/杆/时钟/重叠，失败退出码1）
-  check-wire.mjs        布线蓝图全维度自检（跨组/斜段/混接/染色/悬空/朝向，gen-wire 自动调用）
+  check-wire.mjs        组内布线自检（跨组/斜段/混接/染色/悬空/朝向，gen-wire 自动调用）
+  check-cross.mjs       跨组布线自检（物料流/自环/重复边/悬空/NaN/朝向/管带重叠，gen-cross 自动调用）
   check-layout.mjs      独立复核一张产物（层分布/地板/压占/净空/电线）
   check-csv.mjs         只解析 CSV 打印工段
   extract.mjs           en-US.json → game.json（机器/配方/净空）
@@ -63,6 +65,7 @@ scripts/
   extract-sign.mjs      真实蓝图 → 标牌样本（sign-huge.json）
 src/lib/
   csv.js spec.js        CSV → 生产计划（工段、台数、时钟、依赖）
+  material-flow.js      跨组布线的物料流：物料 → producer/consumer 组映射
   blueprint.js          机器构造 / 属性补写 / 组装 / 写入 / 自检
   foundation.js         整层地板（8 m 网格，可跳过穿孔砖）
   ports.js pipe.js      端口/管网判定、管道构造与样条重建
@@ -82,11 +85,15 @@ src/data/               game.json / schema.json / ports.json / pipe.json / sign-
 npm run check:csv   # 只解析 CSV，打印工段/机器数，不出图
 node scripts/gen-group.mjs "C:\Users\GAME\Downloads\factoriolab_list 核电优化配方.csv" --name group-nuke --dump
 node scripts/gen-wire.mjs tmp/gen/group-nuke.sbp --name group-nuke   # 组内布线（产出 *-wired.sbp）
+node scripts/gen-cross.mjs tmp/gen/group-nuke-wired.sbp --name group-nuke --csv "C:\Users\GAME\Downloads\factoriolab_list 核电优化配方.csv"  # 跨组/跨层布线（产出 *-cross.sbp）
 node scripts/extract-sign.mjs "<参考蓝图.sbp>" Build_StandaloneWidgetSign_Huge_C src/data/sign-huge.json
 node scripts/check-blueprint.mjs tmp/gen/<名字>.sbp   # 布局蓝图全维度自检（换机复用）
-node scripts/check-wire.mjs tmp/gen/<名字>-wired.sbp tmp/gen/<名字>.sbp tmp/<名字>-layout.json  # 布线自检（换机复用）
+node scripts/check-wire.mjs tmp/gen/<名字>-wired.sbp tmp/gen/<名字>.sbp tmp/<名字>-layout.json  # 组内布线自检（换机复用）
+node scripts/check-cross.mjs tmp/gen/<名字>-cross.sbp tmp/gen/<名字>-wired.sbp tmp/<名字>-layout.json "<CSV>"  # 跨组自检（换机复用）
 
 # 布线铁律：带/管只走 X/Y 正交；结构朝向仅 0/90/180/270；每对相邻块只连一条线；
 # 输入总线只连 splitter、输出只连 merger；液体按端口 index 分物料、颜色统一 FLUID_COLOR；
 # 核电不布线；多层地基小蓝图（粒子加速器/量子编码器/转化站）走空中航道（同排串联、垂直升→空中→垂直降）。
+# 跨组：每种物料主产→主消各一条总线；带高航道/管低航道错位；跨层垂直段直接穿地基（不打孔）；
+# 副产物液体接消费组并加泵优先消耗。布局/组内/跨组后都必须审计，失败不写游戏目录。
 ```
