@@ -7,10 +7,10 @@
 **踩坑必读** [`doc/踩坑与排查经验.md`](doc/踩坑与排查经验.md)（34条：旋转复合顺序/口名≠索引/BFS串色/斜管/悬空引用/核对容差/删空网后审计错位/电线杆侵入/mod等）——改生成器或排查前先看，避免重复踩坑。
 
 项目分 4 步推进（详见 [`doc/实施路线图.md`](doc/实施路线图.md)）：①CSV→布局（✅ 已实现 `gen-group.mjs`）、
-②组内布线（✅ 已实现 `gen-wire.mjs`）、③同层布线、④跨层布线（后两步未开始）。
-跨组/跨产品/跨层连线全由玩家自己接。旧布线实现问题多、已清理，现行 gen-wire 按新拓扑：
+②组内布线（✅ `gen-wire.mjs`）、③同层布线、④跨层布线（✅ 合并入 `gen-cross.mjs`）。
+跨组/跨层连线由 gen-cross.mjs 按物料流产出（raw 原料仍由玩家接）。旧布线实现已清理，现行 gen-wire 按新拓扑：
 `collectPorts` 找块自由端口、不连机器裸端口，同组紧邻机器串联、**铁律：带管只走 X/Y 正交、
-新结构 yaw ∈ {0,90,180,270}**、背对背端口严格按朝向出线直角长绕行、不跨组/跨产品/跨层。
+新结构 yaw ∈ {0,90,180,270}**、背对背端口严格按朝向出线直角长绕行；组内不跨组/跨产品/跨层（跨组由 gen-cross 处理）。
 
 ## 模板与决策
 
@@ -35,11 +35,11 @@
 - 端口偏移查 `src/data/ports.json`，机器净空查 `src/data/game.json` 的 `clearance`，不要猜。注意 `ports.json` 里 `InPut3`（制造器）是 `Input3` 的同坐标笔误，按实际组件名（`Input0-3`/`Output0`）取。
 - 不手写属性节点：机器实体/组件从真实样本深拷贝，时钟 >100% 必须写能量碎片。
 - v60 节点要写进 v46 头，先过 `src/lib/version-normalize.js` 的 `makeNormalizer()` 规范化（库存/腿偏移/样条结构不同），否则写回崩。
-- 终版生成器：`scripts/gen-group.mjs`（编排）+ `src/lib/template-block.js`（整块搬模板，保留块内带子/管道/地板）+ `src/lib/layout-redo.js`（分档）+ `src/lib/version-normalize.js`（v60 规范化）+ `src/lib/sign.js`（大提示牌）。出图含：模板自带连接、每层地板、电线杆+电线、超频+碎片、运力组大提示牌；**只不生成跨组/跨产品连线**（玩家自己接）。同配方机器按运力拆组、整组同一排横向紧挨、`mustBottom` 分档。规则以 `doc/布局布线规则-重写.md` 为准。旧布局/布线实现已清理。
+- 终版生成器：`scripts/gen-group.mjs`（编排）+ `src/lib/template-block.js`（整块搬模板，保留块内带子/管道/地板）+ `src/lib/layout-redo.js`（分档）+ `src/lib/version-normalize.js`（v60 规范化）+ `src/lib/sign.js`（大提示牌）。出图含：模板自带连接、每层地板、电线杆+电线、超频+碎片、运力组大提示牌；**跨组/跨产品连线由 gen-cross.mjs 另出**。同配方机器按运力拆组、整组同一排横向紧挨、`mustBottom` 分档。规则以 `doc/布局布线规则-重写.md` 为准。旧布局/布线实现已清理。
 - 不确定的 API / 字段 / 参数先查官方文档或项目内既有代码，禁止猜测。
 - 生成后自检不通过就不写文件。
 - **2026-11-19 补充核对结论**：运力按配方算单机每路 0 超限（最高100%）、组总流量 0 超限（最高75%，核电裸机块无带除外）；同种液体相邻——11个 mustBottom 工段全在层0，除 water（地图液体豁免）外同种液体同行或相邻行；配方/时钟/碎片/配方×机型/同组不换行全对。未自动校验：四周走廊、气/液管泵的实际管路、大块空洞、依赖拓扑序。
-- **步骤2 组内布线（已实现）**：`gen-wire.mjs` 读 layout.json 的 runGroup/layer 识别同组（同产品+同运力组+同层；核电排除；多层地基块走空中航道）。铁律：带/管只走 X/Y 正交、yaw 四向、相邻块同索引平行配对（不交叉）、输入总线只连 splitter/输出只连 merger（不混接）、液体按端口 index 分物料（不混带）、颜色统一 FLUID_COLOR。**多层地基块**（粒子/量子编码器/转化站）：对外口 = 地基穿孔（Build_FoundationPassthrough_Lift_C）上吸附升降机的自由 ConveyorAny 端（z=10150，collectPorts 漏收这类口，须单独收集），非 splitter 块内口；同排按 x 排序、东块 out→西块 in，走「垂直升→空中水平→垂直降」，航道高于机器顶 500cm、不同物料错开 120cm、两端各一台升降机。**管道**用管网自由口（按 pipeNets 分组、每网一代表口、排除孤立机器管口），同向总线 in↔in/out↔out 按 index 分物料，**同 z 水平走地面、不加泵、不升空**。**写出后自动跑 `check-wire.mjs`（9 项：跨组/斜段/设备混接/染色/悬空/朝向/物流穿机器），失败不写游戏目录**；也可手动 `node scripts/check-wire.mjs <wired.sbp> <base.sbp> <layout.json>`。早期坑（已修）：BFS 串色、Y 口斜管、汇总单口穿整机、多输入混带、两套颜色表、样条点误当世界坐标（穿机器误报）。
+- **步骤2 组内布线（已实现）**：`gen-wire.mjs` 读 layout.json 的 runGroup/layer 识别同组（同产品+同运力组+同层；核电排除；多层地基块走空中航道）。铁律：带/管只走 X/Y 正交、yaw 四向、相邻块同索引平行配对（不交叉）、输入总线只连 splitter/输出只连 merger（不混接）、液体按端口 index 分物料（不混带）、颜色统一 FLUID_COLOR。**多层地基块**（粒子/量子编码器/转化站）：对外口 = 地基穿孔（Build_FoundationPassthrough_Lift_C）上吸附升降机的自由 ConveyorAny 端（z=10150，collectPorts 漏收这类口，须单独收集），非 splitter 块内口；同排按 x 排序、东块 out→西块 in，走「垂直升→空中水平→垂直降」，航道高于机器顶 500cm、不同物料错开 120cm、两端各一台升降机。**管道**用管网自由口（按 pipeNets 分组、每网一代表口、排除孤立机器管口），同向总线 in↔in/out↔out 按 index 分物料，**同 z 水平走地面、不加泵、不升空**。**写出后自动跑 `check-wire.mjs`（11 项：跨组/斜段/设备混接/染色/悬空/朝向/物流穿机器/管带重叠/lift朝向），失败不写游戏目录**；也可手动 `node scripts/check-wire.mjs <wired.sbp> <base.sbp> <layout.json>`。早期坑（已修）：BFS 串色、Y 口斜管、汇总单口穿整机、多输入混带、两套颜色表、样条点误当世界坐标（穿机器误报）。
 - **步骤3+4 跨组/跨层布线（已实现）**：`scripts/gen-cross.mjs <wired.sbp> --name <名字> [--csv <路径>]`——重跑 `buildSpec` 构造物料流（`src/lib/material-flow.js`），每种物料主产→主消各一条总线（raw 跳过）；接入点用组内自由分合流器口；带高航道/管低航道错位、跨层垂直段直接穿地基（不打孔）、副产物液体加泵优先消耗（泵样本 `src/data/pump.json`）。写出后自动跑 `check-blueprint`+`check-cross`（物料流/自环/重复边/悬空/NaN/朝向/管带重叠），失败不写游戏目录。跳过的核电裸机块/多层穿孔口是既定排除。
 - **布线硬规则（2026-11-22 用户定，强制）**：①布局、布线后**必须审计**（`check-blueprint` / `check-wire` / `check-cross`），失败不写游戏目录；
   ②垂直传送带（lift）端口方向必须 0/90/180/270（`makeLift` snap90，否则 `yawFacing` 抛错被吞→漏建）；
