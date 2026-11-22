@@ -83,5 +83,77 @@ for (const o of wired.objects) { ref(o.properties); ref(o.specialProperties); }
 for (const lg of logistics) { const r = lg.transform?.rotation; if (!r) continue; const yaw = Math.round(Math.atan2(2*(r.w*r.z + r.x*r.y), 1-2*(r.y*r.y + r.z*r.z))*180/Math.PI); const norm = ((yaw % 90)+90)%90; if (norm > 1 && norm < 89) badYaw++; }
 report('4 悬空引用', dangling); report('4 非法朝向', badYaw);
 
+// 5. 侵入检查：新增物流（带/管）的模型点是否落在机器主体 AABB 或地基内部（穿建筑）。
+//    机器主体 = 非物流/非支架/非地基的 Build_ actor + 其净空盒近似；只检查实体穿越，ports 处合法接触不算。
+const blockers = wired.objects.filter((o) => o.transform && /Build_/.test(o.typePath ?? '') &&
+  !/Conveyor|Pipeline|Support|Foundation|PowerPole|Sign|Widget/.test(o.typePath ?? ''));
+const blockBoxes = blockers.map((o) => {
+  const p = o.transform.translation;
+  return { name: o.instanceName, minX: p.x - 300, maxX: p.x + 300, minY: p.y - 300, maxY: p.y + 300, minZ: p.z - 100, maxZ: p.z + 2000 };
+});
+let intrusion = 0;
+for (const lg of logistics) {
+  // 样条点是相对 actor 的局部坐标，必须加 actor 世界原点才是世界坐标（之前误当世界坐标导致误报）
+  const origin = lg.transform?.translation ?? { x: 0, y: 0, z: 0 };
+  const pts = (lg.properties?.mSplineData?.values?.map((v) => v.properties?.Location?.value).filter(Boolean) ?? [])
+    .map((p) => ({ x: p.x + origin.x, y: p.y + origin.y, z: p.z + origin.z }));
+  // 合法接触点 = 该物流件两端连到的机器口位置（样条首尾必连端口，落在机器 AABB 内是正常的）
+  const comps = wired.objects.filter((o) => o.parentEntityName === lg.instanceName && /ConnectionComponent/.test(o.typePath ?? ''));
+  const contactPorts = comps.map((c) => {
+    const r = c.properties?.mConnectedComponent?.value?.pathName;
+    if (!r) return null;
+    const host = hostByInst.get(r.split('.').slice(0, -1).join('.'));
+    return host?.transform?.translation ?? null;
+  }).filter(Boolean);
+  for (const p of pts) for (const b of blockBoxes) {
+    if (p.x > b.minX && p.x < b.maxX && p.y > b.minY && p.y < b.maxY && p.z > b.minZ && p.z < b.maxZ) {
+      // 距任一合法接触口 ≤600cm 视为端口附近（合法）；否则真侵入
+      const nearPort = contactPorts.some((ct) => Math.hypot(p.x - ct.x, p.y - ct.y, p.z - ct.z) < 600);
+      if (!nearPort) { intrusion++; break; }
+    }
+  }
+}
+report('5 物流穿机器', intrusion);
+
+// 6. 管道与传送带重叠侵入：同一 xy 且高度差 <300cm 视为重叠（必须错开不同高度）。
+//    空间哈希按 200cm 网格加速，避免几百根互比 O(n²)。
+const worldPts = (lg) => {
+  const origin = lg.transform?.translation ?? { x: 0, y: 0, z: 0 };
+  return (lg.properties?.mSplineData?.values?.map((v) => v.properties?.Location?.value).filter(Boolean) ?? [])
+    .map((p) => ({ x: p.x + origin.x, y: p.y + origin.y, z: p.z + origin.z }));
+};
+const pipeCells = new Map();
+for (const p of logistics.filter((l) => /Pipeline/.test(l.typePath ?? '')).flatMap(worldPts)) {
+  const k = `${Math.floor(p.x / 200)},${Math.floor(p.y / 200)}`;
+  if (!pipeCells.has(k)) pipeCells.set(k, []);
+  pipeCells.get(k).push(p);
+}
+let overlap = 0;
+for (const bp of logistics.filter((l) => /ConveyorBelt/.test(l.typePath ?? '')).flatMap(worldPts)) {
+  const cx = Math.floor(bp.x / 200), cy = Math.floor(bp.y / 200);
+  let hit = false;
+  for (let dx = -1; dx <= 1 && !hit; dx++) for (let dy = -1; dy <= 1 && !hit; dy++) {
+    for (const pp of pipeCells.get(`${cx + dx},${cy + dy}`) ?? []) {
+      // 高度差 <250cm 才算重叠：管径 ~数十 cm，带口 z≈100/管口 z≈375 差 275cm 是正常分层，不算侵入。
+      if (Math.hypot(bp.x - pp.x, bp.y - pp.y) < 200 && Math.abs(bp.z - pp.z) < 250) { hit = true; break; }
+    }
+  }
+  if (hit) overlap++;
+}
+report('6 管带重叠侵入', overlap);
+
+// 7. lift 端口方向铁律：yaw / topYaw 必须 0/90/180/270（非 90 倍会让 yawFacing 抛错→升降机漏建）。
+const newLifts = wired.objects.filter((o) => !bn.has(o.instanceName) && /ConveyorLift/.test(o.typePath ?? '') && o.transform?.rotation);
+const yawOf = (q) => Math.round(Math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)) * 180 / Math.PI);
+let badLiftYaw = 0;
+for (const l of newLifts) {
+  for (const q of [l.transform.rotation, l.properties?.mTopTransform?.value?.properties?.Rotation?.value]) {
+    if (!q) continue;
+    const n = ((yawOf(q) % 90) + 90) % 90;
+    if (n > 1 && n < 89) badLiftYaw++;
+  }
+}
+report('7 lift端口方向非90', badLiftYaw);
+
 if (problems.length) { console.error('\n自检失败:', problems.join(' | ')); process.exit(1); }
 console.log('\n布线自检通过 ✓');

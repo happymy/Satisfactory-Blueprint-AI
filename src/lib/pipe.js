@@ -301,6 +301,7 @@ export function pipePath(points) {
  */
 export function addPipes(schema, { links, serial }) {
   const pipes = [];
+  const pumps = [];
   const problems = [];
 
   for (const link of links) {
@@ -313,6 +314,22 @@ export function addPipes(schema, { links, serial }) {
     // curve=true：竖直段不切开，整条折线按 3D 圆角走一根管（接口测试里对比用）
     let prev = link.from?.entity ? { entity: link.from.entity, port: link.from.port } : null;
     for (const piece of link.curve ? [{ kind: 'belt', pts: points }] : splitVertical(points)) {
+      // 副产物优先：上升的竖直段中点插泵（低→高必须有泵），竖管切成上下两根串在泵两侧。
+      if (link.pump && piece.kind === 'lift' && piece.b.z > piece.a.z) {
+        const mid = { x: piece.a.x, y: piece.a.y, z: (piece.a.z + piece.b.z) / 2 };
+        const pump = buildPump(schema, { position: mid, serial: serial(), item: link.item });
+        if (pump) {
+          const lower = buildPipe(schema, { path: splinePath([piece.a, mid]), serial: serial(), item: link.item });
+          const upper = buildPipe(schema, { path: splinePath([mid, piece.b]), serial: serial(), item: link.item });
+          if (prev) connect(schema, prev.entity, prev.port, lower, START);
+          connect(schema, lower, END, pump, pump.ports.inp.name);
+          connect(schema, pump, pump.ports.out.name, upper, START);
+          prev = { entity: upper, port: END };
+          pipes.push(lower, upper);
+          pumps.push(pump);
+          continue;
+        }
+      }
       const chain =
         piece.kind === 'lift'
           ? [buildPipe(schema, { path: splinePath([piece.a, piece.b]), serial: serial(), item: link.item })]
@@ -333,9 +350,11 @@ export function addPipes(schema, { links, serial }) {
 
   return {
     pipes,
+    pumps,
     problems,
     stats: {
       pipes: pipes.length,
+      pumps: pumps.length,
       length: pipes.reduce((n, p) => n + p.length, 0),
       open: links.filter((l) => !l.from?.entity || !l.to?.entity).length,
     },
@@ -441,6 +460,21 @@ export function repairPipeSplines(objects, { factor = 1.5 } = {}) {
     }
   }
   return fixed;
+}
+
+// 副产物液体优先消耗：在管道交汇处加泵。泵样本 src/data/pump.json（Mk2 真实蓝图提取）。
+// 泵的 Connection0=入口、Connection1=出口，竖直放在爬升段；染色与管一致。
+const PUMP_SAMPLE = (() => {
+  try { return JSON.parse(fs.readFileSync(new URL('../data/pump.json', import.meta.url), 'utf8')); }
+  catch { return null; }
+})();
+export function buildPump(schema, { position, serial, item, yaw = 0 }) {
+  if (!PUMP_SAMPLE) return null;
+  const { objects, instanceName, className } = cloneSample(PUMP_SAMPLE, { serial, position, yaw });
+  const actor = objects[0];
+  if (item) paint(actor, item);
+  return { objects, instanceName, className, kind: 'pump',
+    ports: { inp: { name: 'Connection0' }, out: { name: 'Connection1' } } };
 }
 
 function buildPipe(schema, { path, serial, item }) {

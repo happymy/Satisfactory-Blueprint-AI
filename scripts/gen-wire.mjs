@@ -3,7 +3,7 @@
 // 输入布局蓝图 + tmp/<名字>-layout.json（由 gen-group --dump 生成）。
 import fs from 'node:fs';
 import { Parser } from '@etothepii/satisfactory-file-parser';
-import { collectPorts } from '../src/lib/ports.js';
+import { collectPorts, pipeNets } from '../src/lib/ports.js';
 import { FLUIDS } from '../src/lib/layout-redo.js';
 import { addBelts } from '../src/lib/belt.js';
 import { addPipes } from '../src/lib/pipe.js';
@@ -44,6 +44,120 @@ function allBlockPorts(e, byName) {
   }
   return out;
 }
+// 多层地基小蓝图（粒子加速器/量子编码器/转化站）：地基 z 档 >1。
+// 这些块输入/输出口全朝北、且固体口在下层(9700)、液体口在上层(10375)，贴地走会穿两层地基/机器，
+// 故单独走"垂直升→空中水平→垂直降"路径（空中航道高度高于本层所有机器顶）。
+const isMultiBase = (e, byName) => {
+  const zs = new Set(e.objects.map((n) => byName.get(n))
+    .filter((o) => o && /\/Foundation\//.test(o.typePath ?? '') && o.transform)
+    .map((o) => Math.round(o.transform.translation.z)));
+  return zs.size > 1;
+};
+// 多层块真正的对外口 = 地基穿孔（Build_FoundationPassthrough_Lift_C）上吸附的升降机的自由 ConveyorAny 端。
+// collectPorts 只收 splitter/merger/带子样条口，漏了升降机——之前连的 splitter 口是块内节点，不是预留 I/O。
+// 方向推断：升降机另一端最终连到 Input* → 自由端是导入(in)；连到 Output* → 自由端是导出(out)。
+function collectPassthroughPorts(e, byName) {
+  const set = new Set(e.objects);
+  const allActors = [...byName.values()];
+  const compsOf = (o) => (o._children || []).filter((c) => /ConnectionComponent/.test(c.typePath ?? ''));
+  const traceDir = (comp, depth) => {
+    if (!comp || depth > 10) return null;
+    const r = comp.properties?.mConnectedComponent?.value?.pathName;
+    if (!r) return null;
+    const host = byName.get(r.split('.').slice(0, -1).join('.'));
+    const pname = r.split('.').pop();
+    if (/^InPut|^Input/i.test(pname)) return 'in';
+    if (/^Output/i.test(pname)) return 'out';
+    if (!host) return null;
+    return traceDir(compsOf(host).find((c) => c.instanceName !== comp.instanceName), depth + 1);
+  };
+  const ports = { solidIn: [], solidOut: [] };
+  for (const lift of allActors.filter((o) => set.has(o.instanceName) && /ConveyorLift/.test(o.typePath ?? ''))) {
+    const comps = compsOf(lift);
+    for (const c of comps) {
+      if (c.properties?.mConnectedComponent?.value?.pathName) continue; // 只要自由端
+      const dir = traceDir(comps.find((x) => x.instanceName !== c.instanceName), 0);
+      if (!dir) continue;
+      const p = lift.transform.translation;
+      ports[dir === 'in' ? 'solidIn' : 'solidOut'].push({
+        name: `${lift.instanceName.split('_').pop()}.${c.instanceName.split('.').pop()}`,
+        comp: c.instanceName, host: lift, pos: { x: p.x, y: p.y, z: p.z },
+        facing: { x: 0, y: 0 }, kind: 'solid', dir,
+      });
+    }
+  }
+  for (const k of Object.keys(ports)) ports[k].sort((a, b) => a.pos.x - b.pos.x);
+  return ports;
+}
+// 多层块的管网预留口：collectPorts 已有 fluidIn/Out/Any，但把同一张网的多个自由口平铺了。
+// 这里按 pipeNets 分组，每张网只取一个代表口——同一张网内部已连通，全接会重叠（口间距仅 100cm < 管径）。
+// 方向：口名模糊（FGPipeConnectionFactory）时按"配方液体只在哪一侧"纠正（同 prune-empty-nets.js）。
+// 路径走地面（同 z 水平直连，不加水泵、不升空）——模板管网自带零水泵，相邻块对应口同高度。
+function collectFluidNets(e, byName) {
+  const objs = e.objects.map((n) => byName.get(n)).filter(Boolean);
+  const recipe = Object.values(GAME.recipes).find((r) => r.out?.[e.item] !== undefined);
+  const inF = Object.keys(recipe?.in ?? {}).filter((k) => FLUIDS.has(k));
+  const outF = Object.keys(recipe?.out ?? {}).filter((k) => FLUIDS.has(k));
+  const out = [];
+  for (const net of pipeNets(objs)) {
+    const mains = net.comps.filter((c) => (c.typePath ?? '').endsWith('FGPipeConnectionFactory'));
+    if (!mains.length) continue; // 不连机器的网（纯支架网）不对外接
+    const named = mains.some((c) => /PipeInput|PipeOutput/i.test(c.instanceName.split('.').pop() ?? ''));
+    let dir = net.dir;
+    if (!named && inF.length === 0 && outF.length > 0) dir = 'out';
+    else if (!named && outF.length === 0 && inF.length > 0) dir = 'in';
+    if (dir === 'either') continue;
+    // 自由口必须在管网件（管/十字接头/泵）上；机器管口 FGPipeConnectionFactory 是内部连接点，
+    // 不是预留 I/O——尤其当前 CSV 无液体时管网被 prune 删光，只剩孤立机器管口，连它会染色异常。
+    const free = net.comps.filter((c) => !c.properties?.mConnectedComponent?.value?.pathName
+      && !/FGPipeConnectionFactory$/.test(c.typePath ?? ''));
+    const host = byName.get(free[0]?.parentEntityName);
+    if (!host?.transform) continue;
+    const p = host.transform.translation;
+    const side = dir === 'out' ? outF : inF;
+    const fluid = side[net.index ?? 0] ?? side[0] ?? null;
+    // 副产物 = 配方输出侧液体里量最小的那个（相对主产物量小），且它同时是别的配方原料 →
+    // 优先消耗：输出管加泵，从低到高推送到原料侧交汇处。
+    const outVals = Object.entries(recipe?.out ?? {}).filter(([k]) => FLUIDS.has(k));
+    const byproduct = dir === 'out' && outVals.length > 1
+      && fluid === outVals.sort((a, b) => a[1] - b[1])[0][0]
+      && Object.values(GAME.recipes).some((r) => r.in?.[fluid] !== undefined);
+    out.push({
+      dir, index: net.index ?? 0, fluid, byproduct,
+      name: free[0].instanceName.split('.').pop(), host,
+      pos: { x: p.x, y: p.y, z: p.z }, facing: { x: 0, y: 0 }, kind: 'fluid',
+    });
+  }
+  return out;
+}
+// 高度层错位铁律（2026-11-22）：带子走高处航道（入口高出口低），管道走低处航道（入口低出口高）。
+// 这样带管天然错开不同高度，不重叠侵入。levelTag 让同种多条线再错开 120cm。
+function layeredPath(from, to, kind, cruiseZ, levelTag = 0) {
+  const a = from.pos, b = to.pos;
+  const base = cruiseZ + levelTag * 120;
+  if (kind === 'fluid') {
+    // 管道低处航道：入口端低、出口端高（从低到高布线）
+    const zIn = base, zOut = base + 400;
+    return [
+      { x: a.x, y: a.y, z: a.z },
+      { x: a.x, y: a.y, z: zIn },       // 降到低处航道
+      { x: b.x, y: a.y, z: zIn },       // 低处 X 段
+      { x: b.x, y: b.y, z: zIn },       // 低处 Y 段
+      { x: b.x, y: b.y, z: zOut },      // 爬升到出口（泵在后段）
+      { x: b.x, y: b.y, z: b.z },       // 接到端口
+    ];
+  }
+  // 带子高处航道：入口端高、出口端低（从高到低布线）
+  const zIn = base + 400, zOut = base;
+  return [
+    { x: a.x, y: a.y, z: a.z },
+    { x: a.x, y: a.y, z: zIn },        // 升到高处航道
+    { x: b.x, y: a.y, z: zIn },        // 高处 X 段
+    { x: b.x, y: b.y, z: zIn },        // 高处 Y 段
+    { x: b.x, y: b.y, z: zOut },       // 下降到出口
+    { x: b.x, y: b.y, z: b.z },        // 接到端口
+  ];
+}
 // 把 actor + 它的组件组成 entity（addBelts/addPipes 的 connect 需要 actor.objects 找端口组件）
 const makeEntity = (actor, allObjects) => ({
   instanceName: actor.instanceName,
@@ -78,6 +192,46 @@ export function findGroupLinks(entries, portsByGroup = null, objByName = null) {
     return collectPorts({ bounds: e.bounds, objects: objs });
   };
   for (const arr of bucket.values()) {
+    // 多层块单独处理：同排(row)内按 x 排序串联；端口全朝北、固体在下层/液体在上层，
+    // 走空中航道（aerial），配对按同序号不混带。
+    if (useBlockPorts && arr.length && isMultiBase(arr[0], objByName)) {
+      const byRow = new Map();
+      for (const e of arr) { if (!byRow.has(e.row)) byRow.set(e.row, []); byRow.get(e.row).push(e); }
+      for (const rowArr of byRow.values()) {
+        rowArr.sort((a, b) => a.bounds.minX - b.bounds.minX);
+        for (let i = 1; i < rowArr.length; i++) {
+          const west = rowArr[i - 1], east = rowArr[i];
+          const pw = collectPassthroughPorts(west, objByName), pe = collectPassthroughPorts(east, objByName);
+          // 地基穿孔预留口：东块的"出"→西块的"入"（料流从东往西）。
+          // 每口按 x 升序取最靠相邻边界的一对，避免长距离跨整机；多输入/输出按序号一一对应不混带。
+          // 注意之前用 collectPorts 的 splitter 口（块内节点）是错的，必须用穿孔升降机自由端。
+          const ins = [...pw.solidIn].sort((a, b) => b.pos.x - a.pos.x); // 西块入：取最东
+          const outs = [...pe.solidOut].sort((a, b) => a.pos.x - b.pos.x); // 东块出：取最西
+          const n = Math.min(ins.length, outs.length);
+          for (let k = 0; k < n; k++) {
+            links.push({
+              from: { entry: east, port: outs[k], group: east.group, item: east.item, runGroup: east.runGroup, row: east.row, slug: east.slug },
+              to: { entry: west, port: ins[k], group: west.group, item: west.item, runGroup: west.runGroup, row: west.row, slug: west.slug },
+              kind: 'solid', bus: 'out', item: east.item, fluid: null, aerial: true, levelTag: k,
+            });
+          }
+          // 管道：同向总线（in↔in / out↔out）、按 index 分物料，每网一条；走地面水平直连、不加泵。
+          const fw = collectFluidNets(west, objByName), fe = collectFluidNets(east, objByName);
+          for (const dir of ['in', 'out']) {
+            for (const pa of fw.filter((p) => p.dir === dir)) {
+              const pb = fe.find((p) => p.dir === dir && p.index === pa.index);
+              if (!pb || Math.abs(pa.pos.z - pb.pos.z) > 1) continue; // 不同高度不连（会斜穿/穿地基）
+              links.push({
+                from: { entry: west, port: pa, group: west.group, item: west.item, runGroup: west.runGroup, row: west.row, slug: west.slug },
+                to: { entry: east, port: pb, group: east.group, item: east.item, runGroup: east.runGroup, row: east.row, slug: east.slug },
+                kind: 'fluid', bus: dir, item: west.item, fluid: pa.fluid, byproduct: pa.byproduct === true, aerial: false, levelTag: 0,
+              });
+            }
+          }
+        }
+      }
+      continue;
+    }
     // 按块内设备（端口）的实际 x 排序，不用 bbox minX——
     // manufacturer 等设备在块东侧、bbox 重叠，用 bbox 会把相邻块顺序排错导致漏连。
     const centerX = (e) => {
@@ -294,16 +448,10 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) {
   for (const o of allObjects) {
     if (o.parentEntityName && byName.has(o.parentEntityName)) byName.get(o.parentEntityName)._children.push(o);
   }
-  // 排除自带多层地基的小蓝图（粒子加速器/量子编码器/转化站等）——用户暂未想好这些的布线方式。
-  // 判定：entry 的地基对象有 >1 个不同 z 档。
-  const multiBase = new Set();
-  for (const e of layout.entries) {
-    const zs = new Set(e.objects.map((n) => byName.get(n)).filter((o) => o && /\/Foundation\//.test(o.typePath ?? '') && o.transform)
-      .map((o) => Math.round(o.transform.translation.z)));
-    if (zs.size > 1) multiBase.add(e.group);
-  }
-  const entries = layout.entries.filter((e) => !multiBase.has(e.group));
-  console.log(`排除多层地基块 ${multiBase.size} 个，参与布线 ${entries.length} 块`);
+  // 多层地基块（粒子/量子编码器/转化站）也参与布线，走空中航道（见 findGroupLinks 的 aerial 分支）。
+  const entries = layout.entries;
+  const multiCount = entries.filter((e) => isMultiBase(e, byName)).length;
+  console.log(`参与布线 ${entries.length} 块（其中多层地基块 ${multiCount} 个走空中航道）`);
 
   // 同组识别：用块内所有自由东西向口（按设备类型 + 方向配对），不用 collectPorts 的汇总单口
   const links = findGroupLinks(entries, null, byName);
@@ -326,15 +474,32 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) {
   for (const link of links) {
     const fromEnt = makeEntity(link.from.port.host, allObjects);
     const toEnt = makeEntity(link.to.port.host, allObjects);
-    // 老办法：相邻块端口两点直线连接（最短），只有 x/y 都不同时才用正交折线（先 X 后 Y）。
+    // 高度层错位铁律（仅多层块，普通块贴地走避免升降机暴增）：
+    // 多层块带子走高处航道（入口高出口低）、管道走低处航道（入口低出口高），天然错开不重叠。
+    // 普通块：相邻端口两点直线 / 正交折线（原本就贴地，带管靠 y 不同已不重叠）。
     const a = link.from.port.pos, b = link.to.port.pos;
-    const points = (Math.abs(a.x - b.x) > 1 && Math.abs(a.y - b.y) > 1)
-      ? orthogonalPath(link.from.port, link.to.port, []) // 非同线才正交折线
-      : [{ ...a }, { ...b }];
+    const isMulti = link.aerial || isMultiBase(link.from.entry, byName) || isMultiBase(link.to.entry, byName);
+    let points;
+    if (isMulti) {
+      const machineTop = Math.max(
+        ...[link.from.entry, link.to.entry].flatMap((e) => e.objects.map((n) => byName.get(n))
+          .filter((o) => o && o.transform && /Build_/.test(o.typePath ?? '') && !/Foundation|Conveyor|Pipeline|Support/.test(o.typePath ?? ''))
+          .map((o) => o.transform.translation.z + 2000)), // 机器高约 20m 净空
+      );
+      const cruiseZ = link.kind === 'fluid'
+        ? Math.min(a.z, b.z)              // 管道低处航道：贴端口低位
+        : Math.max(machineTop + 500, Math.max(a.z, b.z) + 800); // 带子高处航道
+      points = layeredPath(link.from.port, link.to.port, link.kind, cruiseZ, link.levelTag ?? 0);
+    } else {
+      // 普通块贴地走：带口 z≈100、管口 z≈375 本身就是不同高度（差 275cm），已天然错位，不额外升降。
+      points = (Math.abs(a.x - b.x) > 1 && Math.abs(a.y - b.y) > 1)
+        ? orthogonalPath(link.from.port, link.to.port, [])
+        : [{ ...a }, { ...b }];
+    }
     if (!points || points.length < 2) { problems.push(`连接 ${link.from.group}→${link.to.group} 无路径`); continue; }
     const common = { from: { entity: fromEnt, port: link.from.port.name }, to: { entity: toEnt, port: link.to.port.name }, points };
     if (link.kind === 'solid') beltLinks.push({ ...common, flow: 1200 });
-    else pipeLinks.push({ ...common, item: link.fluid ?? fluidOf(link.item) ?? link.item });
+    else pipeLinks.push({ ...common, item: link.fluid ?? fluidOf(link.item) ?? link.item, pump: link.byproduct === true });
   }
   const beltResult = beltLinks.length ? addBelts(schema, game, { links: beltLinks, serial }) : { belts: [], lifts: [], problems: [], stats: {} };
   const pipeResult = pipeLinks.length ? addPipes(schema, { links: pipeLinks, serial }) : { pipes: [], problems: [], stats: {} };
@@ -343,12 +508,13 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) {
   if (problems.length) { console.error('布线问题:', problems.slice(0, 10)); }
 
   // 组装：布局原有对象 + 新增带/管/升降机。布局对象保持原样（不改 mCurrentRecipe 等）。
-  const newObjs = [...beltResult.belts.flatMap((e) => e.objects), ...beltResult.lifts.flatMap((e) => e.objects), ...pipeResult.pipes.flatMap((e) => e.objects)];
+  const newObjs = [...beltResult.belts.flatMap((e) => e.objects), ...beltResult.lifts.flatMap((e) => e.objects), ...pipeResult.pipes.flatMap((e) => e.objects), ...(pipeResult.pumps ?? []).flatMap((e) => e.objects)];
   const allEntries = [
     ...allObjects.map((o) => ({ objects: [o] })),
     ...beltResult.belts.map((e) => ({ objects: e.objects })),
     ...beltResult.lifts.map((e) => ({ objects: e.objects })),
     ...pipeResult.pipes.map((e) => ({ objects: e.objects })),
+    ...(pipeResult.pumps ?? []).map((e) => ({ objects: e.objects })),
   ];
   const bounds = layout.layers.length ? {
     minX: Math.min(...entries.map((e) => e.bounds.minX)),

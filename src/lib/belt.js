@@ -161,14 +161,16 @@ const unit2 = (a, b) => {
 };
 
 function makeLift(schema, game, { a, b, dirIn, dirOut }, link, serial) {
-  const deg = (d) => Math.round((Math.atan2(d.y, d.x) * 180) / Math.PI);
+  // 嘴方向铁律：必须是 0/90/180/270。unit2 可能给出斜向（折线圆角），不 snap 会让
+  // yawFacing() 抛错 → buildLift 被 catch 吞掉 → 升降机漏建 → 垂直口错位/漏连。
+  const snap90 = (d) => (((Math.round((Math.atan2(d.y, d.x) * 180) / Math.PI / 90) * 90) % 360) + 360) % 360;
   // 嘴要朝着带子那一侧：入口嘴朝来向的反面，出口嘴朝去向（存档 624 处下端接嘴实测）
   const inDir = dirIn ?? link.from?.facing ?? dirOut;
   const outDir = dirOut ?? link.to?.facing ?? dirIn;
-  const yaw = inDir ? deg({ x: -inDir.x, y: -inDir.y }) : 0;
-  // 远端嘴：上行（出口在顶端）要**背对**出线方向，下行（出口在底端）才朝出线方向。
-  // 2026-11-11 游戏内两轮复测：上行井顶的嘴朝带子时整整反 180°；下行井底的嘴朝带子才对。
-  const topYaw = outDir ? deg(outDir) + (b.z > a.z ? 180 : 0) : yaw;
+  // 嘴朝「接在这头的带子往外延伸」方向：入口朝来向反面、出口朝去向。两端同一规矩，
+  // 上行/下行都不翻转（lift.js 复测：翻转会让井顶/井底嘴整整反 180°）。
+  const yaw = inDir ? snap90({ x: -inDir.x, y: -inDir.y }) : 0;
+  const topYaw = outDir ? snap90(outDir) : yaw;
   try {
     return buildLift(schema, {
       level: pickLiftLevel(game, link.flow),
