@@ -240,10 +240,15 @@ export function findGroupLinks(entries, portsByGroup = null, objByName = null) {
       return (e.bounds.minX + e.bounds.maxX) / 2;
     };
     arr.sort((a, b) => centerX(a) - centerX(b));
-    for (let i = 1; i < arr.length; i++) {
-      const a = arr[i - 1], b = arr[i];
+    // 粒子加速器 2×2 方阵：只布横向同行、不跨行（用户 2026-11-26 要求），确保同行内的块全部串到。
+    // 其他机器保持原逻辑（同组所有块按 x 串一条链）。
+    const chains = arr[0]?.slug === 'particle-accelerator'
+      ? (() => { const m = new Map(); for (const e of arr) { if (!m.has(e.row)) m.set(e.row, []); m.get(e.row).push(e); } return [...m.values()].sort((x, y) => (x[0]?.bounds.minY ?? 0) - (y[0]?.bounds.minY ?? 0)); })()
+      : [arr];
+    for (const chain of chains) for (let i = 1; i < chain.length; i++) {
+      const a = chain[i - 1], b = chain[i];
       // 同运力组内所有块都串（包括有间隔的）——gap 筛选会造成漏连。
-      // 分组边界已由 (item, runGroup, layer) 确定，不跨产品/运力组/层就不会串物品。
+      // 分组边界已由 (item, runGroup, layer) 确定，不跨产品/运力组/层就不会串物品；粒子另按 row 切开。
       if (useBlockPorts) {
         // 关键：每个 splitter 对应一种输入物料、每个 merger 对应一种输出（含副产物）。
         // 多输入/多输出配方有多个 splitter/merger，必须按设备 x 顺序一一对应配对——
@@ -283,25 +288,38 @@ export function findGroupLinks(entries, portsByGroup = null, objByName = null) {
             });
           }
         }
-        // 液体总线：按端口 index 分组（index 对应配方 in/out 里第几个液体物料）——
-        // 同 index 的口才能配对，否则氮气(idx1)会连到水(idx0)造成混带。
-        // 每种液体一条独立线，染色用该 index 的物料名。
-        const fa = collectPorts({ bounds: a.bounds, objects: a.objects.map((n) => objByName.get(n)).filter(Boolean) });
-        const fb = collectPorts({ bounds: b.bounds, objects: b.objects.map((n) => objByName.get(n)).filter(Boolean) });
-        for (const [key, bus] of [['fluidIn', 'in'], ['fluidOut', 'out']]) {
-          const idxMap = new Map(); // index → 物料 slug
-          const recipe = Object.values(GAME.recipes).find((r) => r.out[a.item] !== undefined);
-          const fluidsSide = Object.keys(bus === 'in' ? (recipe?.in ?? {}) : (recipe?.out ?? {})).filter((x) => FLUIDS.has(x));
-          for (const p of fa[key] || []) if (p.index !== undefined) idxMap.set(p.index, fluidsSide[p.index]);
-          for (const [idx, fluid] of idxMap) {
-            if (!fluid) continue;
-            const ea = (fa[key] || []).filter((p) => p.index === idx && (p.facing?.x ?? 0) > 0).sort((x, y) => y.pos.x - x.pos.x)[0];
-            const wb = (fb[key] || []).filter((p) => p.index === idx && (p.facing?.x ?? 0) < 0).sort((x, y) => x.pos.x - y.pos.x)[0];
+        // 液体总线：按管网(pipeNets)判定方向，不用 collectPorts 的 fluidIn/Out 分类——
+        // ① 模糊管口 FGPipeConnectionFactory 会被默认判 in，但配方液体可能只在 out 侧（转化站 dark-matter-residue）；
+        // ② 口名数字（PipeInput1/PipeOutput1 的"1"）≠ 配方液体数组索引，按 index 取会取到 undefined（量子编码器漏布）。
+        // collectFluidNets 已做这两处纠正，并有 side[index] ?? side[0] 回退。同向总线 in↔in / out↔out 配对。
+        const netA = collectFluidNets(a, objByName), netB = collectFluidNets(b, objByName);
+        if (netA.length && netB.length) {
+          for (const dir of ['in', 'out']) {
+            for (const pa of netA.filter((p) => p.dir === dir)) {
+              const pb = netB.find((p) => p.dir === dir && p.fluid === pa.fluid);
+              if (!pb) continue;
+              links.push({
+                from: { entry: a, port: pa, group: a.group, item: a.item, runGroup: a.runGroup, row: a.row, slug: a.slug },
+                to: { entry: b, port: pb, group: b.group, item: b.item, runGroup: b.runGroup, row: b.row, slug: b.slug },
+                kind: 'fluid', bus: dir, item: a.item, fluid: pa.fluid, byproduct: pa.byproduct === true,
+              });
+            }
+          }
+        } else {
+          // 回退：没有管网（如裸管口 refinery）时用 collectPorts 的 fluidIn/Out，按配方该侧有液就配。
+          const fa = collectPorts({ bounds: a.bounds, objects: a.objects.map((n) => objByName.get(n)).filter(Boolean) });
+          const fb = collectPorts({ bounds: b.bounds, objects: b.objects.map((n) => objByName.get(n)).filter(Boolean) });
+          const recipe = Object.values(GAME.recipes).find((r) => r.out?.[a.item] !== undefined);
+          for (const [key, bus] of [['fluidIn', 'in'], ['fluidOut', 'out']]) {
+            const fluidsSide = Object.keys(bus === 'in' ? (recipe?.in ?? {}) : (recipe?.out ?? {})).filter((x) => FLUIDS.has(x));
+            if (!fluidsSide.length) continue;
+            const ea = (fa[key] || []).filter((p) => (p.facing?.x ?? 0) !== 0).sort((x, y) => y.pos.x - x.pos.x)[0];
+            const wb = (fb[key] || []).filter((p) => (p.facing?.x ?? 0) !== 0).sort((x, y) => x.pos.x - y.pos.x)[0];
             if (!ea || !wb) continue;
             links.push({
               from: { entry: a, port: ea, group: a.group, item: a.item, runGroup: a.runGroup, row: a.row, slug: a.slug },
               to: { entry: b, port: wb, group: b.group, item: b.item, runGroup: b.runGroup, row: b.row, slug: b.slug },
-              kind: 'fluid', bus, item: a.item, fluid,
+              kind: 'fluid', bus, item: a.item, fluid: fluidsSide[0],
             });
           }
         }
