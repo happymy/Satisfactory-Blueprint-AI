@@ -69,17 +69,18 @@ const mach = objs.filter((o) => o.properties?.mCurrentRecipe && (o.typePath ?? '
 console.log('6 带配方机器:', mach.length);
 report('6 缺时钟', mach.filter((o) => o.properties?.mPendingPotential === undefined).length);
 
-// 7. 自带砖特殊机器（量子编码器/转化站/粒子加速器）X 方向重叠
-for (const [label, re, brickW] of [
-  ['量子编码器', /Build_QuantumEncoder_C/, 2400],
+// 7. 特殊机器（量子编码器/转化站/粒子加速器）X 方向重叠。
+//    2026-11-26 起用 A 版模板（无自带砖），判据改为 game.json 净空盒宽（cm），而非旧模板砖宽。
+for (const [label, re, w] of [
+  ['量子编码器', /Build_QuantumEncoder_C/, 2200],
   ['转化站', /Build_Converter_C/, 1600],
-  ['粒子加速器', /Build_HadronCollider_C/, 4000],
+  ['粒子加速器', /Build_HadronCollider_C/, 5200],
 ]) {
   const ms = objs.filter((o) => o.transform && re.test(o.typePath ?? '') && (o.typePath ?? '').includes('Build_'));
   const rows = new Map();
   for (const m of ms) { const y = Math.round(m.transform.translation.y); if (!rows.has(y)) rows.set(y, []); rows.get(y).push(Math.round(m.transform.translation.x)); }
   let overlap = 0;
-  for (const xs of rows.values()) { xs.sort((a, b) => a - b); for (let i = 1; i < xs.length; i++) if (xs[i] - xs[i - 1] < brickW) overlap++; }
+  for (const xs of rows.values()) { xs.sort((a, b) => a - b); for (let i = 1; i < xs.length; i++) if (xs[i] - xs[i - 1] < w) overlap++; }
   if (ms.length) report(`7 ${label}重叠`, overlap);
 }
 

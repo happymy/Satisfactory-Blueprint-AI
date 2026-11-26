@@ -61,9 +61,10 @@ const TEMPLATES = {
   refinery: ['blueprints/重写模板/精炼厂C.sbp', '6 精炼厂 B.sbp', '6 精炼厂.sbp'],
   blender: ['7 搅拌器 C.sbp', '7 搅拌器 A.sbp', '7 搅拌器.sbp'],
   packager: ['8 灌装机.sbp'],
-  'particle-accelerator': ['粒子加速站 可垂直堆叠 5级传送带.sbp'],
-  converter: ['转化站 可垂直堆叠.sbp', '激发态光子物质.sbp'],
-  'quantum-encoder': ['量子编码器 可垂直堆叠.sbp'],
+  // 多层地基机器用 2026-11-26 新建的 A 版（无自带砖、端口预留完整）；旧版留作回退。
+  'particle-accelerator': ['粒子加速器 A .sbp', '粒子加速站 可垂直堆叠 5级传送带.sbp'],
+  converter: ['转化站 A.sbp', '转化站 可垂直堆叠.sbp', '激发态光子物质.sbp'],
+  'quantum-encoder': ['量子编码站 A.sbp', '量子编码器 可垂直堆叠.sbp'],
 };
 
 // 1. CSV → spec → 依赖深度排序
