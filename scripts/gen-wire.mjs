@@ -115,7 +115,11 @@ function collectFluidNets(e, byName) {
     if (!host?.transform) continue;
     const p = host.transform.translation;
     const side = dir === 'out' ? outF : inF;
-    const fluid = side[net.index ?? 0] ?? side[0] ?? null;
+    // 口名数字 ≠ 配方液体数组索引：index 超出该侧液体数时，这个口是备用/不用的管口，
+    // 不能回退到 side[0] 硬配（fuel 只有 1 路原油输入，机器却有 idx0/idx1 两口，
+    // 回退会让两路都染原油色、看起来像"混料"）。取不到就跳过这张网。
+    const fluid = side[net.index ?? 0];
+    if (!fluid) continue;
     // 副产物 = 配方输出侧液体里量最小的那个（相对主产物量小），且它同时是别的配方原料 →
     // 优先消耗：输出管加泵，从低到高推送到原料侧交汇处。
     const outVals = Object.entries(recipe?.out ?? {}).filter(([k]) => FLUIDS.has(k));

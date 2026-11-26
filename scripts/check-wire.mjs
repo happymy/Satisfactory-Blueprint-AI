@@ -5,6 +5,8 @@
 import fs from 'node:fs';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { FLUID_COLOR } from '../src/lib/paint-fluids.js';
+import { pipeNets } from '../src/lib/ports.js';
+import { FLUIDS } from '../src/lib/layout-redo.js';
 
 const toAB = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const [wiredArg, baseArg, layoutArg, wiredCfgArg, baseCfgArg] = process.argv.slice(2);
@@ -154,6 +156,52 @@ for (const l of newLifts) {
   }
 }
 report('7 lift端口方向非90', badLiftYaw);
+
+// 8. 液体管染色与所接管网物料一致（防"口名数字≠配方液体索引"回退硬配导致串色，如 fuel 两路都染原油）。
+//    对每个组的管网按 pipeNets 判方向+物料，给每个管口组件标注正确物料；再核对每条新增管的实际颜色。
+const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
+const compFluid = new Map(); // 管口组件 instanceName → 正确物料 slug
+for (const e of layout.entries) {
+  const objs = e.objects.map((n) => hostByInst.get(n)).filter(Boolean);
+  const r = Object.values(game.recipes).find((x) => x.out?.[e.item] !== undefined);
+  const inF = Object.keys(r?.in ?? {}).filter((x) => FLUIDS.has(x));
+  const outF = Object.keys(r?.out ?? {}).filter((x) => FLUIDS.has(x));
+  for (const net of pipeNets(objs)) {
+    const mains = net.comps.filter((c) => (c.typePath ?? '').endsWith('FGPipeConnectionFactory'));
+    if (!mains.length) continue;
+    const named = mains.some((c) => /PipeInput|PipeOutput/i.test(c.instanceName.split('.').pop() ?? ''));
+    let dir = net.dir;
+    if (!named && inF.length === 0 && outF.length > 0) dir = 'out';
+    else if (!named && outF.length === 0 && inF.length > 0) dir = 'in';
+    const side = dir === 'out' ? outF : inF;
+    const fluid = side[net.index ?? 0]; // 与 gen-wire 一致：取不到就跳过（不回退 side[0]）
+    if (!fluid) continue;
+    for (const c of net.comps) compFluid.set(c.instanceName, fluid);
+  }
+}
+// 颜色 → 可能的物料集合（同色多物料如 turbofuel/liquid-turbofuel 都算合法）
+const colorToFluids = new Map();
+for (const [item, v] of Object.entries(FLUID_COLOR)) {
+  const k = v.rgb.map((x) => x.toFixed(2)).join(',');
+  if (!colorToFluids.has(k)) colorToFluids.set(k, new Set());
+  colorToFluids.get(k).add(item);
+}
+let colorMismatch = 0;
+for (const lg of logistics.filter((l) => /Pipeline/.test(l.typePath ?? ''))) {
+  const comps = wired.objects.filter((c) => c.parentEntityName === lg.instanceName && /ConnectionComponent/.test(c.typePath ?? ''));
+  const expected = new Set(comps.map((c) => {
+    const r = c.properties?.mConnectedComponent?.value?.pathName;
+    return r ? compFluid.get(r) : null;
+  }).filter(Boolean));
+  if (!expected.size) continue;
+  const col = lg.properties?.mCustomizationData?.value?.properties?.OverrideColorData?.value?.properties?.PrimaryColor?.value;
+  const actual = col ? colorToFluids.get([col.r, col.g, col.b].map((x) => x.toFixed(2)).join(',')) : null;
+  if (!actual || [...expected].some((f) => !actual.has(f))) {
+    colorMismatch++;
+    if (colorMismatch <= 5) console.log(`  管 ${lg.instanceName.split('_').pop()} 颜色与物料不符: 应为 ${[...expected].join('/')} 实际 ${col ? [col.r, col.g, col.b].map((x) => x.toFixed(2)).join(',') : '无'}`);
+  }
+}
+report('8 液体管染色错配', colorMismatch);
 
 if (problems.length) { console.error('\n自检失败:', problems.join(' | ')); process.exit(1); }
 console.log('\n布线自检通过 ✓');
