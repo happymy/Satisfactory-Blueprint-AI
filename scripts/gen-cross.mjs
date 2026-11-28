@@ -72,8 +72,9 @@ if (process.argv[1]?.endsWith('gen-cross.mjs')) {
 
   const { flow, problems: flowProblems } = buildMaterialFlow(fs.readFileSync(csvPath, 'utf8'), game, layout.entries);
   if (flowProblems.length) { console.error('物料流问题:', flowProblems.slice(0, 5)); process.exit(2); }
-  const crossLinks = primaryLinks(flow);
-  console.log(`物料 ${flow.size} 种，跨组连接候选 ${crossLinks.length} 条`);
+  // 只做同层跨组布线：跨层（producer/consumer 不同 layer）留到步骤4，这里跳过。
+  const crossLinks = primaryLinks(flow).filter((l) => l.sameLayer);
+  console.log(`物料 ${flow.size} 种，同层跨组连接候选 ${crossLinks.length} 条（跨层已跳过，留步骤4）`);
 
   // 每层的基准高度（地基/机器顶）：用于带高航道、管低航道、跨层垂直段
   const layerBase = (layer) => layout.layers[layer]?.base ?? 0;
@@ -130,13 +131,28 @@ if (process.argv[1]?.endsWith('gen-cross.mjs')) {
     const ka = nwSeKey(a.cl.from), kb = nwSeKey(b.cl.from);
     return ka[0] - kb[0] || ka[1] - kb[1];
   });
-  // 3. 先算每条的水平走向，用冲突图贪心着色分配高度层（间隔 4m）：不交叉的共享一层。
-  const baseZ = Math.max(...candidates.map((c) => Math.max(c.outPort.pos.z, c.inPort.pos.z))) + 400;
-  const { assigned, layerCount } = assignLayers(
-    candidates.map((c) => ({ ...c, horiz: horizontalPath(c.outPort, c.inPort) })),
-    { gap: 400, base: baseZ },
-  );
-  console.log(`水平走向分层: ${layerCount} 层 × 4m（基准 z=${Math.round(baseZ)}）`);
+  // 3. 按楼层分组，每层内部独立做冲突图贪心着色（间隔 4m）：不交叉的共享层。
+  //    每个楼层的航道基准 = 该层 base + 500，上限 = 该层顶 - 500，不侵入上层地基/机器。
+  const byLayer = new Map();
+  for (const c of candidates) {
+    const l = c.cl.from.layer;
+    if (!byLayer.has(l)) byLayer.set(l, []);
+    byLayer.get(l).push(c);
+  }
+  const assigned = [];
+  let layerCount = 0;
+  for (const [floor, list] of [...byLayer].sort((a, b) => a[0] - b[0])) {
+    const floorBase = (layout.layers[floor]?.base ?? 0) + 500;
+    const floorTop = (layout.layers[floor]?.base ?? 0) + (layout.layers[floor]?.h ?? 16000) - 500;
+    const { assigned: a, layerCount: n } = assignLayers(
+      list.map((c) => ({ ...c, floor, horiz: horizontalPath(c.outPort, c.inPort) })),
+      { gap: 400, base: floorBase, maxZ: floorTop },
+    );
+    assigned.push(...a);
+    layerCount += n;
+    console.log(`  楼层${floor}: ${list.length} 条 → ${n} 层（z ${floorBase}~${floorTop}）`);
+  }
+  console.log(`水平走向分层合计: ${layerCount} 层 × 4m`);
 
   let serialNo = 810000;
   const serial = () => serialNo++;
@@ -162,7 +178,7 @@ if (process.argv[1]?.endsWith('gen-cross.mjs')) {
   // 写出生成意图 sidecar：审计直接核对"产物里的跨组链路是否都在这份清单内"，比从几何反推可靠。
   const intent = assigned.map((c) => ({ item: c.cl.item, fluid: c.cl.fluid, fromGroup: c.cl.from.group,
     toGroup: c.cl.to.group, fromItem: c.cl.from.item, toItem: c.cl.to.item,
-    sameLayer: c.cl.sameLayer, layerIndex: c.layerIndex, cruiseZ: Math.round(c.cruiseZ),
+    sameLayer: c.cl.sameLayer, layerIndex: c.floor * 100 + c.layerIndex, cruiseZ: Math.round(c.cruiseZ),
     horiz: c.horiz }));
   fs.writeFileSync(`tmp/gen/${name}-cross-links.json`, JSON.stringify(intent, null, 1));
 

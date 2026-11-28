@@ -38,14 +38,17 @@ export function pathsCross(p1, p2) {
  * @param {{gap?:number, base?:number}} opts gap=层间隔(cm)，base=第0层基准z
  * @returns {{assigned: object[], layerCount: number}}
  */
-export function assignLayers(items, { gap = 400, base = 0 } = {}) {
+export function assignLayers(items, { gap = 400, base = 0, maxZ = Infinity } = {}) {
   const layers = [];
   const assigned = [];
+  // 可用层数受楼层高度限制：层距不够时压缩 gap（保证不侵入上层）
+  const usable = Math.max(1, Math.floor((maxZ - base) / gap));
+  const actualGap = Math.min(gap, (maxZ - base) / Math.max(1, usable));
   for (const item of items) {
     let li = layers.findIndex((layer) => layer.every((other) => !pathsCross(item.horiz, other)));
     if (li < 0) { li = layers.length; layers.push([]); }
     layers[li].push(item.horiz);
-    assigned.push({ ...item, layerIndex: li, cruiseZ: base + li * gap });
+    assigned.push({ ...item, layerIndex: li, cruiseZ: Math.min(base + li * actualGap, maxZ) });
   }
   return { assigned, layerCount: layers.length };
 }
