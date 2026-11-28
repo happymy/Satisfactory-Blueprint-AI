@@ -117,5 +117,45 @@ for (let i = 0; i < intent.length; i++) for (let j = i + 1; j < intent.length; j
 }
 report('5 同层交叉', sameLayerCross);
 
+// 6. 物流穿建筑碰撞盒（用户规则）：带/管不能穿机器/地基等实体；但允许穿告示牌(Sign/Widget)，
+//    端口附近(≤600cm)合法接触不算。机器碰撞盒按 game.json clearance + yaw 旋转算真实 AABB。
+const blockers = cross.objects.filter((o) => o.transform && /Build_/.test(o.typePath ?? '') &&
+  !/Conveyor|Pipeline|Support|Foundation|PowerPole|PowerLine|Sign|Widget/.test(o.typePath ?? ''));
+// instanceName → slug（layout.machines 给的是权威映射，game.machines 键是 slug 不是类名）
+const slugOf = new Map(); for (const m of layout.machines) slugOf.set(m.instance, m.slug);
+const boxes = [];
+for (const o of blockers) {
+  const m = game.machines[slugOf.get(o.instanceName)];
+  const cl = m?.clearance;
+  const p = o.transform.translation;
+  if (!cl) { boxes.push({ cls: o.typePath.split('.').pop(), inst: o.instanceName.split('_').pop(), minX: p.x - 300, maxX: p.x + 300, minY: p.y - 300, maxY: p.y + 300, minZ: p.z - 100, maxZ: p.z + 2000 }); continue; }
+  const a = (() => { const r = o.transform.rotation; return Math.atan2(2 * ((r.w ?? 1) * (r.z ?? 0)), 1 - 2 * ((r.z ?? 0) ** 2)); })();
+  const cs = Math.cos(a), sn = Math.sin(a), xs = [], ys = [];
+  for (const cx of [cl.min.x * 100, cl.max.x * 100]) for (const cy of [cl.min.y * 100, cl.max.y * 100]) {
+    xs.push(p.x + cx * cs - cy * sn); ys.push(p.y + cx * sn + cy * cs);
+  }
+  boxes.push({ cls: o.typePath.split('.').pop(), inst: o.instanceName.split('_').pop(),
+    minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys),
+    minZ: p.z + cl.min.z * 100, maxZ: p.z + cl.max.z * 100 });
+}
+let intrusion = 0;
+for (const lg of logistics) {
+  const pts = wp(lg);
+  // 合法接触点 = 样条首尾（端口就在样条两端）。垂直引出段在端口正上/下方（x/y 与端口重合），
+  // 穿过自己机器 clearance 是正常的（从机器顶出线），不算侵入——只查水平段的穿越。
+  const contactPorts = [pts[0], pts.at(-1)].filter(Boolean);
+  const onRiser = (p) => contactPorts.some((ct) => Math.hypot(p.x - ct.x, p.y - ct.y) < 100);
+  for (const p of pts) {
+    if (onRiser(p)) continue;
+    for (const b of boxes) {
+      if (p.x > b.minX && p.x < b.maxX && p.y > b.minY && p.y < b.maxY && p.z > b.minZ && p.z < b.maxZ) {
+        const nearPort = contactPorts.some((ct) => Math.hypot(p.x - ct.x, p.y - ct.y, p.z - ct.z) < 600);
+        if (!nearPort) { intrusion++; if (intrusion <= 5) console.log(`  穿建筑: ${b.cls ?? b.name} inst=${b.inst ?? '?'} @${Math.round(b.minX)},${Math.round(b.minY)} 点 ${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)}`); break; }
+      }
+    }
+  }
+}
+report('6 物流穿建筑', intrusion);
+
 if (problems.length) { console.error('\n跨组审计失败:', problems.join(' | ')); process.exit(1); }
 console.log('\n跨组审计通过 ✓');

@@ -142,8 +142,14 @@ if (process.argv[1]?.endsWith('gen-cross.mjs')) {
   const assigned = [];
   let layerCount = 0;
   for (const [floor, list] of [...byLayer].sort((a, b) => a[0] - b[0])) {
-    const floorBase = (layout.layers[floor]?.base ?? 0) + 500;
-    const floorTop = (layout.layers[floor]?.base ?? 0) + (layout.layers[floor]?.h ?? 16000) - 500;
+    // 航道基准 = 本层实际机器最高顶 + 500（不穿机器碰撞盒），上限 = 本层顶 - 1000（留带层+800抬升）。
+    const floorMachines = layout.machines.filter((m) => m.layer === floor);
+    const machineTop = Math.max(0, ...floorMachines.map((m) => {
+      const cl = game.machines[m.slug]?.clearance;
+      return m.pos.z + (cl ? Math.max(Math.abs(cl.min.z), Math.abs(cl.max.z)) * 100 : 2000);
+    }));
+    const floorBase = machineTop + 500;
+    const floorTop = (layout.layers[floor]?.base ?? 0) + (layout.layers[floor]?.h ?? 16000) - 1600;
     const { assigned: a, layerCount: n } = assignLayers(
       list.map((c) => ({ ...c, floor, horiz: horizontalPath(c.outPort, c.inPort) })),
       { gap: 400, base: floorBase, maxZ: floorTop },
@@ -159,11 +165,11 @@ if (process.argv[1]?.endsWith('gen-cross.mjs')) {
   const beltLinks = [], pipeLinks = [];
   for (const c of assigned) {
     const { cl, outPort, inPort, cruiseZ, layerIndex } = c;
-    // 高度层航道：同层不交叉；带层在 base 以上（入口高出口低）、管层在 base 以下（入口低出口高），
-    // 两者独立层空间（差 ≥400cm）永不重叠。
+    // 高度层航道：同层不交叉；带层在航道上方（入口高出口低）、管层在航道下方（入口低出口高），
+    // 两者都 ≥ 本层 base+500（不穿地基），差 400cm 不重叠。用户规则：带高→低、管低→高。
     const cruise = cl.fluid
-      ? { from: cruiseZ - 400 - 200, to: cruiseZ - 400 + 200 } // 管层：base 下方
-      : { from: cruiseZ + 200, to: cruiseZ - 200 };            // 带层：base 上方
+      ? { from: cruiseZ, to: cruiseZ + 400 }         // 管层：低→高
+      : { from: cruiseZ + 600, to: cruiseZ + 400 };  // 带层：高→低（在管层上方 200，仍差 400cm 不重叠）
     const common = {
       from: { entity: { instanceName: outPort.host.instanceName, objects: allObjects.filter((o) => o.instanceName === outPort.host.instanceName || o.instanceName.startsWith(outPort.host.instanceName + '.')) }, port: outPort.name },
       to: { entity: { instanceName: inPort.host.instanceName, objects: allObjects.filter((o) => o.instanceName === inPort.host.instanceName || o.instanceName.startsWith(inPort.host.instanceName + '.')) }, port: inPort.name },
