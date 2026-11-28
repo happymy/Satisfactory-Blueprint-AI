@@ -43,6 +43,7 @@ function freeSplitMergePorts(entry, byName) {
   return out;
 }
 import { buildMaterialFlow, primaryLinks } from '../src/lib/material-flow.js';
+import { assignLayers, horizontalPath, nwSeKey } from '../src/lib/layer-assign.js';
 import { addBelts } from '../src/lib/belt.js';
 import { addPipes } from '../src/lib/pipe.js';
 import { assemble, write } from '../src/lib/blueprint.js';
@@ -93,9 +94,8 @@ if (process.argv[1]?.endsWith('gen-cross.mjs')) {
       arr = arr.concat(passth[dir === 'out' ? 'solidOut' : 'solidIn'] ?? []);
     }
     if (!arr.length) return null;
-    // 取最靠组中心 y 的口（总线端头），避免边缘备用口
-    const cy = (entry.bounds.minY + entry.bounds.maxY) / 2;
-    return arr.slice().sort((a, b) => Math.abs(a.pos.y - cy) - Math.abs(b.pos.y - cy))[0];
+    // 用户规则：输入口取最西边可用接口、输出口取最东边可用接口
+    return arr.slice().sort((a, b) => dir === 'in' ? a.pos.x - b.pos.x : b.pos.x - a.pos.x)[0];
   };
 
   // 正交折线（复用 gen-wire 的策略：两点直线 / L 形，带高航道管低航道）
@@ -117,33 +117,53 @@ if (process.argv[1]?.endsWith('gen-cross.mjs')) {
     ];
   };
 
-  let serialNo = 810000;
-  const serial = () => serialNo++;
-  const beltLinks = [], pipeLinks = [], skipped = [];
+  // 1. 收集所有候选（端口先按新规则选：入=最西、出=最东）
+  const candidates = [], skipped = [];
   for (const cl of crossLinks) {
     const outPort = freePortOf(cl.from, 'out', cl.fluid);
     const inPort = freePortOf(cl.to, 'in', cl.fluid);
     if (!outPort || !inPort) { skipped.push(`${cl.item}: 缺自由口(out=${!!outPort},in=${!!inPort})`); continue; }
-    // 高度分层：带子走高处航道（入口高出口低）、管道低处航道（入口低出口高）
+    candidates.push({ cl, outPort, inPort });
+  }
+  // 2. 连接顺序：西北方的组 → 东南方向的组（先 y 后 x）
+  candidates.sort((a, b) => {
+    const ka = nwSeKey(a.cl.from), kb = nwSeKey(b.cl.from);
+    return ka[0] - kb[0] || ka[1] - kb[1];
+  });
+  // 3. 先算每条的水平走向，用冲突图贪心着色分配高度层（间隔 4m）：不交叉的共享一层。
+  const baseZ = Math.max(...candidates.map((c) => Math.max(c.outPort.pos.z, c.inPort.pos.z))) + 400;
+  const { assigned, layerCount } = assignLayers(
+    candidates.map((c) => ({ ...c, horiz: horizontalPath(c.outPort, c.inPort) })),
+    { gap: 400, base: baseZ },
+  );
+  console.log(`水平走向分层: ${layerCount} 层 × 4m（基准 z=${Math.round(baseZ)}）`);
+
+  let serialNo = 810000;
+  const serial = () => serialNo++;
+  const beltLinks = [], pipeLinks = [];
+  for (const c of assigned) {
+    const { cl, outPort, inPort, cruiseZ, layerIndex } = c;
+    // 高度层航道：同层不交叉；带层在 base 以上（入口高出口低）、管层在 base 以下（入口低出口高），
+    // 两者独立层空间（差 ≥400cm）永不重叠。
     const cruise = cl.fluid
-      ? { from: Math.min(outPort.pos.z, inPort.pos.z), to: Math.min(outPort.pos.z, inPort.pos.z) + 400 }
-      : { from: Math.max(layerTop(cl.from.layer), layerTop(cl.to.layer)) + 500,
-          to: Math.max(layerTop(cl.from.layer), layerTop(cl.to.layer)) + 100 };
+      ? { from: cruiseZ - 400 - 200, to: cruiseZ - 400 + 200 } // 管层：base 下方
+      : { from: cruiseZ + 200, to: cruiseZ - 200 };            // 带层：base 上方
     const common = {
       from: { entity: { instanceName: outPort.host.instanceName, objects: allObjects.filter((o) => o.instanceName === outPort.host.instanceName || o.instanceName.startsWith(outPort.host.instanceName + '.')) }, port: outPort.name },
       to: { entity: { instanceName: inPort.host.instanceName, objects: allObjects.filter((o) => o.instanceName === inPort.host.instanceName || o.instanceName.startsWith(inPort.host.instanceName + '.')) }, port: inPort.name },
       points: pathOf(outPort, inPort, cl.fluid, cruise),
     };
-    if (cl.fluid) pipeLinks.push({ ...common, item: cl.item, pump: cl.byproduct === true, pumpItem: cl.item });
-    else beltLinks.push({ ...common, flow: 1200 });
+    if (cl.fluid) pipeLinks.push({ ...common, item: cl.item, pump: cl.byproduct === true, pumpItem: cl.item, layerIndex });
+    else beltLinks.push({ ...common, flow: 1200, layerIndex });
   }
   console.log(`生成跨组连接: 带 ${beltLinks.length} / 管 ${pipeLinks.length}，跳过 ${skipped.length}`);
   if (skipped.length) console.log('跳过:', skipped.slice(0, 8).join(' | '));
 
   // 写出生成意图 sidecar：审计直接核对"产物里的跨组链路是否都在这份清单内"，比从几何反推可靠。
-  const intent = crossLinks.filter((cl) => !(skipped.some((s) => s.startsWith(cl.item + ':'))))
-    .map((cl) => ({ item: cl.item, fluid: cl.fluid, fromGroup: cl.from.group, toGroup: cl.to.group,
-      fromItem: cl.from.item, toItem: cl.to.item, sameLayer: cl.sameLayer }));
+  const intent = assigned.map((c) => ({ item: c.cl.item, fluid: c.cl.fluid, fromGroup: c.cl.from.group,
+    toGroup: c.cl.to.group, fromItem: c.cl.from.item, toItem: c.cl.to.item,
+    sameLayer: c.cl.sameLayer, layerIndex: c.layerIndex, cruiseZ: Math.round(c.cruiseZ),
+    horiz: c.horiz }));
   fs.writeFileSync(`tmp/gen/${name}-cross-links.json`, JSON.stringify(intent, null, 1));
 
   const beltResult = beltLinks.length ? addBelts(schema, game, { links: beltLinks, serial }) : { belts: [], lifts: [], problems: [] };

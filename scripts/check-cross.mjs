@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { buildMaterialFlow, primaryLinks } from '../src/lib/material-flow.js';
+import { pathsCross } from '../src/lib/layer-assign.js';
 
 const toAB = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const [crossArg, wiredArg, layoutArg, csvArg] = process.argv.slice(2);
@@ -103,6 +104,18 @@ for (const bp of logistics.filter((l) => /ConveyorBelt/.test(l.typePath ?? '')).
   if (hit) overlap++;
 }
 report('4 管带重叠侵入', overlap);
+
+// 5. 同层不交叉（用户规则）：sidecar 里同 layerIndex 的线，水平走向两两不得交叉。
+let sameLayerCross = 0;
+for (let i = 0; i < intent.length; i++) for (let j = i + 1; j < intent.length; j++) {
+  if (intent[i].layerIndex !== intent[j].layerIndex) continue;
+  if (!intent[i].horiz || !intent[j].horiz) continue;
+  if (pathsCross(intent[i].horiz, intent[j].horiz)) {
+    sameLayerCross++;
+    if (sameLayerCross <= 5) console.log(`  同层交叉: 层${intent[i].layerIndex} ${intent[i].item} ↔ ${intent[j].item}`);
+  }
+}
+report('5 同层交叉', sameLayerCross);
 
 if (problems.length) { console.error('\n跨组审计失败:', problems.join(' | ')); process.exit(1); }
 console.log('\n跨组审计通过 ✓');
