@@ -8,7 +8,7 @@ import { Parser } from '@etothepii/satisfactory-file-parser';
 import { parseFactoriolabCsv } from '../src/lib/csv.js';
 import { buildSpec } from '../src/lib/spec.js';
 import { assemble, write, verify, buildMachine } from '../src/lib/blueprint.js';
-import { addFloor } from '../src/lib/foundation.js';
+import { addFloor, TILE } from '../src/lib/foundation.js';
 import { addPower } from '../src/lib/power.js';
 import { paintPipe } from '../src/lib/pipe.js';
 import { paintEntryPipes } from '../src/lib/paint-fluids.js';
@@ -509,6 +509,13 @@ for (const [li, layer] of layers.entries()) {
     maxX: Math.max(...es.map((e) => e.dx + e.w), ...polePts.map((p) => p.x)) + MARGIN_X,
     maxY: Math.max(maxY, ...polePts.map((p) => p.y)) + MARGIN_Y,
   };
+  // 顶层没有粒子加速器时，首排核电的北侧走廊会超出按原点预留的三格。
+  for (const g of es) if (g.step.machine === 'nuclear-power-plant') {
+    rect.minX = Math.min(rect.minX, g.dx + pad - TILE);
+    rect.maxX = Math.max(rect.maxX, g.dx + pad + g.w + TILE);
+    rect.minY = Math.min(rect.minY, g.actualY + g.machineMinY - TILE);
+    rect.maxY = Math.max(rect.maxY, g.actualY + g.machineMaxY + TILE);
+  }
   const f = addFloor(schema, { bounds: rect, base: layer.base, serial });
   const layerTiles = [];
   for (const tile of f.tiles) {
