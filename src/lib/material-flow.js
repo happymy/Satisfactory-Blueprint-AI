@@ -8,12 +8,14 @@ import { FLUIDS } from './layout-redo.js';
  * @param {string} csvText FactorioLab CSV 全文
  * @param {object} game game.json
  * @param {object[]} entries layout.json 的 entries（item/layer/group/runGroup）
+ * @param {object[]} [objects] 蓝图对象；提供时核对每个工段的实际配方，空数组也表示应核对
  * @returns {{flow: Map<string, {producers: object[], consumers: object[], fluid: boolean}>, specs: object[], problems: string[]}}
  */
-export function buildMaterialFlow(csvText, game, entries) {
+export function buildMaterialFlow(csvText, game, entries, objects) {
   const csv = parseFactoriolabCsv(csvText);
   const { steps, problems } = buildSpec(csv, game);
   const byItem = new Map(steps.map((s) => [s.item, s]));
+  const byName = objects === undefined ? null : new Map(objects.map(o => [o.instanceName, o]));
   const flow = new Map();
   const put = (item, key, entry) => {
     if (!flow.has(item)) flow.set(item, { producers: [], consumers: [], fluid: FLUIDS.has(item) });
@@ -28,10 +30,33 @@ export function buildMaterialFlow(csvText, game, entries) {
   }
   for (const [item, es] of entriesByItem) {
     const s = byItem.get(item);
-    if (!s) continue;
+    if (!s) {
+      problems.push(`${item}: 布局中存在 CSV 未声明的工段`);
+      continue;
+    }
+    for (const e of es) {
+      if (e.slug && e.slug !== s.machine)
+        problems.push(`${item}: 布局机器 ${e.slug} 与 CSV 不符（应为 ${s.machine}）`);
+      if (!byName) continue;
+      const block = (e.objects ?? []).map(name => byName.get(name));
+      const machines = block.filter(o => o?.typePath === s.machinePath);
+      if (!machines.length || block.includes(undefined)) {
+        problems.push(`${item}: g${e.group} 缺少 ${s.machine} 机器或布局对象`);
+        continue;
+      }
+      for (const machine of machines) {
+        const recipe = machine.properties?.mCurrentRecipe?.value?.pathName;
+        if (!recipe && s.machine === 'nuclear-power-plant') continue;
+        if (recipe !== s.recipePath)
+          problems.push(`${item}: g${e.group} ${machine.instanceName} 实际配方与 CSV 不符`);
+      }
+    }
     // 该 step 消费的物料 → 这些 entry 是 consumer；产出的物料 → producer
     for (const inp of s.inputs ?? []) for (const e of es) put(inp.item, 'consumers', e);
     for (const out of s.outputs ?? []) for (const e of es) put(out.item, 'producers', e);
+  }
+  for (const s of steps) {
+    if (!s.raw && !entriesByItem.has(s.item)) problems.push(`${s.item}: CSV 工段在布局中缺失`);
   }
   // 原料（矿/油/水，无 producer 的 step）：标记，跨组布线跳过（玩家接）
   const raws = steps.filter((s) => s.raw).map((s) => s.item);
@@ -46,13 +71,12 @@ export function primaryLinks(flow, { includeByproducts = true } = {}) {
     if (f.raw) continue;
     // 副产物（被别的配方当原料的产出）也连；纯终端产品无 consumer 跳过
     if (!f.consumers.length) continue;
-    if (!includeByproducts && f.fluid && f.producers.length > 1) continue;
     const prod = f.producers[0];
     const cons = f.consumers[0];
     if (!prod || !cons || prod.group === cons.group) continue; // 同组已布线
-    // 副产物判定：该液体同时被别的配方当原料消费（有 consumer 且本身是某配方的副产物输出），
-    // 或与主产品同配方产出但量更小。简化：液体且存在多条 producer（副产物常来自多配方）→ 标 byproduct。
-    const byproduct = f.fluid && f.consumers.length > 0;
+    const secondary = prod.item !== item;
+    if (secondary && !includeByproducts) continue;
+    const byproduct = secondary && f.fluid && !['nitrogen-gas','excited-photonic-matter','dark-matter-residue'].includes(item);
     links.push({ item, fluid: f.fluid, byproduct, from: prod, to: cons, sameLayer: prod.layer === cons.layer });
   }
   return links;
