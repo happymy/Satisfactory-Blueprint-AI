@@ -4,7 +4,7 @@
 //   · 嘴就在 actor 的竖轴上（**没有**水平偏移），z 分别是 origin.z 与 origin.z + mTopTransform.Translation.z；
 //   · ConveyorAny0 在 origin 端（入口）、ConveyorAny1 在另一端（出口）；
 //   · 下行机不是倒着建：origin 在高端、dz 为负（存档里 mIsReversed 一台都没有）。
-//   · 下端嘴朝 yaw、带子躺在 yaw 那一侧；上端嘴朝 yaw + topYaw。
+//   · 下端嘴朝 yaw，上端嘴朝 topYaw；存盘时顶端写相对旋转。
 import { cloneSample } from './blueprint.js';
 
 const LIFT_PATH = (n) =>
@@ -28,16 +28,6 @@ export function yawFacing(yaw) {
   const dir = { '1,0': 'east', '0,1': 'south', '-1,0': 'west', '0,-1': 'north' }[`${f.x},${f.y}`];
   if (!dir) throw new Error(`yaw ${yaw} 不是 90° 的整数倍`);
   return { ...f, dir };
-}
-
-/** 四元数再绕 z 转 deg 度（建筑只有 yaw，q = q_delta ⊗ q）。 */
-function yawMul(q, deg) {
-  const t = ((deg % 360) * Math.PI) / 180 / 2;
-  const s = Math.sin(t);
-  const c = Math.cos(t);
-  const out = { x: c * q.x - s * q.y, y: c * q.y + s * q.x, z: c * q.z + s * q.w, w: c * q.w - s * q.z };
-  const len = Math.hypot(out.x, out.y, out.z, out.w) || 1;
-  return { x: out.x / len, y: out.y / len, z: out.z / len, w: out.w / len };
 }
 
 /**
@@ -73,7 +63,8 @@ export function buildLift(schema, { level, bottom, top, serial, yaw = 0, topYaw 
       value: { x: 0, y: 0, z: 0, w: 1 },
     };
   }
-  topTransform.properties.Rotation.value = yawMul(actor.transform.rotation, topYaw - yaw);
+  const half = (topYaw - yaw) * Math.PI / 360;
+  topTransform.properties.Rotation.value = {x:0, y:0, z:Math.sin(half), w:Math.cos(half)};
   delete actor.properties.mIsReversed;
 
   return {
