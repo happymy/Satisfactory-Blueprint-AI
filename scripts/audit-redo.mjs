@@ -7,7 +7,7 @@ const { parseFactoriolabCsv } = await import('../src/lib/csv.js');
 const { buildSpec } = await import('../src/lib/spec.js');
 const ab = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 
-const csvFile = process.argv[2] ?? 'C:\\Users\\GAME\\Downloads\\factoriolab_list 核电优化配方.csv';
+const csvFile = process.argv[2] ?? 'demo/factoriolab_list 核电优化配方.csv';
 const sbpFile = process.argv[3] ?? 'tmp/gen/group-nuke.sbp';
 
 const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
@@ -15,7 +15,7 @@ const csv = parseFactoriolabCsv(fs.readFileSync(csvFile, 'utf8'));
 const spec = buildSpec(csv, game);
 const bp = Parser.ParseBlueprintFiles('audit', ab(fs.readFileSync(sbpFile)), ab(fs.readFileSync(sbpFile.replace(/\.sbp$/, '.sbpcfg'))), { throwErrors: true });
 
-const problems = [];
+const problems = [...spec.problems];
 
 // ---- 1. 总机器数（非 raw 工段的 count 之和）
 const expectedTotal = spec.steps.filter((s) => !s.raw).reduce((n, s) => n + s.count, 0);
@@ -28,11 +28,12 @@ if (expectedTotal !== prodMachines.length) problems.push(`机器数不符 ${expe
 
 // ---- 2. 按配方统计机器数（期望：每个 recipe 的 count；实际：蓝图里 mCurrentRecipe === 该 recipe 的机器数）
 const recipeCount = new Map(); // recipePath -> expect count
-const NO_RECIPE_STEPS = []; // 无配方的机器（核电站），按机型单独核对
+const nuclearPath = game.machines['nuclear-power-plant'].buildPath;
+const nuclearClocks = [];
 for (const s of spec.steps.filter((x) => !x.raw)) {
-  const path = game.recipes[s.recipe].path;
-  // 核电站没有可选配方，蓝图里不写 mCurrentRecipe，按机型核对
-  if (s.machine === 'nuclear-power-plant') { NO_RECIPE_STEPS.push({ step: s, cls: 'Build_GeneratorNuclear_C' }); continue; }
+  // 铀、钚工段的裸机没有 mCurrentRecipe，只能按同一机型合并核对。
+  if (s.machinePath === nuclearPath) { nuclearClocks.push(...s.clocks); continue; }
+  const path = s.recipePath;
   if (!path) continue;
   recipeCount.set(path, (recipeCount.get(path) ?? 0) + s.count);
 }
@@ -48,28 +49,28 @@ for (const [path, exp] of recipeCount) {
 }
 console.log(`配方机器数: ${recipeCount.size} 个配方, 不符 ${recipeMismatch} ${recipeMismatch === 0 ? '✓' : '✗'}`);
 if (recipeMismatch) problems.push(`${recipeMismatch} 个配方机器数不符`);
-// 核电站（无配方）按机型核对
-for (const { step, cls } of NO_RECIPE_STEPS) {
-  const act = prodMachines.filter((o) => (o.typePath ?? '').split('.').pop() === cls).length;
-  console.log(`核电站(无配方) ${cls}: 期望 ${step.count}, 实际 ${act} ${step.count === act ? '✓' : '✗'}`);
-  if (step.count !== act) problems.push(`核电站数不符 ${step.count} != ${act}`);
+const nuclear = prodMachines.filter(o => o.typePath === nuclearPath);
+if (nuclearClocks.length || nuclear.length) {
+  console.log(`核电站(无配方): 期望 ${nuclearClocks.length}, 实际 ${nuclear.length} ${nuclearClocks.length === nuclear.length ? '✓' : '✗'}`);
+  if (nuclearClocks.length !== nuclear.length) problems.push(`核电站数不符 ${nuclearClocks.length} != ${nuclear.length}`);
 }
 
 // ---- 3. 时钟（超频）：期望每台时钟分布（clocks 数组），实际蓝图 mPendingPotential
 // 按配方分组比对：每个 recipe 的时钟多重集
 const shardsFor = (clock) => (clock <= 1 ? 0 : Math.ceil((clock - 1) / 0.5));
 const clockMismatch = [];
-for (const s of spec.steps.filter((x) => !x.raw)) {
-  const path = game.recipes[s.recipe].path;
-  if (!path) continue;
-  const wantClocks = s.clocks.slice().sort((a, b) => a - b);
-  // 蓝图里该配方的机器时钟
-  const got = prodMachines.filter((o) => o.properties.mCurrentRecipe?.value?.pathName === path)
-    .map((o) => o.properties.mPendingPotential?.value ?? 1).sort((a, b) => a - b);
-  if (wantClocks.length !== got.length) continue; // 已在上面报
+function checkClocks(item, clocks, machines) {
+  const wantClocks = clocks.slice().sort((a, b) => a - b);
+  const got = machines.map((o) => o.properties.mPendingPotential?.value ?? 1).sort((a, b) => a - b);
+  if (wantClocks.length !== got.length) return; // 已在上面报
   for (let i = 0; i < wantClocks.length; i++) {
-    if (Math.abs(wantClocks[i] - got[i]) > 1e-3) { clockMismatch.push(`${s.item}: 期望 ${wantClocks[i].toFixed(2)}, 实际 ${got[i].toFixed(2)}`); break; }
+    if (Math.abs(wantClocks[i] - got[i]) > 1e-3) { clockMismatch.push(`${item}: 期望 ${wantClocks[i].toFixed(2)}, 实际 ${got[i].toFixed(2)}`); break; }
   }
+}
+checkClocks('nuclear-power-plant', nuclearClocks, nuclear);
+for (const s of spec.steps) {
+  if (s.raw || s.machinePath === nuclearPath || !s.recipePath) continue;
+  checkClocks(s.item, s.clocks, prodMachines.filter(o => o.properties.mCurrentRecipe?.value?.pathName === s.recipePath));
 }
 console.log(`时钟分布: ${clockMismatch.length} 个工段不符 ${clockMismatch.length === 0 ? '✓' : '✗'}`);
 for (const m of clockMismatch.slice(0, 10)) console.log('  ' + m);
@@ -93,3 +94,4 @@ if (shardBad) problems.push(`${shardBad} 台机器碎片数不符`);
 console.log(`\nCSV 目标产物: ${csv.targets.map((t) => `${t.item}@${t.rate}`).join(', ')}`);
 
 console.log(`\n${problems.length ? '核对失败:\n  ' + problems.join('\n  ') : '全部核对通过 ✓'}`);
+if (problems.length) process.exitCode = 1;
