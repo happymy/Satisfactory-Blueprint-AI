@@ -63,8 +63,11 @@ export function findEmptyNetActors(objects, recipe, machine) {
     const want = side === 'in' ? inSolids.length : outSolids.length;
     const sameSide = allBelts.filter((net) => net.mports.length &&
       net.mports.every((mp) => (side === 'out') === /^Output/i.test(mp.name)));
-    sameSide.sort((a, b) => Math.min(...a.mports.map((mp) => portNum(mp.name))) - Math.min(...b.mports.map((mp) => portNum(mp.name))));
-    for (const net of sameSide.slice(want)) {
+    // 同一模板的多台机器可能各有独立物流网，按端口序号去重后再取配方所需的前 N 路。
+    const slots = [...new Set(sameSide.flatMap(net => net.mports.map(mp => portNum(mp.name))))].sort((a,b) => a-b);
+    const keep = new Set(slots.slice(0,want));
+    for (const net of sameSide) {
+      if (net.mports.some(mp => keep.has(portNum(mp.name)))) continue;
       for (const c of net.comps) {
         const actor = actorOf(c);
         if (actor && LOGISTICS.test(actor.typePath || '') && !SUPPORT.test(actor.typePath || '')) del.add(actor.instanceName);
@@ -75,7 +78,7 @@ export function findEmptyNetActors(objects, recipe, machine) {
 }
 
 /** 固体网：按 FGFactoryConnectionComponent 连通分量分组。 */
-function beltNets(objects) {
+export function beltNets(objects) {
   const comps = objects.filter((o) => /FGFactoryConnectionComponent/.test(o.typePath || ''));
   if (!comps.length) return [];
   const byName = new Map(comps.map((o) => [o.instanceName, o]));
