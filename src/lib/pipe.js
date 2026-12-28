@@ -5,7 +5,7 @@
 // 超过单根上限（实测 5600 cm）时按段切开，段间首尾相接。
 import fs from 'node:fs';
 import { cloneSample } from './blueprint.js';
-import { connect, splinePath, splitPolyline, splitVertical } from './belt.js';
+import { connect, splinePath, splitSpline } from './belt.js';
 
 const SAMPLE = (() => {
   // 统一升到 Mk2（600/min）：低档管在 250% 时钟下会卡流量
@@ -25,16 +25,8 @@ const SAMPLE = (() => {
   return s;
 })();
 const MAX_PIPE = 5000;
-// 弯的大小由切角腿长决定：`学习 蓝图01.sbp` 实测 74~92 cm，切线 173 / 弦 156。
-const PIPE_LEG_K = 1.15; // 切向模长 = 1.15 × 相邻弦（人类 173/156 = 1.11）
-// 90° 拐角切 45° 的腿长：人类是 1.1 m×1.2 m，斜段弦长 156 cm，渲染半径 ≈ 弦/1.4 ≈ 83 cm。
-const PIPE_CHAMFER = 110;
-// 每条腿的最小长度：切角 + 切线要地方放（280 → c2 一律 110，每个弯半径都是 ~83，看着一样大）。
-const MIN_LEG = 280;
-// 收尾要求的真实渲染半径：人类蓝图 `学习 蓝图01.sbp` 是 74~92，取 90 当目标。
-const PIPE_MIN_R = 90;
-// 节点切线与「到相邻节点的方向」的余弦低于这个值 = 样条在这一节里要硬拐 >70°（渲染成尖点）。
-const CUSP_COS = 0.34;
+export const PIPE_RADIUS = 180;
+export const PIPE_MIN_R = 150;
 const START = 'PipelineConnection0';
 const END = 'PipelineConnection1';
 
@@ -111,241 +103,67 @@ export function paintPipe(actor, rgb, pair) {
 }
 
 const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
-const scale = (v, k) => ({ x: v.x * k, y: v.y * k, z: v.z * k });
 
-/**
- * 管道走线 → 样条节点，照抄人类蓝图（`学习 蓝图01.sbp` 实测：弦 156 cm / 切线 173 cm / 最小半径 79）。
- * 1. **先抹掉 1 m 级的锯齿**：斜向走线在 1 m 栅格上是一串 90° 台阶，不抹掉的话每个台阶只有
- *    1 m 腿长，切角切不出半径（实测半径 13 cm，看着就是断的）。
- * 2. **90° 拐角切 45°**：拐点沿两边各退 c=110 cm，留出一段斜线（"转弯前后留出一段距离"）。
- * 3. **每个节点的 arrive 与 leave 同向**（C1 连续）：方向取**自己那条腿**的方向，
- *    90° 的转向整个发生在斜段里 —— 人类的节点就是 `leave 沿进来的腿、arrive 沿出去的腿`。
- *    切向模长 1.15×弦（人类 173/156=1.11），上限 1.65R。半径≈弦/1.4≈83 cm，和人类 74~92 一档。
- *    之前 arrive/leave 各指一条腿（C0），游戏画出来节点处是个折角。
- * 4. 端口那两点切线 1 cm（人类蓝图全是这么写；写 0 游戏会当"自动"重算）。
- */
+// 不能合并短腿：那会改变端口朝向或让管道斜穿建筑。两弯共享的腿须给两侧都留空间。
 export function pipePath(points) {
-  const u = (a, b) => {
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const dz = b.z - a.z;
-    const l = Math.hypot(dx, dy, dz) || 1;
-    return { x: dx / l, y: dy / l, z: dz / l };
-  };
-  // 去重合点（<60 cm）与共线点
   const pts = [];
+  let previous;
   for (const p of points) {
-    if (pts.length && dist(pts.at(-1), p) < 60) continue;
-    if (pts.length >= 2) {
-      const a = pts.at(-2);
-      const b = pts.at(-1);
-      if (u(a, b).x * u(b, p).x + u(a, b).y * u(b, p).y + u(a, b).z * u(b, p).z > 0.9999) {
-        pts[pts.length - 1] = p;
-        continue;
-      }
-    }
+    const a = pts.at(-1);
+    if (!a) { pts.push(p); continue; }
+    const delta = [p.x-a.x,p.y-a.y,p.z-a.z];
+    const axis = delta.findIndex(v => Math.abs(v) > 0.01);
+    if (!delta.every(Number.isFinite) || delta.some((v,i) => i !== axis && Math.abs(v) > 0.01))
+      throw new Error('管道必须沿 X/Y/Z 正交布线');
+    if (axis < 0) continue;
+    const dir = Math.sign(delta[axis]) * (axis + 1);
+    if (dir === -previous) throw new Error('管道原地折返');
+    if (dir === previous) pts.pop();
     pts.push(p);
+    previous = dir;
   }
-  // 抹锯齿：拐点离 a→c 的垂距 <100 cm 就直接并掉（1 m 台阶、S 形小碎步）。
-  // 端口两侧那两点不并 —— 并掉之后进管方向就变成斜的，接口处看着是斜插。
-  for (let guard = 0; guard < 500; guard++) {
-    let cut = -1;
-    for (let i = 2; i < pts.length - 2 && cut < 0; i++) {
-      const a = pts[i - 1];
-      const b = pts[i];
-      const c = pts[i + 1];
-      const ac = dist(a, c);
-      if (ac < 60 || ac > 2500) continue;
-      const uac = u(a, c);
-      const ab = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
-      const t = ab.x * uac.x + ab.y * uac.y + ab.z * uac.z;
-      const perp = Math.hypot(ab.x - uac.x * t, ab.y - uac.y * t, ab.z - uac.z * t);
-      if (perp < 100) cut = i;
-    }
-    if (cut < 0) break;
-    pts.splice(cut, 1);
+  if (pts.length < 2) throw new Error('管道走线不足两个点');
+  for (let i = 1; i < pts.length; i++) {
+    const bends = Number(i > 1) + Number(i < pts.length-1);
+    if (dist(pts[i-1],pts[i]) < PIPE_RADIUS*bends + 60 - 0.01)
+      throw new Error(`第 ${i} 段不足以容纳半径 ${PIPE_RADIUS} cm 的弯管`);
   }
-  // 短腿抹平：切角得有地方放 —— 半径 90 的弯，两条腿各要留出 ~250 cm，
-  // 否则 c2 被腿长夹小，切出来的弯只有 20~58 cm（总线19 实测 367 根弯管里 256 根 <90）。
-  // 这里把「腿太短」的拐点直接并掉（偏离折线 ≤ 那条短腿，1 m 栅格上本来就有余量）；
-  // 端口两侧那两点不并，并了进管方向就歪，接口处成斜插。
-  const thin = () => {
-    for (let guard = 0; guard < 500; guard++) {
-      let drop = -1;
-      let worst = MIN_LEG;
-      for (let i = 2; i < pts.length - 2; i++) {
-        const leg = Math.min(dist(pts[i - 1], pts[i]), dist(pts[i], pts[i + 1]));
-        if (leg < worst) {
-          worst = leg;
-          drop = i;
-        }
-      }
-      if (drop < 0) break;
-      pts.splice(drop, 1);
-    }
-  };
-  thin();
-  // 端口那一段太短：切角没地方放，只能切出 r≈35 的尖弯（实测 104919：62 cm 的段配出 r=1）。
-  // 管子本来就该沿端口轴离口，把这一段的远端沿轴推到 MIN_LEG 之外 —— 这也是
-  // 「转弯前后留一段直管」要的东西。必须放在抹锯齿/抹短腿之后：那时邻居才定了，
-  // 拿旧邻居判「会不会拧成回头路」会被后来的并点骗过去（实测端口旁 U 形推成 r=1 的尖刺）。
-  if (pts.length >= 4) {
-    const push = (i, j, k, flip) => {
-      if (dist(pts[i], pts[j]) >= MIN_LEG) return;
-      const d = u(pts[j], pts[i]);
-      const np = { x: pts[j].x + d.x * MIN_LEG, y: pts[j].y + d.y * MIN_LEG, z: pts[j].z + d.z * MIN_LEG };
-      // 推出去那一点本身不能是急折（推点上一节只剩百来厘米，样条在那儿拐不回来）。
-      // 注意 flip 端「出去」的方向是背对端口（-d），写成 d 会把 136° 的回头路判成好弯。
-      const a = flip ? u(pts[k], np) : d;
-      const b = flip ? { x: -d.x, y: -d.y, z: -d.z } : u(np, pts[k]);
-      if (a.x * b.x + a.y * b.y + a.z * b.z < -0.5) return;
-      pts[i] = np;
-    };
-    push(1, 0, 2, false);
-    push(pts.length - 2, pts.length - 1, pts.length - 3, true);
-    thin();
-  }
-  if (pts.length < 2) return [];
-  // 切 45°：每个拐点拆成两个点，切线方向分别沿进、出的腿。
-  // 折返（>150°）切不出弧——两个切点会面对面挤成回环（实测半径 0.2 cm），
-  // 这种拐点保留原样、切线各沿一条腿（C0 直角），路由层本来就该避免这种回头路。
-  const cut = [{ p: pts[0], dirIn: u(pts[0], pts[1]), dirOut: u(pts[0], pts[1]) }];
-  for (let i = 1; i < pts.length - 1; i++) {
-    const a = pts[i - 1];
-    const b = pts[i];
-    const c = pts[i + 1];
-    const uIn = u(a, b);
-    const uOut = u(b, c);
-    if (uIn.x * uOut.x + uIn.y * uOut.y + uIn.z * uOut.z < -0.866) {
-      cut.push({ p: b, dirIn: uIn, dirOut: uOut });
-      continue;
-    }
-    const c2 = Math.min(PIPE_CHAMFER, Math.min(dist(a, b), dist(b, c)) / 2.5);
-    cut.push({ p: { x: b.x - uIn.x * c2, y: b.y - uIn.y * c2, z: b.z - uIn.z * c2 }, dirIn: uIn, dirOut: uIn });
-    cut.push({ p: { x: b.x + uOut.x * c2, y: b.y + uOut.y * c2, z: b.z + uOut.z * c2 }, dirIn: uOut, dirOut: uOut });
-  }
-  const uEnd = u(pts.at(-2), pts.at(-1));
-  cut.push({ p: pts.at(-1), dirIn: uEnd, dirOut: uEnd });
-  // 再并一遍贴脸点
-  const nodesAt = [];
-  for (const n of cut) if (!nodesAt.length || dist(nodesAt.at(-1).p, n.p) >= 60) nodesAt.push(n);
-  // 兜底一：切线与「它到相邻节点的方向」差太多 = 样条要在这一节里硬拐 90°，渲染成 r≈0 的尖点。
-  // 并掉贴脸点时经常出现（两个拐角挨得近，一个切点被吃掉，剩下的节点切线指向已经消失的那条腿：
-  // 实测 104787 的 (60,150) 切线朝 +x、下一节点却在 +y 方向 47 m 外）。这种节点并掉，留直段。
-  for (let guard = 0; guard < 200 && nodesAt.length > 2; guard++) {
-    let bad = -1;
-    for (let i = 1; i < nodesAt.length - 1 && bad < 0; i++) {
-      const n = nodesAt[i];
-      const dIn = u(nodesAt[i - 1].p, n.p);
-      const dOut = u(n.p, nodesAt[i + 1].p);
-      const a = n.dirIn.x * dIn.x + n.dirIn.y * dIn.y + n.dirIn.z * dIn.z;
-      const b = n.dirOut.x * dOut.x + n.dirOut.y * dOut.y + n.dirOut.z * dOut.z;
-      if (a < CUSP_COS || b < CUSP_COS) bad = i;
-    }
-    if (bad < 0) break;
-    nodesAt.splice(bad, 1);
-  }
-  if (nodesAt.length < 2) return [];
-  const finalize = () =>
-    nodesAt.map((n, i) => {
-      const { p } = n;
-      const prev = nodesAt[i - 1]?.p;
-      const next = nodesAt[i + 1]?.p;
-      // 每条腿的切线模长按**自己那条弦**取（1.15 × 该弦，人类蓝图 173/156 = 1.11），端点也一样、不设上限：
-      // - 以前两端共用一个 1.15×min(两条腿)，短腿会把长腿那头的切线也压到几百厘米，
-      //   样条只能在端口附近把角度差压完 —— 实测 104787：110 cm 的腿配 4791 cm 的段，r=27。
-      // - 以前端点写 min(50, 0.3×弦)、内部还有 165 的上限，长段上切线比弦短一两个数量级 ——
-      //   实测 105286：3940 cm 的段配 50 cm 切线，r=4；105434：4440 的段配 165，r=4。
-      // 切线沿弦时曲线本来就是直线，模长只影响参数化，所以上限只会帮倒忙。
-      if (!prev) return { p, arrive: scale(n.dirOut, 1), leave: scale(n.dirOut, PIPE_LEG_K * dist(p, next)) };
-      if (!next) return { p, arrive: scale(n.dirIn, PIPE_LEG_K * dist(prev, p)), leave: scale(n.dirIn, 1) };
-      return {
-        p,
-        arrive: scale(n.dirIn, PIPE_LEG_K * dist(prev, p)),
-        leave: scale(n.dirOut, PIPE_LEG_K * dist(p, next)),
-      };
-    });
-  // 兜底：按**渲染出来的真实曲率半径**收尾。拐角在 1 m 栅格上挨得太近时，切角/并点会留下
-  // 切线指向已消失那条腿的节点 —— 样条只能在几十厘米里拐过去，渲染成 r<20 的尖点（总线23 还有 112 根）。
-  // 这里逐段量半径，最糟那段并掉一个内部节点（腿变长 → 半径变大），直到 ≥ PIPE_MIN_R。
-  // 只并两条腿都短的节点：并长腿会把管子从走廊里拽出来、切进机器。两端是端口，永不动。
-  let out = finalize();
-  for (let guard = 0; guard < 40 && out.length > 2; guard++) {
-    const cur = splineMinRadius(out);
-    if (cur >= PIPE_MIN_R) break;
-    // 只有「并掉之后半径真的变大」才并 —— 并点会让剩下的节点切线跟新弦对不上，
-    // 有的节点并掉反而把样条拧成回环（实测 110° 急折 35 → 1）。
-    let best = -1;
-    let bestR = cur;
-    for (let i = 1; i < nodesAt.length - 1; i++) {
-      if (dist(nodesAt[i - 1].p, nodesAt[i].p) + dist(nodesAt[i].p, nodesAt[i + 1].p) > 1200) continue;
-      const [gone] = nodesAt.splice(i, 1);
-      const r = splineMinRadius(finalize());
-      nodesAt.splice(i, 0, gone);
-      if (r > bestR) {
-        bestR = r;
-        best = i;
-      }
-    }
-    if (best < 0) break;
-    nodesAt.splice(best, 1);
-    out = finalize();
-  }
-  return out;
+  return splinePath(pts, { radius:PIPE_RADIUS, fixedRadius:true });
 }
 
-/**
- * 一根（或一串）管道铺在 points 上，并接到两端端口。
- * link 的 from/to 可以为 null —— 那是留在蓝图边上的对外接口（比如外部进水）。
- * @param {{points: {x:number,y:number,z:number}[], from: ?{entity: object, port: string}, to: ?{entity: object, port: string}}} link
- */
 export function addPipes(schema, { links, serial }) {
-  const pipes = [];
-  const pumps = [];
-  const problems = [];
-
+  const pipes = [], pumps = [], problems = [];
   for (const link of links) {
-    const points = dedupe(link.points);
-    if (points.length < 2) {
-      problems.push('管道走线不足两个点');
-      continue;
+    const points = link.points;
+    const runs = [points];
+    let mid;
+    if (link.pump) {
+      const i = points.findIndex((b,i) => i && b.z - points[i-1].z >= 2*(PIPE_RADIUS+60) &&
+        Math.hypot(b.x-points[i-1].x,b.y-points[i-1].y) < 0.01);
+      if (i < 0) { problems.push(`${link.item}: 缺少可装泵的上升直段`); continue; }
+      mid = { ...points[i], z:(points[i-1].z+points[i].z)/2 };
+      runs[0] = [...points.slice(0,i),mid];
+      runs.push([mid,...points.slice(i)]);
     }
-    // 横平竖直：水平段一根根直管，竖直段单独一根竖管（游戏里就是竖着走的管）
-    // curve=true：竖直段不切开，整条折线按 3D 圆角走一根管（接口测试里对比用）
-    let prev = link.from?.entity ? { entity: link.from.entity, port: link.from.port } : null;
-    for (const piece of link.curve ? [{ kind: 'belt', pts: points }] : splitVertical(points)) {
-      // 副产物优先：上升的竖直段中点插泵（低→高必须有泵），竖管切成上下两根串在泵两侧。
-      if (link.pump && piece.kind === 'lift' && piece.b.z > piece.a.z) {
-        const mid = { x: piece.a.x, y: piece.a.y, z: (piece.a.z + piece.b.z) / 2 };
-        const pump = buildPump(schema, { position: mid, serial: serial(), item: link.item });
-        if (pump) {
-          const lower = buildPipe(schema, { path: splinePath([piece.a, mid]), serial: serial(), item: link.item });
-          const upper = buildPipe(schema, { path: splinePath([mid, piece.b]), serial: serial(), item: link.item });
-          if (prev) connect(schema, prev.entity, prev.port, lower, START);
-          connect(schema, lower, END, pump, pump.ports.inp.name);
-          connect(schema, pump, pump.ports.out.name, upper, START);
-          prev = { entity: upper, port: END };
-          pipes.push(lower, upper);
-          pumps.push(pump);
-          continue;
-        }
+    let paths;
+    try { paths = runs.map(run => splitSpline(pipePath(run),MAX_PIPE)); }
+    catch (error) { problems.push(`${link.item}: ${error.message}`); continue; }
+    let prev = link.from;
+    for (const [i,run] of paths.entries()) {
+      if (i) {
+        const pump = buildPump(schema, { position:mid, serial:serial(), item:link.item });
+        connect(schema,prev.entity,prev.port,pump,pump.ports.inp.name);
+        pumps.push(pump);
+        prev = {entity:pump,port:pump.ports.out.name};
       }
-      const chain =
-        piece.kind === 'lift'
-          ? [buildPipe(schema, { path: splinePath([piece.a, piece.b]), serial: serial(), item: link.item })]
-          : splitPolyline(piece.pts, MAX_PIPE, { corners: false })
-              .map((pts) => {
-                const path = pipePath(pts);
-                return path.length ? buildPipe(schema, { path, serial: serial(), item: link.item }) : null;
-              })
-              .filter(Boolean);
-      if (!chain.length) continue;
-      for (let i = 0; i < chain.length - 1; i++) connect(schema, chain[i], END, chain[i + 1], START);
-      if (prev) connect(schema, prev.entity, prev.port, chain[0], START);
-      prev = { entity: chain.at(-1), port: END };
-      pipes.push(...chain);
+      for (const path of run) {
+        const pipe = buildPipe(schema, {path,serial:serial(),item:link.item});
+        if (prev?.entity) connect(schema,prev.entity,prev.port,pipe,START);
+        pipes.push(pipe);
+        prev = {entity:pipe,port:END};
+      }
     }
-    if (prev && link.to?.entity) connect(schema, prev.entity, prev.port, link.to.entity, link.to.port);
+    if (link.to?.entity) connect(schema,prev.entity,prev.port,link.to.entity,link.to.port);
   }
 
   return {
@@ -360,13 +178,6 @@ export function addPipes(schema, { links, serial }) {
     },
   };
 }
-
-const dedupe = (points) =>
-  points.filter(
-    (p, i) =>
-      i === 0 ||
-      Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y, p.z - points[i - 1].z) > 25,
-  );
 
 /**
  * 样条的最小曲率半径（采样 Hermite，游戏画的就是这条曲线）。
@@ -387,8 +198,6 @@ export function splineMinRadius(nodes) {
     for (let k = 0; k <= n; k++) {
       const s = k / n;
       const s2 = s * s;
-      const s3 = s2 * s;
-      const w0 = [2 * s3 - 3 * s2 + 1, s3 - 2 * s2 + s, -2 * s3 + 3 * s2, s3 - s2];
       const w1 = [6 * s2 - 6 * s, 3 * s2 - 4 * s + 1, -6 * s2 + 6 * s, 3 * s2 - 2 * s];
       const w2 = [12 * s - 6, 6 * s - 4, -12 * s + 6, 6 * s - 2];
       const at = (w) => ({
@@ -464,14 +273,12 @@ export function repairPipeSplines(objects, { factor = 1.5 } = {}) {
 
 // 副产物液体优先消耗：在管道交汇处加泵。泵样本 src/data/pump.json（Mk2 真实蓝图提取）。
 // 泵的 Connection0=入口、Connection1=出口，竖直放在爬升段；染色与管一致。
-const PUMP_SAMPLE = (() => {
-  try { return JSON.parse(fs.readFileSync(new URL('../data/pump.json', import.meta.url), 'utf8')); }
-  catch { return null; }
-})();
-export function buildPump(schema, { position, serial, item, yaw = 0 }) {
-  if (!PUMP_SAMPLE) return null;
-  const { objects, instanceName, className } = cloneSample(PUMP_SAMPLE, { serial, position, yaw });
+const PUMP_SAMPLE = JSON.parse(fs.readFileSync(new URL('../data/pump.json', import.meta.url), 'utf8'));
+export function buildPump(schema, { position, serial, item }) {
+  const { objects, instanceName, className } = cloneSample(PUMP_SAMPLE, { serial, position });
   const actor = objects[0];
+  actor.transform.rotation = { ...PUMP_SAMPLE.objects[0].transform.rotation };
+  actor.properties.mPowerInfo.value = {levelName:'Persistent_Level', pathName:`${instanceName}.powerInfo`};
   if (item) paint(actor, item);
   return { objects, instanceName, className, kind: 'pump',
     ports: { inp: { name: 'Connection0' }, out: { name: 'Connection1' } } };
