@@ -14,6 +14,7 @@ const WIRE_RANGE = 4000;
 // Mk3 单杆 10 个接口，留出杆间串联的余量
 const MAX_MACHINES_PER_POLE = 7;
 const MAX_POLE_CONNECTIONS = 10;
+const PUMP_RANGE = 6000;
 
 const ref = (pathName) => ({ levelName: 'Persistent_Level', pathName });
 const powerComp = (entity) =>
@@ -70,46 +71,7 @@ export function addPower(schema, { machines, placements, bounds, game, aisle = 6
     return { x: px, y: py, z }; // 实在找不到，保持原位（极端情况）
   };
 
-  const ensureWires = (comp) => {
-    comp.properties ??= {};
-    comp.properties.mWires ??= structuredClone(schema.wireRef);
-    comp.properties.mWires.values ??= [];
-    return comp.properties.mWires.values;
-  };
-  const wireCount = (entity) => powerComp(entity)?.properties?.mWires?.values?.length ?? 0;
-
-  const connect = (from, to) => {
-    const fromComp = powerComp(from);
-    const toComp = powerComp(to);
-    if (!fromComp || !toComp) {
-      problems.push(`${(from.slug ?? from.className) ?? '?'} 没有电源接口`);
-      return;
-    }
-    const a = from.objects[0].transform.translation;
-    const b = to.objects[0].transform.translation;
-
-    const w = structuredClone(schema.wire.object);
-    w.instanceName = `${PREFIX}Build_PowerLine_C_${serial()}`;
-    // 对象原点放在 source 端，相对坐标就是另一端的偏移
-    w.transform = { rotation: { x: 0, y: 0, z: 0, w: 1 }, translation: { ...a }, scale3d: { x: 1, y: 1, z: 1 } };
-    w.specialProperties = {
-      type: 'PowerLineSpecialProperties',
-      source: ref(fromComp.instanceName),
-      target: ref(toComp.instanceName),
-    };
-    const inst = w.properties.mWireInstances.values[0];
-    if (!inst) throw new Error('电线样本没有 WireInstance 节点');
-    inst.properties.Locations[0].value = { ...a };
-    inst.properties.Locations[1].value = { ...b };
-    inst.properties.CachedRelativeLocations[0].value = { x: 0, y: 0, z: 0 };
-    inst.properties.CachedRelativeLocations[1].value = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
-    w.properties.mCachedLength.value = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
-
-    ensureWires(fromComp).push(ref(w.instanceName));
-    ensureWires(toComp).push(ref(w.instanceName));
-    wires.push({ objects: [w] });
-  };
-
+  const {connect,wireCount} = wiring(schema,serial,problems,wires);
   // 机器按"层 + 行"分组（layout 已经给了层号/行号），每组杆立在行末走廊里
   const rows = new Map();
   const zOf = (p) => p.baseZ ?? 0;
@@ -223,4 +185,121 @@ export function addPower(schema, { machines, placements, bounds, game, aisle = 6
     bounds: { ...bounds, maxY: poleTop },
     stats: { poles: poles.length, wires: wires.length },
   };
+}
+
+function wiring(schema,serial,problems,wires) {
+  const ensureWires = (comp) => {
+    comp.properties ??= {};
+    comp.properties.mWires ??= structuredClone(schema.wireRef);
+    comp.properties.mWires.values ??= [];
+    return comp.properties.mWires.values;
+  };
+  const wireCount = (entity) => powerComp(entity)?.properties?.mWires?.values?.length ?? 0;
+
+  const connect = (from, to) => {
+    const fromComp = powerComp(from);
+    const toComp = powerComp(to);
+    if (!fromComp || !toComp) {
+      problems.push(`${(from.slug ?? from.className) ?? '?'} 没有电源接口`);
+      return;
+    }
+    const a = from.objects[0].transform.translation;
+    const b = to.objects[0].transform.translation;
+
+    const w = structuredClone(schema.wire.object);
+    w.instanceName = `${PREFIX}Build_PowerLine_C_${serial()}`;
+    // 对象原点放在 source 端，相对坐标就是另一端的偏移
+    w.transform = { rotation: { x: 0, y: 0, z: 0, w: 1 }, translation: { ...a }, scale3d: { x: 1, y: 1, z: 1 } };
+    w.specialProperties = {
+      type: 'PowerLineSpecialProperties',
+      source: ref(fromComp.instanceName),
+      target: ref(toComp.instanceName),
+    };
+    const inst = w.properties.mWireInstances.values[0];
+    if (!inst) throw new Error('电线样本没有 WireInstance 节点');
+    inst.properties.Locations[0].value = { ...a };
+    inst.properties.Locations[1].value = { ...b };
+    inst.properties.CachedRelativeLocations[0].value = { x: 0, y: 0, z: 0 };
+    inst.properties.CachedRelativeLocations[1].value = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
+    w.properties.mCachedLength.value = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+
+    ensureWires(fromComp).push(ref(w.instanceName));
+    ensureWires(toComp).push(ref(w.instanceName));
+    wires.push({ objects: [w] });
+  };
+  return {connect,wireCount};
+}
+
+export function powerPumps(schema,pumps,objects,layers,serial) {
+  const wires = [], problems = [];
+  const {connect,wireCount} = wiring(schema,serial,problems,wires);
+  const byName = new Map(objects.map(o=>[o.instanceName,o]));
+  const poles = objects.filter(o=>o.typePath===POLE_PATH).map(o=>({objects:[o,byName.get(`${o.instanceName}.PowerConnection`)]}));
+  for (const pump of pumps) {
+    if (wireCount(pump)) continue;
+    const a = pump.objects[0].transform.translation;
+    const floor = layers.find(l=>a.z>=l.base && a.z<l.base+l.h);
+    let best, limit = PUMP_RANGE;
+    for (const pole of poles) {
+      const b = pole.objects[0].transform.translation;
+      if (b.z !== floor?.base || !pole.objects[1] || wireCount(pole) >= MAX_POLE_CONNECTIONS) continue;
+      const d = Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+      if (d <= limit) {best=pole; limit=d;}
+    }
+    if (!best) throw new Error(`泵 ${pump.instanceName} 附近缺少可接电杆`);
+    connect(best,pump);
+  }
+  if (problems.length) throw new Error(problems.join('；'));
+  return wires.map(w=>w.objects[0]);
+}
+
+export function auditPower(objects,layers) {
+  const byName = new Map(objects.map(o=>[o.instanceName,o]));
+  const wires = objects.filter(o=>o.transform && /Build_PowerLine/.test(o.typePath));
+  const graph = new Map();
+  for (const w of wires) {
+    const ends = ['source','target'].map(k=>w.specialProperties?.[k]?.pathName);
+    if (!ends[0] || ends[0]===ends[1]) throw new Error(`电线端点异常：${w.instanceName}`);
+    for (const [i,name] of ends.entries()) {
+      const c=byName.get(name);
+      if (!byName.has(c?.parentEntityName) || c.parentEntityName!==name.slice(0,name.lastIndexOf('.')) ||
+          !/\.(PowerConnection|PowerInput)$/.test(name) ||
+          c.properties?.mWires?.values?.filter(v=>v.pathName===w.instanceName).length!==1)
+        throw new Error(`电线两端登记不符：${w.instanceName} → ${name}`);
+      if (!graph.has(name)) graph.set(name,[]);
+      graph.get(name).push(ends[1-i]);
+    }
+  }
+  const floors = new Map();
+  let pumps=0, poles=0, maxLoad=0;
+  for (const o of objects) {
+    const name=o.instanceName;
+    if ((o.properties?.mWires?.values?.length??0)!==(graph.get(name)?.length??0))
+      throw new Error(`电线登记多余：${name}`);
+    if (!o.transform) continue;
+    const a=o.transform.translation;
+    if (o.typePath===POLE_PATH) {
+      const port=`${name}.PowerConnection`, count=graph.get(port)?.length??0;
+      if (!byName.has(port) || count>MAX_POLE_CONNECTIONS) throw new Error(`电杆接口或容量异常：${name}`);
+      if (!floors.has(a.z)) floors.set(a.z,new Set());
+      floors.get(a.z).add(port);
+      maxLoad=Math.max(maxLoad,count);
+      poles++;
+    } else if (/Build_PipelinePump/.test(o.typePath)) {
+      const neighbors=graph.get(`${name}.PowerInput`)??[];
+      const pole=byName.get(byName.get(neighbors[0])?.parentEntityName);
+      const b=pole?.transform?.translation;
+      const floor=layers.find(l=>a.z>=l.base && a.z<l.base+l.h);
+      if (neighbors.length!==1 || pole?.typePath!==POLE_PATH || neighbors[0]!==`${pole.instanceName}.PowerConnection` ||
+          !b || b.z!==floor?.base || Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)>PUMP_RANGE+0.01)
+        throw new Error(`泵供电异常：${name}`);
+      pumps++;
+    }
+  }
+  for (const [z,ports] of floors) {
+    const seen=new Set([ports.values().next().value]);
+    for (const a of seen) for (const b of graph.get(a)??[]) if (ports.has(b)) seen.add(b);
+    if (seen.size!==ports.size) throw new Error(`高度 ${z} cm 电杆未连通：${seen.size}/${ports.size}`);
+  }
+  return {pumps,poles,maxLoad};
 }
