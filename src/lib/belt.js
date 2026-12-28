@@ -502,7 +502,12 @@ function buildBelt(schema, sample, { path, serial }) {
 export function connect(schema, a, aPort, b, bPort) {
   const aComp = findComponent(a, aPort);
   const bComp = findComponent(b, bPort);
-  if (!aComp || !bComp) return false;
+  if (!aComp || !bComp) throw new Error(`缺少端口 ${a.instanceName}.${aPort} / ${b.instanceName}.${bPort}`);
+  if (aComp === bComp) throw new Error(`端口自环 ${aComp.instanceName}`);
+  for (const [comp, other] of [[aComp, bComp], [bComp, aComp]]) {
+    const target = comp.properties?.mConnectedComponent?.value?.pathName;
+    if (target && target !== other.instanceName) throw new Error(`端口已占用 ${comp.instanceName} → ${target}`);
+  }
   setRef(schema, aComp, b, bPort);
   setRef(schema, bComp, a, aPort);
   return true;
