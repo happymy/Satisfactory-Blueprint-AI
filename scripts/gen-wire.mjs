@@ -2,6 +2,7 @@
 // 用法: node scripts/gen-wire.mjs <布局蓝图.sbp> --name <名字>
 // 输入布局蓝图 + tmp/<名字>-layout.json（由 gen-group --dump 生成）。
 import fs from 'node:fs';
+import { auditAndCopy, outputName } from './blueprint-output.mjs';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { collectPorts, pipeNets } from '../src/lib/ports.js';
 import { FLUIDS } from '../src/lib/layout-redo.js';
@@ -454,7 +455,7 @@ const obstaclesOf = (entries, allObjects) => {
 
 if (process.argv[1]?.endsWith('gen-wire.mjs')) {
   const sbpArg = process.argv[2];
-  const name = argOf('name', 'wired');
+  const name = outputName(argOf('name', 'wired'));
   if (!sbpArg) { console.error('用法: node scripts/gen-wire.mjs <布局蓝图.sbp> --name <名字>'); process.exit(2); }
   const cfgArg = sbpArg.replace(/\.sbp$/i, '.sbpcfg');
   const layoutPath = `tmp/${name}-layout.json`;
@@ -527,7 +528,7 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) {
   const pipeResult = pipeLinks.length ? addPipes(schema, { links: pipeLinks, serial }) : { pipes: [], problems: [], stats: {} };
   problems.push(...beltResult.problems, ...pipeResult.problems);
   console.log(`新增: 带 ${beltResult.belts.length} / 管 ${pipeResult.pipes.length} / 升降 ${beltResult.lifts.length}`);
-  if (problems.length) { console.error('布线问题:', problems.slice(0, 10)); }
+  if (problems.length) { console.error('布线问题:', problems.slice(0, 10)); process.exit(2); }
 
   // 组装：布局原有对象 + 新增带/管/升降机。布局对象保持原样（不改 mCurrentRecipe 等）。
   const newObjs = [...beltResult.belts.flatMap((e) => e.objects), ...beltResult.lifts.flatMap((e) => e.objects), ...pipeResult.pipes.flatMap((e) => e.objects), ...(pipeResult.pumps ?? []).flatMap((e) => e.objects)];
@@ -550,18 +551,6 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) {
   fs.mkdirSync('tmp/gen', { recursive: true });
   fs.writeFileSync(out, sbp);
   fs.writeFileSync(out.replace(/\.sbp$/, '.sbpcfg'), cfg);
-  // 加固：写出后立即跑全维度布线自检（跨组/斜段/混接/染色/悬空/朝向），失败则不复制到游戏目录。
-  // 复用 scripts/check-wire.mjs，避免自检逻辑两处维护。
-  const { spawnSync } = await import('node:child_process');
-  const check = spawnSync(process.execPath, [
-    new URL('./check-wire.mjs', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1'),
-    out, sbpArg, layoutPath,
-  ], { stdio: 'inherit' });
-  if (check.status !== 0) { console.error('布线自检失败，未复制到游戏目录'); process.exit(2); }
-  const gameDir = argOf('dir', 'C:\\Users\\GAME\\AppData\\Local\\FactoryGame\\Saved\\SaveGames\\blueprints\\satble test2');
-  if (gameDir) {
-    fs.copyFileSync(out, `${gameDir}\\${name}-wired.sbp`);
-    fs.copyFileSync(out.replace(/\.sbp$/, '.sbpcfg'), `${gameDir}\\${name}-wired.sbpcfg`);
-  }
+  auditAndCopy(out, [['check-wire',out,sbpArg,layoutPath]], argOf('dir'));
   console.log(`已写出 ${out}（${allObjects.length + newObjs.length} 对象）`);
 }

@@ -1,9 +1,8 @@
 // 终版生成器：整块搬小蓝图模板（块内带子/管道/地板原样保留）+ 地板 + 电力 + 超频碎片。
 // 布局按重写规则：朝向统一（不转90°）、同产品按运力拆组、整组横向紧挨、液体分档、下对齐。
-// 不做跨组/跨产品布线——全由玩家接。
-// 用法: node scripts/gen-group.mjs <CSV> [--name group] [--tpl-dir <目录>] [--size 160] [--dump]
+// 用法: node scripts/gen-group.mjs <CSV> [--name group] [--tpl-dir <目录>] [--size 120] [--dump] [--dir <目录>]
 import fs from 'node:fs';
-import path from 'node:path';
+import { auditAndCopy, outputName } from './blueprint-output.mjs';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { parseFactoriolabCsv } from '../src/lib/csv.js';
 import { buildSpec } from '../src/lib/spec.js';
@@ -23,12 +22,11 @@ const argOf = (name, fallback = null) => {
   return at > 0 ? process.argv[at + 1] : fallback;
 };
 const csvFile = process.argv[2];
-if (!csvFile) { console.error('用法: node scripts/gen-group.mjs <CSV> [--name group] [--tpl-dir 目录] [--size 160]'); process.exit(1); }
-const name = argOf('name', 'group');
+if (!csvFile) { console.error('用法: node scripts/gen-group.mjs <CSV> [--name group] [--tpl-dir 目录] [--size 120] [--dump] [--dir 目录]'); process.exit(1); }
+const name = outputName(argOf('name', 'group'));
 const tplDir = argOf('tpl-dir', 'blueprints/satble test2');
 const size = Math.round(Number(argOf('size', '120')) * 100);
 const pad = 200; // 组四周留白（cm/边）
-const GAME_DIR = argOf('dir', 'C:\\Users\\GAME\\AppData\\Local\\FactoryGame\\Saved\\SaveGames\\blueprints\\satble test2');
 
 const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
 const schema = JSON.parse(fs.readFileSync('src/data/schema.json', 'utf8'));
@@ -604,8 +602,5 @@ console.log(`${name}: ${plan.length} 产品 / ${groups.length} 组 / ${layers.le
 for (const [i, l] of layers.entries()) console.log(`  第 ${i} 层 z=${l.base / 100}..${(l.base + l.h) / 100} m / ${l.tier === 0 ? '液体(最底)' : '其余'} / ${l.rows.length} 排`);
 console.log(`  对象 ${back.objects.length} / 地板 ${floors.length} / 电线杆 ${power.poles.length} / 电线 ${power.wires.length} / 删除空网 ${pruned} / 提示牌 ${signs.length}`);
 if (issues.length) { console.error(`问题 ${issues.length}:\n  ${issues.slice(0, 15).join('\n  ')}`); process.exit(2); }
-console.log('自检通过');
-fs.mkdirSync(GAME_DIR, { recursive: true });
-fs.copyFileSync(out, path.join(GAME_DIR, `${name}.sbp`));
-fs.copyFileSync(out.replace(/\.sbp$/, '.sbpcfg'), path.join(GAME_DIR, `${name}.sbpcfg`));
-console.log(`已放入游戏目录: ${GAME_DIR}\\${name}.sbp`);
+auditAndCopy(out, [['check-blueprint',out],['check-layout',out],['audit-redo',csvFile,out]], argOf('dir'));
+console.log(`布局自检通过，已写出 ${out}`);
