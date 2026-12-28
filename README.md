@@ -1,34 +1,22 @@
 # Satisfactory 蓝图生成器
 
+从 FactorioLab CSV 生成《幸福工厂》蓝图（`.sbp` 和 `.sbpcfg`）。可分别生成布局、组内布线、同层跨组和全层主干线。
+
 > [!WARNING]
-> **本项目仍是半成品**：前两步（布局 + 组内布线）已达到可用状态，跨组/跨层布线问题多，请勿把后者用于正式存档。
->
-> **✅ 可用（经过验证，两版 CSV 全审计通过）**：
-> ①布局生成（`scripts/gen-group.mjs`）——整块搬模板、地板、电力、超频+碎片、按运力组出大提示牌；
-> ②组内布线（`scripts/gen-wire.mjs`）——同组紧邻机器的正交带/管连接，含多层地基机器
-> （粒子加速器 / 量子编码器 / 转化站，2026-11-26 起用 A 版模板、贴地走、无升降机）。
-> 审计：`check-blueprint` + `check-layout` + `check-wire`（12 项）全通过。
->
-> **⚠️ 问题多 / 未验证**：跨组/跨层布线（`scripts/gen-cross.mjs`）——跨层垂直段直接穿地基未打孔
-> （游戏可能拒绝建造）、入口并线方向靠游戏自适应（可能倒流）、副产物泵未接电（`PowerInput.mWires=0`，
-> 副产物优先消耗实际不生效）。**这些产物仅作实验，不要进正式存档。**
->
-> 把 **FactorioLab 导出的 CSV** 变成能在《幸福工厂》里加载的 `.sbp` / `.sbpcfg` 布局蓝图是本项目目标，
-> 目前布局 + 组内布线已完成且可用，跨组/跨层仍在实验阶段。
->
-> 唯一规则依据是 [`doc/布局布线规则-重写.md`](doc/布局布线规则-重写.md)；踩坑见 [`doc/踩坑与排查经验.md`](doc/踩坑与排查经验.md)；
-> 操作手册见 [`doc/生成指南.md`](doc/生成指南.md)；进度见 [`doc/实施路线图.md`](doc/实施路线图.md)。
+> **跨组和跨层仍属实验，请勿用于正式存档。** 三份样本已通过静态审计。游戏内加载、建造、物流方向、泵供电和副产物优先消耗仍需实测。
+> 跨层采用楼板外围竖井。每种物料只连接主产组与主消组，原料、核电裸机和其余分支需要手接。
+
+[生成指南](doc/生成指南.md) · [当前规则](doc/布局布线规则-重写.md) · [排查经验](doc/踩坑与排查经验.md) · [验收记录](doc/项目完善路线图.md) · [待办](doc/项目完善TODO.md)
 
 ## 快速开始
 
 ```powershell
-# 生成布局（只布局，不布线）
-node scripts/gen-group.mjs "<CSV 路径>" --name <名字> --dump
+npm ci
+node scripts/gen-group.mjs "demo/factoriolab_list 核电优化配方.csv" --name group-nuke --dump
+node scripts/gen-wire.mjs tmp/gen/group-nuke.sbp --name group-nuke
 ```
 
-产物写到 `tmp/gen/<名字>.sbp` + `.sbpcfg`，脚本自检通过后自动复制到游戏目录
-`%LOCALAPPDATA%\FactoryGame\Saved\SaveGames\blueprints\satble test2\`。
-`--dump` 额外写出 `tmp/<名字>-layout.json`（每组机器/布局映射，排查用）。
+从仓库根目录执行，逐步确认退出码为 0。三个生成命令默认只写 `tmp/`。布局和组内成品在 `tmp/gen/`，后者以 `-wired` 结尾；`--dump` 生成后续布线所需的 `tmp/<名字>-layout.json`。仅在目标步骤显式指定 `--dir` 才会在审计通过后复制蓝图文件对。
 
 ### 参数
 
@@ -37,7 +25,7 @@ node scripts/gen-group.mjs "<CSV 路径>" --name <名字> --dump
 | `--name X` | `group` | 产物名（带空格加引号） |
 | `--size N` | `120` | 每层宽度上限（米），当前 CSV 用 120 |
 | `--tpl-dir 目录` | `blueprints/satble test2` | 模板蓝图目录（相对仓库根） |
-| `--dir 目录` | 游戏蓝图目录 | 产物复制目标 |
+| `--dir 目录` | 不复制 | 审计通过后额外复制到此目录 |
 | `--dump` | 关 | 额外写出布局 JSON 映射 |
 
 ## 生成物是什么
@@ -53,8 +41,7 @@ node scripts/gen-group.mjs "<CSV 路径>" --name <名字> --dump
 
 ## 自检
 
-生成后脚本自动回读蓝图，检查：悬空引用、时钟/配方、电线杆脚地板、NaN。自检不通过则不写文件。
-另可跑 `node scripts/check-layout.mjs <蓝图.sbp>` 独立复核布局。
+布局自动执行 `check-blueprint`、`check-layout` 和 `audit-redo`；组内执行 `check-wire`；跨组执行 `check-blueprint` 和 `check-cross`。失败返回非零，停止复制。`tmp/` 可能保留失败样本或上一次同名产物，不能只凭文件存在判断成功。
 
 ## 目录结构
 
@@ -81,7 +68,10 @@ src/lib/
   ports.js pipe.js      端口/管网判定、管道构造与样条重建
   paint-fluids.js       管道按液体染色
   prune-empty-nets.js   删除配方无对应物料的物流链
-  sign.js               大提示牌（Name 槽多行）
+  sign.js               大提示牌（Name 槽单行）
+  routing-ports.js      组内实物总线、端口选取
+  layer-assign.js       航道、绕行和楼板外围竖井
+  cross-audit.js        成品链路、样条、碰撞审计
   power.js              电线杆与电线
   layout-redo.js        分档判定（mustBottom）+ 流体表
   template-block.js     整块搬模板（旋转/落位/规范化）
@@ -91,19 +81,14 @@ src/data/               game.json / schema.json / ports.json / pipe.json / sign-
 
 ## 常用命令
 
-```bash
-npm run check:csv   # 只解析 CSV，打印工段/机器数，不出图
-node scripts/gen-group.mjs "C:\Users\GAME\Downloads\factoriolab_list 核电优化配方.csv" --name group-nuke --dump
-node scripts/gen-wire.mjs tmp/gen/group-nuke.sbp --name group-nuke   # 组内布线（产出 *-wired.sbp）
-node scripts/gen-cross.mjs tmp/gen/group-nuke-wired.sbp --name group-nuke --csv "C:\Users\GAME\Downloads\factoriolab_list 核电优化配方.csv"  # 跨组/跨层布线（产出 *-cross.sbp）
-node scripts/extract-sign.mjs "<参考蓝图.sbp>" Build_StandaloneWidgetSign_Huge_C src/data/sign-huge.json
-node scripts/check-blueprint.mjs tmp/gen/<名字>.sbp   # 布局蓝图全维度自检（换机复用）
-node scripts/check-wire.mjs tmp/gen/<名字>-wired.sbp tmp/gen/<名字>.sbp tmp/<名字>-layout.json  # 组内布线自检（换机复用）
-node scripts/check-cross.mjs tmp/gen/<名字>-cross.sbp tmp/gen/<名字>-wired.sbp tmp/<名字>-layout.json "<CSV>"  # 跨组自检（换机复用）
+```powershell
+node --test
+npm run check:csv
 
-# 布线铁律：带/管只走 X/Y 正交；结构朝向仅 0/90/180/270；每对相邻块只连一条线；
-# 输入总线只连 splitter、输出只连 merger；液体按端口 index 分物料、颜色统一 FLUID_COLOR；
-# 核电不布线；粒子/量子编码器/转化站用 A 版模板（无自带砖、端口引到块边界），与普通块一样贴地布线、不走空中航道。
-# 跨组：每种物料主产→主消各一条总线；带高航道/管低航道错位；跨层垂直段直接穿地基（不打孔）；
-# 副产物液体接消费组并加泵优先消耗。布局/组内/跨组后都必须审计，失败不写游戏目录。
+# 两种模式都从快速开始生成的组内蓝图出发
+$csv = 'demo/factoriolab_list 核电优化配方.csv'
+node scripts/gen-cross.mjs tmp/gen/group-nuke-wired.sbp --name group-nuke --csv $csv
+node scripts/gen-cross.mjs tmp/gen/group-nuke-wired.sbp --name group-nuke --csv $csv --all-layers
 ```
+
+默认生成 `group-nuke-cross.sbp`（同层 29 条）；`--all-layers` 另存 `group-nuke-all-cross.sbp`（同层 29 条、跨层 13 条）。复核时保留同目录的 `.sbpcfg` 和 `*-cross-links.json`，详见[生成指南](doc/生成指南.md)。
