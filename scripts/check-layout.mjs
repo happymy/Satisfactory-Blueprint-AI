@@ -64,11 +64,13 @@ for (const m of machines) {
 console.log(`机器脚下缺地板 ${miss} 格 / 核电一圈缺 ${ringMiss} 格`);
 
 // 楼层净空：每层地板之上最高机器顶，到上一层地板还剩多少
+let lowClearance = false;
 for (let i = 0; i < floorZ.length; i++) {
   const fz = floorZ[i];
   const on = machines.filter((m) => m.z >= fz && m.z < (floorZ[i + 1] ?? Infinity));
   const top = Math.max(0, ...on.map((m) => m.z - fz + m.h));
   const next = floorZ[i + 1];
+  if (next !== undefined && next - fz - top < 400) lowClearance = true;
   console.log(
     `  楼板 ${fz / 100}m：${on.length} 台 / 最高顶 ${(fz + top) / 100}m` +
       (next ? ` / 上板 ${next / 100}m → 净空 ${(next - fz - top) / 100}m` : ''),
@@ -109,3 +111,5 @@ for (const p of poles) {
   if (!tiles.has(`${gx},${gy},${Math.round(t.z) - 50}`)) poleBare++;
 }
 console.log(`电线 ${wires.length} 根 / 端点缺失 ${wireBad} / Mk3 电线杆 ${poles.length} 根 / 脚下没板 ${poleBare} 根`);
+if (lowClearance) console.error('楼层净空不足 4 m');
+if (miss || ringMiss || lowClearance || clash.length || wireBad || poleBare) process.exitCode = 1;
