@@ -97,8 +97,8 @@ export function addBelts(schema, game, { links, serial }) {
         prev = { entity: lift, port: lift.ports.out.name };
         continue;
       }
-      const chain = splitPolyline(piece.pts, MAX_BELT, { corners: false }).map((pts) =>
-        buildBelt(schema, sample, { path: splinePath(pts), serial: serial() }),
+      const chain = splitSpline(splinePath(piece.pts), MAX_BELT).map((path) =>
+        buildBelt(schema, sample, { path, serial: serial() }),
       );
       if (!chain.length) continue;
       for (let i = 0; i < chain.length - 1; i++) connect(schema, chain[i], OUTPUT, chain[i + 1], INPUT);
@@ -315,7 +315,7 @@ const unit3 = (a, b) => {
  */
 const ARC_HANDLE = 1.65; // = 3 × 0.55
 
-export function splinePath(points, { radius = 300 } = {}) {
+export function splinePath(points, { radius = 300, fixedRadius = false } = {}) {
   const n = points.length;
   const dirs = [];
   for (let i = 0; i < n - 1; i++) dirs.push(unit3(points[i], points[i + 1]));
@@ -359,7 +359,7 @@ export function splinePath(points, { radius = 300 } = {}) {
     // 游戏会改写走向（实测 7 根）。不够就干脆不圆角 —— 拐点仍在同一根带子里，不会断。
     const lenIn = dist(points[i - 1], points[i]);
     const lenOut = dist(points[i], points[i + 1]);
-    const r = Math.min(radius, (lenIn - 60) / 2, (lenOut - 60) / 2);
+    const r = fixedRadius ? radius : Math.min(radius, (lenIn - 60) / 2, (lenOut - 60) / 2);
     if (r < 40) {
       kink(i, uIn, uOut);
       continue;
@@ -379,7 +379,7 @@ export function splinePath(points, { radius = 300 } = {}) {
       leave: scale(dirs[last - 1], 1),
     });
   }
-  redistributeZ(points, nodes);
+  if (!fixedRadius) redistributeZ(points, nodes);
   clampTangents(nodes);
   return nodes;
 }
@@ -460,6 +460,38 @@ function redistributeZ(points, nodes) {
     const az = Math.hypot(b.arrive.x, b.arrive.y);
     if (az > 1e-6) b.arrive.z = slope * az;
   }
+}
+
+// 先成弧，再在相切点或直段中间断开；用两条切角腿长保守估计弧长。
+export function splitSpline(nodes, max) {
+  const parts = [];
+  let run = [nodes[0]], used = 0;
+  for (let i = 1; i < nodes.length; i++) {
+    const a = nodes[i-1], b = nodes[i], d = dist(a.p,b.p);
+    const dir = unit3(a.p,b.p);
+    const straight = [a.leave,b.arrive].every(t => t.x*dir.x+t.y*dir.y+t.z*dir.z >= 0.99999*Math.hypot(t.x,t.y,t.z));
+    const count = straight ? Math.max(1,Math.ceil(d/max)) : 1;
+    const length = straight ? d/count : d*Math.SQRT2;
+    for (let k = 1; k <= count; k++) {
+      const last = run.at(-1);
+      if (used + length > max && run.length > 1) {
+        parts.push(run);
+        run = [last];
+        used = 0;
+      }
+      if (count === 1) run.push(b);
+      else {
+        const offset = scale(dir,k*length);
+        const p = k === count ? b.p : { x:a.p.x+offset.x, y:a.p.y+offset.y, z:a.p.z+offset.z };
+        const tangent = scale(dir,length/2);
+        run[run.length-1] = { ...last, leave:tangent };
+        run.push({ p, arrive:tangent, leave:k === count ? b.leave : tangent });
+      }
+      used += length;
+    }
+  }
+  if (run.length > 1) parts.push(run);
+  return parts;
 }
 
 function buildBelt(schema, sample, { path, serial }) {
