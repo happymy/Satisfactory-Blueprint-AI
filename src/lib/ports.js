@@ -19,7 +19,6 @@ for (const [path, table] of Object.entries(PORTS)) {
   table.Connection1 ??= { x: 100, y: 0, z: 0 };
 }
 
-const SOLID_HINT = /^(Input|InPut|Output|ConveyorAny)/i;
 const FLUID_HINT = /pipe/i;
 // 管网件（管道/交汇/泵）自己的口不能按端口表算：交汇是十字，端口表只测得出两个口，
 // 位置也不可靠。它们统一走 pipeNetworks()，按"同一张管网"分类。
@@ -61,6 +60,8 @@ function port(name, host, localOffset, kind, dir) {
 }
 const rotateVec = (host, v) => rotQ(host.transform.rotation, v);
 const isFree = (comp) => !comp?.properties?.mConnectedComponent?.value?.pathName;
+const solidDirection = name => /^(Input\d*|ConveyorAny0)$/i.test(name) ? 'in' :
+  /^(Output\d*|ConveyorAny1)$/i.test(name) ? 'out' : null;
 
 export function connectionIssues(objects) {
   const byName = new Map(objects.map(o => [o.instanceName, o]));
@@ -70,8 +71,15 @@ export function connectionIssues(objects) {
     const target = o.properties?.mConnectedComponent?.value?.pathName;
     if (!target) continue;
     const other = byName.get(target);
-    if (other === o || other?.properties?.mConnectedComponent?.value?.pathName !== o.instanceName)
+    if (other === o || other?.properties?.mConnectedComponent?.value?.pathName !== o.instanceName) {
       issues.push(`连接未互指 ${o.instanceName} → ${target}`);
+      continue;
+    }
+    if (o.instanceName < target && o.typePath?.endsWith('FGFactoryConnectionComponent') &&
+        other.typePath?.endsWith('FGFactoryConnectionComponent')) {
+      const a=solidDirection(short(o.instanceName)), b=solidDirection(short(target));
+      if (!a || !b || a===b) issues.push(`传送带方向错误 ${o.instanceName} ↔ ${target}`);
+    }
   }
   return issues;
 }
@@ -112,11 +120,11 @@ export function collectPorts(entry, { branches = false } = {}) {
         if (!comp || !isFree(comp)) continue;
         const name0 = name;
         if (FLUID_HINT.test(name0)) continue; // 液体口统一由 pipeNetworks() 按管网分组给出（这里再来一份会重复）
-        const dir = /^(Output|OutPut)/i.test(name0) ? 'out' : 'in';
+        const dir = solidDirection(name0);
         // 分流器只认 Input1、合流器只认 Output1：其余是块内备用支线，不能当外接口
         if (!branches && /Splitter/.test(cls) && name0 !== 'Input1') continue;
         if (!branches && /Merger/.test(cls) && name0 !== 'Output1') continue;
-        if (!SOLID_HINT.test(name0)) continue;
+        if (!dir) continue;
         const p = port(name0, host, off, 'solid', dir);
         if (!p) continue;
         (dir === 'in' ? out.solidIn : out.solidOut).push(p);

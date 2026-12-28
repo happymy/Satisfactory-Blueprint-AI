@@ -71,6 +71,29 @@ test('真实布局：五联接三联冶炼器，铀和钚共用核电机型', as
       const buses=beltNets(objects).filter(n=>n.mports.some(m=>m.host.typePath.endsWith('.Build_SmelterMk1_C')));
       assert.deepEqual(buses.map(n=>n.mports.map(m=>m.name)).sort(),[Array(8).fill('Input0'),Array(8).fill('Output2')]);
     });
+    await t.test('交换组内带两端且保持互指，组内审计和跨组生成均应拒绝反接',()=>{
+      const read=ext=>new Uint8Array(fs.readFileSync(`${base}-wired.${ext}`)).buffer;
+      const bp=Parser.ParseBlueprintFiles('test',read('sbp'),read('sbpcfg'),{throwErrors:true});
+      const byName=new Map(bp.objects.map(o=>[o.instanceName,o]));
+      const belt=bp.objects.find(o=>o.instanceName.endsWith('Build_ConveyorBeltMk6_C_800000'));
+      const ends=[0,1].map(i=>byName.get(`${belt.instanceName}.ConveyorAny${i}`));
+      const ref=o=>o.properties.mConnectedComponent.value;
+      const peers=ends.map(o=>byName.get(ref(o).pathName)).reverse();
+      ends.forEach((o,i)=>{
+        ref(o).pathName=peers[i].instanceName;
+        ref(peers[i]).pathName=o.instanceName;
+      });
+      const {sbp,cfg}=write(bp);
+      fs.writeFileSync(`${dir}/reverse.sbp`,sbp);
+      fs.writeFileSync(`${dir}/reverse.sbpcfg`,cfg);
+      const checked=run('check-wire',`${dir}/reverse.sbp`,`${base}.sbp`,`tmp/${name}-layout.json`);
+      assert.equal(checked.status,1,checked.stdout+checked.stderr);
+      assert.match(checked.stderr,/方向|反接/);
+      const generated=run('gen-cross',`${dir}/reverse.sbp`,'--name',name,'--csv',input,'--dir',dir);
+      assert.notEqual(generated.status,0);
+      assert.match(generated.stderr,/方向|反接/);
+      assert.equal(fs.existsSync(`${dir}/${name}-cross.sbp`),false);
+    });
     await t.test('跨组默认只写临时产物，错误配方不得投放到指定目录',()=>{
       const args=[`${base}-wired.sbp`,'--name',name,'--csv'];
       const result=run('gen-cross',...args,input);
