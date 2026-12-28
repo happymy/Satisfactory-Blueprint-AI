@@ -7,6 +7,8 @@ import { Parser } from '@etothepii/satisfactory-file-parser';
 import { FLUID_COLOR } from '../src/lib/paint-fluids.js';
 import { connectionIssues } from '../src/lib/ports.js';
 import { checkLayoutMap, wiredPorts } from '../src/lib/routing-ports.js';
+import { v46SplineIssue } from '../src/lib/version-normalize.js';
+import { validLiftHeight } from '../src/lib/lift.js';
 
 const toAB = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const [wiredArg, baseArg, layoutArg, wiredCfgArg, baseCfgArg] = process.argv.slice(2);
@@ -40,6 +42,8 @@ const report = (name, n, bad = 0) => { console.log(`${name}: ${n}`); if (n > bad
 const logistics = wired.objects.filter((o) => !bn.has(o.instanceName) && /Build_ConveyorBelt|Build_Pipeline/.test(o.typePath ?? '') && !/Support/.test(o.typePath ?? ''));
 const nets = [];
 for (const lg of logistics) {
+  const issue = v46SplineIssue(lg);
+  if (issue) problems.push(`${issue}：${lg.instanceName}`);
   const comps = wired.objects.filter((o) => o.parentEntityName === lg.instanceName && /ConnectionComponent/.test(o.typePath ?? ''));
   const endpoints = [];
   for (const c of comps) {
@@ -165,6 +169,7 @@ for (const l of newLifts) {
   }
 }
 report('7 lift端口方向非90', badLiftYaw);
+report('7 升降机高度异常', newLifts.filter(l=>!validLiftHeight(l.properties.mTopTransform?.value.properties.Translation.value.z)).length);
 
 // 8. 液体管染色与所接管网物料一致（防"口名数字≠配方液体索引"回退硬配导致串色，如 fuel 两路都染原油）。
 //    对每个组的管网按 pipeNets 判方向+物料，给每个管口组件标注正确物料；再核对每条新增管的实际颜色。

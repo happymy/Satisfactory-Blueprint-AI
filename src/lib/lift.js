@@ -7,6 +7,13 @@
 //   · 下端嘴朝 yaw，上端嘴朝 topYaw；存盘时顶端写相对旋转。
 import { cloneSample } from './blueprint.js';
 
+export const MIN_LIFT = 400;
+export const MAX_LIFT = 4800;
+export function validLiftHeight(dz) {
+  const h = Math.abs(dz);
+  return h >= MIN_LIFT && h <= MAX_LIFT && h % 100 === 0;
+}
+
 const LIFT_PATH = (n) =>
   `/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk${n}/Build_ConveyorLiftMk${n}.Build_ConveyorLiftMk${n}_C`;
 
@@ -44,11 +51,12 @@ export function yawFacing(yaw) {
  * yaw / topYaw 都按「带子向外延伸」给，函数内不再做任何翻转。
  */
 export function buildLift(schema, { level, bottom, top, serial, yaw = 0, topYaw = yaw }) {
+  const dz = top.z - bottom.z;
+  if (!validLiftHeight(dz)) throw new Error(`普通升降机高度须为 4～48 整米：${dz} cm`);
   const sample = schema.buildings?.[LIFT_PATH(level)];
   if (!sample) throw new Error(`schema 里没有 ConveyorLiftMk${level} 的样本`);
   const { objects, instanceName, className } = cloneSample(sample, { serial, position: bottom, yaw });
   const actor = objects[0];
-  const dz = top.z - bottom.z;
   const topTransform = actor.properties.mTopTransform.value;
   topTransform.properties.Translation.value = { x: 0, y: 0, z: dz };
   // 顶端朝向：样本里的 Rotation 是"折返段"的朝向，不能照抄；按 topYaw 相对主体 yaw 转过去。

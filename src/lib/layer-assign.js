@@ -2,10 +2,11 @@
 // 每条跨组线先算水平走向（L 形折线），两条线水平交叉 → 冲突 → 分到不同高度层；
 // 不交叉的线共享同一层，层间隔 4 米。这样避免同层内交叉/重叠侵入。
 
-import { PIPE_RADIUS, pipePath } from './pipe.js';
+import { PIPE_RADIUS, PUMP_RISE, pipePath } from './pipe.js';
 import { rotQ } from './ports.js';
 import { sampleSpline, splinePath } from './belt.js';
 import { TILE } from './foundation.js';
+import { MAX_LIFT, validLiftHeight } from './lift.js';
 
 const EPS = 1;
 
@@ -242,41 +243,59 @@ function* horizontal(a,b,space,min) {
   }
 }
 
+// tempz1.sbp：同向两台普通升降机错开 6 m，以水平带连接相向的嘴。
+function shaftPath(start, z, outward, fluid) {
+  const dz=z-start.z;
+  if (fluid) return Math.abs(dz)>=2*PIPE_RADIUS+60 ? [start,atZ(start,z)] : null;
+  const count=Math.ceil(Math.abs(dz)/MAX_LIFT);
+  const path=[start];
+  for (let i=1;i<=count;i++) {
+    const a=path.at(-1), b=atZ(a,start.z+100*Math.round(dz*i/(100*count)));
+    if (!validLiftHeight(b.z-a.z)) return null;
+    path.push(b);
+    if (i<count) path.push({...b,x:b.x+outward*600});
+  }
+  return count && path.at(-1).z===z ? path : null;
+}
+
 // 先留出所有端口的引线和竖轴，避免前一条长线封死后续唯一的出口。
 export function planRoutes(requests, layout, game, objects) {
   const space = routeSpace(layout,game,objects);
   const occupied = [...space.occupied], used = new Set();
   function lead(req,side) {
+    let heightBlocked=false;
+    const minRise=req.pump && side==='from' ? PUMP_RISE : 2*PIPE_RADIUS+60;
     for (const p of req[side]) {
       if (used.has(p)) continue;
-      const heights = space.lanes[p.entry.layer];
-      if (!heights?.length) throw new Error(`${req.item}: 楼层 ${p.entry.layer} 高度不足`);
+      const heights = space.lanes[p.entry.layer].filter(z=>req.fluid ? z-p.pos.z>=minRise :
+        z>p.pos.z && validLiftHeight(z-p.pos.z));
+      if (!heights.length) { heightBlocked=true; continue; }
       const facing = {x:Math.sign(p.facing?.x ?? 0),y:Math.sign(p.facing?.y ?? 0)};
       if (!facing.x && !facing.y) continue;
       const minLead = req.fluid ? PIPE_RADIUS + 60 : 200;
       const maxLead = Math.max(3200,space.maxX-space.minX,space.maxY-space.minY) + 3200;
       const nearby=occupied.filter(b=>b.minZ<=heights.at(-1)+250 && b.maxZ>=p.pos.z-250);
       const start=[];
-      function tryAxis(points,leads) {
+      function tryAxis(points,leads,curve) {
         const q=points.at(-1);
         const lanes = heights.filter(z => {
           const axis = segment(q,atZ(q,z));
           axis.fluid = req.fluid;
-          return z-q.z >= (req.fluid ? 2*PIPE_RADIUS+60 : 200) &&
-            !space.boxes.some(b => intersects(axis,b,50)) &&
+          return !space.boxes.some(b => intersects(axis,b,50)) &&
             !nearby.some(b=>clash(axis,b));
         });
         if (!lanes.length) return;
-        if (req.fluid) {
-          const curve=splineSpans(pipePath([...points,atZ(q,lanes[0])]),true).slice(1,-1);
+        if (!curve && (req.fluid || points.length>2)) {
+          const nodes=req.fluid ? pipePath([...points,atZ(q,lanes[0])]) : splinePath(points);
+          curve=splineSpans(nodes,req.fluid).slice(1,-1);
           if (curve.some(s=>space.boxes.some(b=>intersects(s,b,50)) || nearby.some(b=>clash(s,b)))) return;
-          occupied.push(...curve);
         }
+        if (curve) occupied.push(...curve);
         const shaft = segment(q,atZ(q,lanes.at(-1)));
         shaft.fluid = req.fluid;
         used.add(p);
         occupied.push(...leads,shaft);
-        return {port:p,q,points,shaft,lanes:req.fluid ? lanes : [...lanes].reverse()};
+        return {port:p,q,points,shaft,curve,lanes:req.fluid ? lanes : [...lanes].reverse()};
       }
       for (let d=Math.ceil(minLead/100)*100; d<=maxLead; d+=100) {
         const q = {x:p.pos.x+facing.x*d,y:p.pos.y+facing.y*d,z:p.pos.z};
@@ -304,25 +323,32 @@ export function planRoutes(requests, layout, game, objects) {
         const pieces=splineSpans(splinePath(points),false);
         if (pieces.some((s,i)=>space.boxes.some(b=>b!==box && intersects(s,b,50)) ||
           nearby.some(b=>clash(s,b) && (i!==0 || !portContact(p,b,space))))) continue;
-        const bent=tryAxis(points,pieces);
+        // 已逐段核验本机绕管带，竖轴仍须避开包括本机在内的全部净空盒。
+        const bent=tryAxis(points,[],pieces);
         if (bent) return bent;
       }
     }
+    if (heightBlocked) throw new Error(`${req.item}: ${side} 无可达航道高度`);
     throw new Error(`${req.item}: ${side} ${req[side].length ? '无安全引出空间' : '缺少匹配的自由端口'}`);
   }
   const jobs = requests.map(req => ({req,a:lead(req,'from'),b:lead(req,'to')}));
   function deck(start,end,fluid) {
+    const reach=fluid ? PIPE_RADIUS : 0;
     for (const z of start.lanes) {
       if (end.lanes && !end.lanes.includes(z)) continue;
       const a = atZ(start.q,z), b = atZ(end.q,z);
-      const blocked = occupied.filter(s => s !== start.shaft && s !== end.shaft && s.maxZ+250>z && s.minZ-250<z);
-      const boxes = space.boxes.filter(s => s.maxZ+50>=z && s.minZ-50<=z);
+      const blocked = occupied.filter(s => s !== start.shaft && s !== end.shaft && s.maxZ+250>z-reach && s.minZ-250<z+reach &&
+        !start.curve?.includes(s) && !end.curve?.includes(s));
+      const boxes = space.boxes.filter(s => s.maxZ+50>=z-reach && s.minZ-50<=z+reach);
       const min = fluid ? 2*PIPE_RADIUS+60 : 200;
+      const obstructed = s => boxes.some(o=>intersects(s,o,50)) || blocked.some(o=>clash(s,o));
       for (const path of horizontal(a,b,space,min)) {
         if (path.some((p,i) => i && distance(p,path[i-1]) < min)) continue;
-        if (spans(path).some(s => boxes.some(o => intersects(s,o,50)) ||
-          blocked.some(o => clash({...s,fluid},o)))) continue;
-        return path;
+        if (spans(path).some(s=>obstructed({...s,fluid}))) continue;
+        // 管道两端还要转入竖井；竖井直段已单独检查和占位。
+        const pieces=fluid ? splineSpans(pipePath([start.q,...path,end.q]),true).slice(1,-1)
+          : splineSpans(splinePath(path),false);
+        if (!pieces.some(obstructed)) return {path,pieces};
       }
     }
   }
@@ -333,24 +359,29 @@ export function planRoutes(requests, layout, game, objects) {
     for (const x of sides) for (let d=0; d<=8000; d+=400) {
       const ys = d ? [middle-d,middle+d] : [a.q.y,b.q.y,middle];
       for (const y of ys) {
-        const end = {q:{x,y}};
-        const first = deck(a,end,fluid);
-        if (!first) continue;
-        const last = deck(b,end,fluid);
-        if (!last) continue;
-        const shaft = segment(first.at(-1),last.at(-1));
-        shaft.fluid = fluid;
-        if (occupied.some(o => clash(shaft,o)) || space.boxes.some(o => intersects(shaft,o,50))) continue;
-        return [...first,...last.reverse()];
+        for (const z of a.lanes) {
+          const first=deck(a,{q:{x,y,z:b.lanes[0]},lanes:[z]},fluid);
+          if (!first) continue;
+          for (const endZ of b.lanes) {
+            const shaft=shaftPath(first.path.at(-1),endZ,x<space.minX?-1:1,fluid);
+            if (!shaft) continue;
+            const verticals=spans(shaft).map(s=>({...s,fluid}));
+            if (verticals.some(s=>occupied.some(o=>clash(s,o)) || space.boxes.some(o=>intersects(s,o,50)))) continue;
+            const last=deck(b,{q:atZ(shaft.at(-1),z),lanes:[endZ]},fluid);
+            if (last) return {path:[...first.path,...shaft.slice(1,-1),...last.path.reverse()],
+              pieces:[...first.pieces,...verticals,...last.pieces]};
+          }
+        }
       }
     }
   }
   return jobs.map(({req,a,b}) => {
-    const path = bridge(a,b,req.fluid);
-    if (!path) throw new Error(`${req.item}: 无安全航道或外围竖井 (${a.port.entry.layer}→${b.port.entry.layer})`);
+    const route = bridge(a,b,req.fluid);
+    if (!route) throw new Error(`${req.item}: 无安全航道或外围竖井 (${a.port.entry.layer}→${b.port.entry.layer})`);
+    const {path,pieces}=route;
     a.shaft.maxZ = path[0].z;
     b.shaft.maxZ = path.at(-1).z;
-    occupied.push(...spans(path).map(s=>({...s,fluid:req.fluid})));
+    occupied.push(...pieces);
     return {...req,from:a.port,to:b.port,points:[...a.points,...path,...b.points.reverse()]};
   });
 }

@@ -5,7 +5,8 @@
 // 位移的一半（真实蓝图实测：300 cm 的带子切线是 150；斜段按 3D 长度算）。
 // 整条折线长度超过单根带子上限（真实蓝图实测最长 5600 cm）时按段切开，首尾相接。
 import { cloneSample } from './blueprint.js';
-import { buildLift, pickLiftLevel } from './lift.js';
+import { setV46Spline } from './version-normalize.js';
+import { buildLift, pickLiftLevel, validLiftHeight } from './lift.js';
 
 const MAX_BELT = 5000;
 
@@ -74,12 +75,18 @@ export function addBelts(schema, game, { links, serial }) {
       problems.push(`schema 里没有传送带 Mk${level} 的样本`);
       continue;
     }
+    const invalid = link.points.findIndex((b,i,pts) => i && b.z !== pts[i-1].z &&
+      Math.hypot(b.x-pts[i-1].x,b.y-pts[i-1].y)<1 && !validLiftHeight(b.z-pts[i-1].z));
+    if (invalid > 0) {
+      problems.push(`第 ${invalid} 段升降机高度须为 4～48 整米，超高请分井接续`);
+      continue;
+    }
     const points = dedupe(link.points);
     // 两端 20~30 cm 的尾巴（栅格抖动留下的）游戏会改写走向：并进端点
     while (points.length > 2 && dist(points.at(-1), points.at(-2)) < 50) points.splice(-2, 1);
     while (points.length > 2 && dist(points[0], points[1]) < 50) points.splice(1, 1);
     if (points.length < 2) {
-      problems.push(`走线不足两个点（${link.from.entity?.className ?? '行接口'} → ${link.to.entity?.className ?? '行接口'}）`);
+      problems.push(`走线不足两个点（${link.from?.entity?.className ?? '行接口'} → ${link.to?.entity?.className ?? '行接口'}）`);
       continue;
     }
 
@@ -88,10 +95,6 @@ export function addBelts(schema, game, { links, serial }) {
     for (const piece of splitVertical(points)) {
       if (piece.kind === 'lift') {
         const lift = makeLift(schema, game, piece, link, serial);
-        if (!lift) {
-          problems.push(`升降机建不出来（${link.from.entity?.className ?? '行接口'} → ${link.to.entity?.className ?? '行接口'}）`);
-          continue;
-        }
         if (prev) connect(schema, prev.entity, prev.port, lift, lift.ports.inp.name);
         lifts.push(lift);
         prev = { entity: lift, port: lift.ports.out.name };
@@ -171,18 +174,14 @@ function makeLift(schema, game, { a, b, dirIn, dirOut }, link, serial) {
   // 上行/下行都不翻转（lift.js 复测：翻转会让井顶/井底嘴整整反 180°）。
   const yaw = inDir ? snap90({ x: -inDir.x, y: -inDir.y }) : 0;
   const topYaw = outDir ? snap90(outDir) : yaw;
-  try {
-    return buildLift(schema, {
-      level: pickLiftLevel(game, link.flow),
-      bottom: a,
-      top: b,
-      serial: serial(),
-      yaw,
-      topYaw,
-    });
-  } catch {
-    return null;
-  }
+  return buildLift(schema, {
+    level: pickLiftLevel(game, link.flow),
+    bottom: a,
+    top: b,
+    serial: serial(),
+    yaw,
+    topYaw,
+  });
 }
 
 /**
@@ -499,20 +498,7 @@ function buildBelt(schema, sample, { path, serial }) {
   const { objects, instanceName, className } = cloneSample(sample, { serial, position: origin });
   const actor = objects[0];
 
-  const point = (location, leave, arrive) => {
-    const node = structuredClone(schema.splinePoint);
-    node.properties.Location.value = location;
-    node.properties.LeaveTangent.value = leave;
-    node.properties.ArriveTangent.value = arrive;
-    return node;
-  };
-  actor.properties.mSplineData.values = path.map((node) =>
-    point(
-      { x: node.p.x - origin.x, y: node.p.y - origin.y, z: node.p.z - origin.z },
-      node.leave,
-      node.arrive,
-    ),
-  );
+  setV46Spline(actor, path, schema.splinePoint);
   // 游戏 1.2.6 的带子视觉创建(GetBeltSourceSplinesOrdered)要求 mCustomizationData，
   // schema 带子样本缺这个字段 → 建造时崩(TArray resize 2^31)。从真实样本深拷贝补上。
   if (!actor.properties.mCustomizationData && schema.beltCustomization) {

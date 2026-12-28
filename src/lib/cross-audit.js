@@ -2,6 +2,8 @@ import { connectionIssues, rotQ } from './ports.js';
 import { portId } from './routing-ports.js';
 import { clash, intersects, portBypasses, portContact, portExit, segment, transportSpans, worldNodes, worldPoint } from './layer-assign.js';
 import { splinePath } from './belt.js';
+import { v46SplineIssue } from './version-normalize.js';
+import { validLiftHeight } from './lift.js';
 import { FLUID_RGB, PIPE_MIN_R, PIPE_RADIUS, splineMinRadius } from './pipe.js';
 
 const endpoint = (intent, side) => side === 'from' ? intent.fromPort : intent.toPort;
@@ -22,6 +24,7 @@ function checkGeometry({intent,from,to,want},actors) {
     const t=o.transform;
     if (/ConveyorLift/.test(o.typePath)) {
       const top=o.properties.mTopTransform.value.properties;
+      if (!validLiftHeight(top.Translation.value.z)) fail(`升降机高度异常：${top.Translation.value.z} cm`);
       const out=worldPoint(t,top.Translation.value);
       const mouth=rotQ(t.rotation,X);
       if (!near(cursor,t.translation) || Math.hypot(out.x-cursor.x,out.y-cursor.y)>0.1 || Math.abs(out.z-cursor.z)<1)
@@ -38,6 +41,8 @@ function checkGeometry({intent,from,to,want},actors) {
       pumps++;
       continue;
     }
+    const issue=v46SplineIssue(o);
+    if (issue) fail(`${issue}：${o.instanceName}`);
     const nodes=worldNodes(o);
     if (nodes.length<2 || !near(cursor,nodes[0].p)) fail('样条端点或接缝错位');
     if (!aligned(direction,nodes[0].leave)) fail('接缝切线或端口朝向不符');

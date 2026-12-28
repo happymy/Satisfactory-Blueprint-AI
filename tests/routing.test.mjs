@@ -97,6 +97,21 @@ test('下行升降机出口相对主体旋转，合成后朝实际出带方向',
   assert.ok(ports.rotQ(actor.transform.rotation,local).y>0.999);
 });
 
+test('普通升降机上下行只允许 4～48 米整米高度，非法段不留半条链', () => {
+  const game=JSON.parse(fs.readFileSync('src/data/game.json','utf8'));
+  for (const sign of [1,-1]) {
+    const lift=h=>buildLift(schema,{level:6,bottom:p(0,0),top:p(0,0,sign*h),serial:1});
+    for (const h of [400,4800]) assert.equal(lift(h).ports.out.pos.z,sign*h);
+    for (const h of [0,300,450,4900,12100]) assert.throws(()=>lift(h),/高度/);
+    const a=entity('start'), b=entity('end');
+    const points=[p(0,0),p(600,0),p(600,0,sign*4900),p(1200,0,sign*4900)];
+    const result=addBelts(schema,game,{serial:()=>1,links:[{from:{entity:a,port:'p'},to:{entity:b,port:'p'},points,flow:1200}]});
+    assert.match(result.problems.join(''),/高度/);
+    assert.deepEqual([...result.belts,...result.lifts],[]);
+    assert.equal(a.objects[0].properties,undefined);
+  }
+});
+
 test('成品实际链路必须到达目标，拒绝假清单和管段错位', () => {
   let n=0;
   const a=entity('a'),b=entity('b');
@@ -111,6 +126,17 @@ test('成品实际链路必须到达目标，拒绝假清单和管段错位', ()
   assert.throws(()=>audit([]),/缺|数量/);
   assert.throws(()=>audit([{...intent,toPort:'wrong'}]),/端口/);
   assert.equal(audit([intent]).checked,1);
+  const {mSplineData,mSnappedPassthroughs}=added[0].properties;
+  const size=mSplineData.structTag.binarySize;
+  mSplineData.structTag.binarySize=588;
+  assert.throws(()=>audit([intent]),/样条字节/);
+  mSplineData.structTag.binarySize=size;
+  mSnappedPassthroughs.values.push({levelName:'',pathName:''});
+  assert.throws(()=>audit([intent]),/穿孔槽/);
+  mSnappedPassthroughs.values.pop();
+  mSnappedPassthroughs.values[0].levelName='Persistent_Level';
+  assert.throws(()=>audit([intent]),/穿孔槽/);
+  mSnappedPassthroughs.values[0].levelName='';
   const bend = added[0].properties.mSplineData.values[1].properties.LeaveTangent;
   const good = bend.value;
   bend.value=p(20,0);
@@ -158,6 +184,11 @@ test('传送带经过升降机后仍必须实际到达目标', () => {
   const audit=()=>cross.auditRoutes([req],[intent],[...a.objects,...b.objects],result.belts.flatMap(e=>e.objects).concat(result.lifts.flatMap(e=>e.objects)));
   assert.equal(audit().checked,1);
   const top=result.lifts[0].objects[0].properties.mTopTransform.value.properties;
+  for (const h of [300,4550,4900]) {
+    top.Translation.value.z=h;
+    assert.throws(audit,/升降机高度/);
+  }
+  top.Translation.value.z=4000;
   top.Translation.value.z-=100;
   assert.throws(audit,/接缝|错位/);
   top.Translation.value.z+=100;
@@ -283,6 +314,45 @@ test('量子编码站三个入口同时布线：绕过模板竖管，升降机�
   assert.throws(()=>cross.auditSpace([{...bent,points:shifted,actors:[...bent.actors.slice(0,-1),bad]}],space),/侵入机器/);
 });
 
+test('端口升降机只选可达的最高航道，没有合法高度时指出物料', () => {
+  const layout={layers:[{base:0,h:5600}],machines:[]};
+  const from={entry:{layer:0,objects:[]},pos:p(0,0,100),facing:p(1,0)};
+  const to={entry:from.entry,pos:p(2000,0,100),facing:p(-1,0)};
+  const plan=()=>routing.planRoutes([{item:'iron',fluid:false,from:[from],to:[to]}],layout,{},[]);
+  assert.equal(plan()[0].points[2].z,4900);
+  from.pos.z=125;
+  assert.throws(plan,/iron.*高度/);
+  layout.layers[0].h=900;
+  from.pos.z=200;
+  assert.throws(plan,/iron.*高度/);
+});
+
+test('跨层高井按整米错轴接续，上下行均通过实际端口、接缝与空间审计', () => {
+  const game=JSON.parse(fs.readFileSync('src/data/game.json','utf8'));
+  for (const h of [400,4800,4900,5200,6400,10500,12100]) for (const sign of [1,-1]) {
+    const layout={layers:[0,h].map(base=>({base,h:1600})),machines:[]};
+    const end=(name,layer,x,dx)=>({host:entity(name),name:'p',entry:{group:layer,layer,objects:[]},pos:p(x,0,h*layer+100),facing:p(dx,0)});
+    const from=end('a',sign>0?0:1,0,1), to=end('b',1-from.entry.layer,2400,-1);
+    const req={item:'iron',fluid:false,from:[from],to:[to]};
+    const [{points}]=routing.planRoutes([req],layout,game,[]);
+    let id=0;
+    const {belts,lifts,problems}=addBelts(schema,game,{serial:()=>++id,links:[{points,flow:1200,from:{entity:from.host,port:'p'},to:{entity:to.host,port:'p'}}]});
+    assert.deepEqual(problems,[]);
+    assert.equal(lifts.length,2+Math.ceil(h/4800));
+    const heights=lifts.slice(1,-1).map(l=>l.ports.out.pos.z-l.ports.inp.pos.z);
+    assert.ok(heights.every(d=>d*sign>=400&&d*sign<=4800&&d%100===0));
+    assert.equal(heights.reduce((a,b)=>a+b),sign*h);
+    const intent={item:'iron',fluid:false,fromPort:'a.p',toPort:'b.p',fromGroup:from.entry.group,toGroup:to.entry.group,points};
+    const {routes}=cross.auditRoutes([req],[intent],[...from.host.objects,...to.host.objects],[...belts,...lifts].flatMap(e=>e.objects));
+    assert.equal(cross.auditSpace(routes,routing.routeSpace(layout,game,[])),1);
+    for (let i=2;i<lifts.length-1;i++) {
+      const a=lifts[i-1].ports.out.pos,b=lifts[i].ports.inp.pos;
+      assert.equal(Math.hypot(a.x-b.x,a.y-b.y),600);
+      assert.equal(a.z,b.z);
+    }
+  }
+});
+
 test('跨两层走外围竖井；中间层更宽也不能穿板，反向下行同样有效', () => {
   const layout = {layers:[0,4000,8000].map(base=>({base,h:4000})),machines:[]};
   const slabs = [0,4000,8000].map((z,i)=>({typePath:'Build_Foundation_8x1_01_C',transform:{translation:p(i===1?800:0,0,z-50)}}));
@@ -292,10 +362,11 @@ test('跨两层走外围竖井；中间层更宽也不能穿板，反向下行�
     const [route] = routing.planRoutes([{item:'iron',from:[from],to:[to]}],layout,{},slabs);
     assert.deepEqual(route.points[0],from.pos);
     assert.deepEqual(route.points.at(-1),to.pos);
-    const i=route.points.findIndex((q,i,pts)=>i&&Math.min(q.z,pts[i-1].z)<4000&&Math.max(q.z,pts[i-1].z)>4000);
-    assert.ok(i>0);
-    const shaft=route.points[i];
-    assert.ok(shaft.x < -400 || shaft.x > 1200 || Math.abs(shaft.y)>400);
+    const legs=route.points.slice(1).map((q,i)=>routing.segment(route.points[i],q));
+    const crossing=legs.filter(s=>s.minZ<=4000&&s.maxZ>=4000);
+    assert.ok(crossing.length>0);
+    assert.ok(crossing.every(s=>s.maxX < -400 || s.minX > 1200 || s.minY>400 || s.maxY < -400));
+    assert.ok(legs.every(s=>s.maxZ-s.minZ<=4800));
   }
 });
 
@@ -328,7 +399,7 @@ test('铝渣目标口在机顶上方 50 cm，水平引出可贴边，竖井必�
   const from={host:{instanceName:'out'},entry:{layer:0,objects:[]},pos:p(-3000,1200,900),facing:p(1,0)};
   const to={host:{instanceName:'in'},entry:{layer:0,objects:['smelter']},pos:p(40,0,900),facing:p(1,0)};
   const plan=()=>routing.planRoutes([{item:'aluminum-scrap',from:[from],to:[to]}],layout,game,objects);
-  for(const z of [900,891,700]) {
+  for(const z of [900,800,700]) {
     to.pos.z=z;
     const q=plan()[0].points.at(-2);
     assert.ok(q.x>250 && q.z===z && q.y===0);
@@ -393,6 +464,50 @@ test('已有旋转管道横穿首选竖井时延长引线；已有升降机挡�
   const points=plan([pipe,...lift.objects]);
   assert.ok(points[1].x>0 && points[1].y===0 && points[1].x<=400);
   assert.ok(Math.abs(points[2].y)>=200 && points[2].z===100);
+});
+
+test('直角折线离升降机恰好两米，但圆角会侵入时换另一侧绕行', () => {
+  const game=JSON.parse(fs.readFileSync('src/data/game.json','utf8'));
+  const layout={layers:[{base:0,h:900}],machines:[]};
+  const from={entry:{layer:0,objects:[]},pos:p(0,0,100),facing:p(1,0)};
+  const to={entry:from.entry,pos:p(2200,1600,100),facing:p(-1,0)};
+  const intent={item:'heavy-modular-frame',fluid:false,from:[from],to:[to]};
+  const old=buildLift(schema,{level:6,bottom:p(1800,200,100),top:p(1800,200,500),serial:5}).objects;
+  const [{points}]=routing.planRoutes([intent],layout,game,old);
+  let id=10;
+  const {belts,lifts}=addBelts(schema,game,{serial:()=>++id,links:[{points,flow:1200}]});
+  const actors=[belts[0],lifts[0],belts[1],lifts[1],belts[2]].map(e=>e.objects[0]);
+  assert.equal(cross.auditSpace([{intent,from,to,points,actors}],routing.routeSpace(layout,game,old)),1);
+});
+
+test('相邻航道的两条带均须按圆角预留净距', () => {
+  const game=JSON.parse(fs.readFileSync('src/data/game.json','utf8'));
+  const layout={layers:[{base:0,h:900}],machines:[]};
+  const end=(x,y,dx)=>({entry:{layer:0,objects:[]},pos:p(x,y,100),facing:p(dx,0)});
+  const requests=[
+    {item:'outer',fluid:false,from:[end(0,0,1)],to:[end(2200,1600,-1)]},
+    {item:'inner',fluid:false,from:[end(400,200,1)],to:[end(2000,400,-1)]},
+  ];
+  let id=0;
+  const routes=routing.planRoutes(requests,layout,game,[]).map(({from,to,points},i)=>{
+    const {belts,lifts}=addBelts(schema,game,{serial:()=>++id,links:[{points,flow:1200}]});
+    const actors=[belts[0],lifts[0],belts[1],lifts[1],belts[2]].map(e=>e.objects[0]);
+    return {intent:requests[i],from,to,points,actors};
+  });
+  assert.equal(cross.auditSpace(routes,routing.routeSpace(layout,game,[])),2);
+});
+
+test('竖管转入水平航道时按上方弯头避开已有管道', () => {
+  const layout={layers:[{base:0,h:1300}],machines:[]};
+  const entry={layer:0,objects:[]};
+  const from={entry,pos:p(0,0,100),facing:p(1,0)};
+  const to={entry,pos:p(2600,1600,100),facing:p(-1,0)};
+  const intent={item:'water',fluid:true,from:[from],to:[to]};
+  let id=0;
+  const build=points=>addPipes(schema,{serial:()=>++id,links:[{points,item:'water'}]}).pipes.map(e=>e.objects[0]);
+  const old=build([p(500,-300,700),p(500,0,700)]);
+  const [{points}]=routing.planRoutes([intent],layout,{},old);
+  assert.equal(cross.auditSpace([{intent,from,to,points,actors:build(points)}],routing.routeSpace(layout,{},old)),1);
 });
 
 test('散热器两端均被错开的带子阻挡时，单层航道能连续转三次弯绕出', () => {
@@ -466,6 +581,18 @@ test('只有副产液体触发优先泵，主产液体、气体不加泵', () =>
   assert.deepEqual(primaryLinks(flow).map(l=>l.byproduct),[false,true,false]);
 });
 
+test('副产泵两侧各需一段直管，最低航道只够两弯时改走更高一档', () => {
+  const layout={layers:[{base:0,h:1300}],machines:[]};
+  const end=(x,dx)=>({entry:{layer:0,objects:[]},pos:p(x,0),facing:p(dx,0)});
+  const req={item:'water',fluid:true,pump:true,from:[end(0,1)],to:[end(3000,-1)]};
+  const [{points}]=routing.planRoutes([req],layout,{},[]);
+  let id=0;
+  const result=addPipes(schema,{serial:()=>++id,links:[{points,item:'water',pump:true}]});
+  assert.deepEqual(result.problems,[]);
+  assert.equal(result.pumps.length,1);
+  assert.equal(points[2].z,900);
+});
+
 test('上升直段插泵后保留两侧弯头，泵沿竖直轴朝上', () => {
   let n=0;
   const {pipes,pumps}=addPipes(schema,{serial:()=>++n,links:[{points:[p(0,0),p(600,0),p(600,0,1800),p(600,800,1800)],pump:true,item:'water'}]});
@@ -473,6 +600,7 @@ test('上升直段插泵后保留两侧弯头，泵沿竖直轴朝上', () => {
   assert.ok(ports.rotQ(pumps[0].objects[0].transform.rotation,p(1,0)).z>0.99);
   assert.equal(pipes.length,2);
   assert.ok(pipes.every(e=>e.objects[0].properties.mSplineData.values.length===4));
+  for (const pipe of pipes) checkPipeData(pipe);
   assert.deepEqual(ports.connectionIssues([...pipes,...pumps].flatMap(e=>e.objects)),[]);
 });
 
@@ -481,20 +609,29 @@ test('共线但分离的线段不冲突，航道不足时禁止压到相同高�
   assert.throws(() => assignLayers([1,2,3].map(() => ({horiz:[p(0,0),p(800,0)]})), {base:3500,maxZ:4000,gap:400}), /高度/);
 });
 
-test('水平和竖直管道直角均保持至少 150 cm 曲率半径，短腿须改道', () => {
+test('水平和竖直管道直角均保持至少 200 cm 曲率半径，短腿须改道', () => {
   for (const end of [p(800,800),p(800,0,800)]) {
     const nodes = pipePath([p(0,0),p(800,0),end]);
     const radius = splineMinRadius(nodes);
-    assert.ok(radius >= 150 && radius < 210, String(radius));
+    assert.ok(radius >= 200 && radius < 220, String(radius));
     assert.deepEqual(nodes.at(-1).p, end);
   }
   assert.throws(() => pipePath([p(0,0),p(90,0),p(90,800)]), /半径/);
+  assert.throws(() => pipePath([p(0,0),p(800,0),p(800,450),p(1600,450)]), /半径/);
   assert.throws(() => pipePath([p(0,0),p(800,0),p(0,0)]), /折返/);
 });
+
+function checkPipeData(pipe) {
+  const {mSplineData,mSnappedPassthroughs}=pipe.objects[0].properties;
+  assert.deepEqual(mSnappedPassthroughs.values,[{levelName:'',pathName:''},{levelName:'',pathName:''}]);
+  assert.equal(mSplineData.structTag.binarySize,294*mSplineData.values.length);
+}
 
 test('长管靠近切段上限时，水平转竖直和竖直转水平仍为完整圆角', () => {
   let n=0;
   const result=addPipes(schema,{serial:()=>++n,links:[{points:[p(0,0),p(4980,0),p(4980,0,5200),p(4980,800,5200)],item:'water'}]});
+  assert.ok(result.pipes.length>=3);
+  for (const pipe of result.pipes) checkPipeData(pipe);
   const pieces=result.pipes.map(e=>e.objects[0].properties.mSplineData.values);
   const bends=pieces.flatMap(xs=>xs.slice(1).filter((x,i)=>{
     const a=xs[i].properties.LeaveTangent.value,b=x.properties.ArriveTangent.value;

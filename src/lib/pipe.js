@@ -5,6 +5,7 @@
 // 超过单根上限（实测 5600 cm）时按段切开，段间首尾相接。
 import fs from 'node:fs';
 import { cloneSample } from './blueprint.js';
+import { setV46Spline } from './version-normalize.js';
 import { connect, splinePath, splitSpline } from './belt.js';
 
 const SAMPLE = (() => {
@@ -25,8 +26,10 @@ const SAMPLE = (() => {
   return s;
 })();
 const MAX_PIPE = 5000;
-export const PIPE_RADIUS = 180;
-export const PIPE_MIN_R = 150;
+// 1.65 倍切线的 Hermite 圆角最小曲率半径约为标称值的 98.84%。
+export const PIPE_RADIUS = 210;
+export const PIPE_MIN_R = 200;
+export const PUMP_RISE = 2*(PIPE_RADIUS+60);
 const START = 'PipelineConnection0';
 const END = 'PipelineConnection1';
 
@@ -138,7 +141,7 @@ export function addPipes(schema, { links, serial }) {
     const runs = [points];
     let mid;
     if (link.pump) {
-      const i = points.findIndex((b,i) => i && b.z - points[i-1].z >= 2*(PIPE_RADIUS+60) &&
+      const i = points.findIndex((b,i) => i && b.z - points[i-1].z >= PUMP_RISE &&
         Math.hypot(b.x-points[i-1].x,b.y-points[i-1].y) < 0.01);
       if (i < 0) { problems.push(`${link.item}: 缺少可装泵的上升直段`); continue; }
       mid = { ...points[i], z:(points[i-1].z+points[i].z)/2 };
@@ -289,18 +292,7 @@ function buildPipe(schema, { path, serial, item }) {
   const { objects, instanceName, className } = cloneSample(SAMPLE, { serial, position: origin });
   const actor = objects[0];
   paint(actor, item);
-  const tpl = actor.properties.mSplineData.values[0];
-  actor.properties.mSplineData.values = path.map((node) => {
-    const p = structuredClone(tpl);
-    p.properties.Location.value = { x: node.p.x - origin.x, y: node.p.y - origin.y, z: node.p.z - origin.z };
-    p.properties.LeaveTangent.value = node.leave;
-    p.properties.ArriveTangent.value = node.arrive;
-    return p;
-  });
-  // 穿孔表要和样条点一一对应（本阶段不用穿孔件，全部留空）
-  if (actor.properties.mSnappedPassthroughs) {
-    actor.properties.mSnappedPassthroughs.values = path.map(() => ({ levelName: '', pathName: '' }));
-  }
+  setV46Spline(actor, path);
   return {
     objects,
     instanceName,

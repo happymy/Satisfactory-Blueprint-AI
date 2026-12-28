@@ -4,7 +4,56 @@ import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { beltNets } from '../src/lib/prune-empty-nets.js';
-import { write } from '../src/lib/blueprint.js';
+import { assemble, write } from '../src/lib/blueprint.js';
+import { addBelts } from '../src/lib/belt.js';
+import { addPipes } from '../src/lib/pipe.js';
+
+test('v46 弯管和弯带回读：样条字节数随点数变化，穿孔槽只对应两端', () => {
+  const read=ext=>new Uint8Array(fs.readFileSync(`blueprints/satble test2/6 精炼厂 x3 L4 G2.${ext}`)).buffer;
+  const real=Parser.ParseBlueprintFiles('sample',read('sbp'),read('sbpcfg'),{throwErrors:true});
+  const ref=real.objects.find(o=>o.properties?.mSnappedPassthroughs && o.properties.mSplineData?.values.length===5);
+  assert.equal(ref.properties.mSplineData.structTag.binarySize,1470);
+  const schema=JSON.parse(fs.readFileSync('src/data/schema.json','utf8'));
+  const game=JSON.parse(fs.readFileSync('src/data/game.json','utf8'));
+  let n=0;
+  const serial=()=>++n;
+  const points=[{x:0,y:0,z:0},{x:800,y:0,z:0},{x:800,y:800,z:0}];
+  const {belts}=addBelts(schema,game,{serial,links:[{points,flow:1200}]});
+  const {pipes}=addPipes(schema,{serial,links:[{points:[...points,{x:800,y:800,z:800}],item:'water'}]});
+  const {sbp,cfg}=write(assemble(schema,game,[...belts,...pipes]));
+  const back=Parser.ParseBlueprintFiles('test',sbp.buffer,cfg.buffer,{throwErrors:true});
+  const [belt,pipe]=back.objects.filter(o=>o.properties?.mSplineData).map(o=>o.properties);
+  assert.equal(back.header.saveVersion,real.header.saveVersion);
+  assert.deepEqual([belt,pipe].map(o=>o.mSplineData.values.length),[4,6]);
+  assert.deepEqual([belt,pipe].map(o=>o.mSplineData.structTag.binarySize),[1176,1764]);
+  assert.deepEqual(pipe.mSnappedPassthroughs.values,ref.properties.mSnappedPassthroughs.values);
+});
+
+test('三张游戏验证小样回读：水平单弯、两层铁锭中继与带泵跨层水管', () => {
+  fs.mkdirSync('tmp',{recursive:true});
+  const dir=fs.mkdtempSync('tmp/sample-test-'), name=dir.slice(4);
+  const base=`tmp/gen/${name}`;
+  const read=(kind,ext)=>new Uint8Array(fs.readFileSync(`${base}-${kind}.${ext}`)).buffer;
+  const load=kind=>Parser.ParseBlueprintFiles(kind,read(kind,'sbp'),read(kind,'sbpcfg'),{throwErrors:true}).objects;
+  try {
+    const run=spawnSync(process.execPath,['scripts/gen-routing-samples.mjs',name],{encoding:'utf8'});
+    assert.equal(run.status,0,run.stdout+run.stderr);
+    const bend=load('bend').filter(o=>o.properties?.mSplineData);
+    assert.equal(bend.length,1);
+    assert.equal(bend[0].properties.mSplineData.values.length,4);
+    const solid=load('solid'),water=load('water');
+    for (const objects of [solid,water]) {
+      assert.equal(objects.filter(o=>o.properties?.mCurrentRecipe).length,2);
+      assert.equal(new Set(objects.filter(o=>o.typePath.includes('/Foundation/')).map(o=>o.transform.translation.z)).size,2);
+    }
+    assert.equal(solid.filter(o=>o.properties?.mTopTransform).length,4);
+    assert.equal(water.filter(o=>o.transform&&/Build_PipelinePump/.test(o.typePath)).length,1);
+    assert.ok(water.some(o=>o.instanceName.endsWith('.PowerInput') && o.properties?.mWires?.values.length===1));
+  } finally {
+    for (const kind of ['bend','solid','water']) for (const ext of ['sbp','sbpcfg']) fs.rmSync(`${base}-${kind}.${ext}`,{force:true});
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+});
 
 const csv = `export
 Item,Items,Recipe,Machine
@@ -70,6 +119,18 @@ test('真实布局：五联接三联冶炼器，铀和钚共用核电机型', as
       const {objects}=Parser.ParseBlueprintFiles('test',read('sbp'),read('sbpcfg'),{throwErrors:true});
       const buses=beltNets(objects).filter(n=>n.mports.some(m=>m.host.typePath.endsWith('.Build_SmelterMk1_C')));
       assert.deepEqual(buses.map(n=>n.mports.map(m=>m.name)).sort(),[Array(8).fill('Input0'),Array(8).fill('Output2')]);
+    });
+    await t.test('新增组内带的样条长度被篡改时拒绝通过',()=>{
+      const read=ext=>new Uint8Array(fs.readFileSync(`${base}-wired.${ext}`)).buffer;
+      const bp=Parser.ParseBlueprintFiles('test',read('sbp'),read('sbpcfg'),{throwErrors:true});
+      const belt=bp.objects.find(o=>o.instanceName.endsWith('Build_ConveyorBeltMk6_C_800000'));
+      belt.properties.mSplineData.structTag.binarySize=294;
+      const {sbp,cfg}=write(bp);
+      fs.writeFileSync(`${dir}/bad-size.sbp`,sbp);
+      fs.writeFileSync(`${dir}/bad-size.sbpcfg`,cfg);
+      const result=run('check-wire',`${dir}/bad-size.sbp`,`${base}.sbp`,`tmp/${name}-layout.json`);
+      assert.equal(result.status,1);
+      assert.match(result.stderr,/样条字节/);
     });
     await t.test('交换组内带两端且保持互指，组内审计和跨组生成均应拒绝反接',()=>{
       const read=ext=>new Uint8Array(fs.readFileSync(`${base}-wired.${ext}`)).buffer;

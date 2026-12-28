@@ -9,6 +9,33 @@
 // 实测：精炼厂C（v60，77 对象）规范化后写入/回读一致，5 个样条的点数全部保留。
 // 局限：只验证过「带这条蓝图的属性种类」。遇到新属性形态需扩充本文件并重测。
 
+// v46 精炼厂样本：5 个完整点占 1470 字节。带子骨架的 values 在提取时已清空。
+const V46_POINT_BYTES = 1470 / 5;
+
+export function setV46Spline(actor, path, template = actor.properties.mSplineData.values[0]) {
+  const {translation:origin} = actor.transform;
+  const data = actor.properties.mSplineData;
+  data.values = path.map(({p,arrive,leave}) => {
+    const point = structuredClone(template);
+    point.properties.Location.value = {x:p.x-origin.x, y:p.y-origin.y, z:p.z-origin.z};
+    point.properties.ArriveTangent.value = arrive;
+    point.properties.LeaveTangent.value = leave;
+    return point;
+  });
+  data.structTag.binarySize = data.values.length * V46_POINT_BYTES;
+}
+
+export function v46SplineIssue(actor) {
+  const data = actor.properties?.mSplineData;
+  if (!(data?.values?.length >= 2) || data.structTag?.binarySize !== data.values.length * V46_POINT_BYTES)
+    return '样条字节数或点数异常';
+  if (/Build_Pipeline/.test(actor.typePath)) {
+    const slots = actor.properties.mSnappedPassthroughs?.values;
+    if (slots?.length !== 2 || slots.some(s => s?.levelName !== '' || s?.pathName !== ''))
+      return '新增管道应有两个空穿孔槽';
+  }
+}
+
 /** 从一个 v46 真实蓝图解析结果里提取各类外壳模板。传 Parser 读出来的对象数组。 */
 export function makeNormalizer(schema, v46Objects) {
   const skMachine = Object.values(schema.machines).find((m) =>
