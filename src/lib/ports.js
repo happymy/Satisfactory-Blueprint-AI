@@ -28,7 +28,7 @@ const IGNORE = /Inventory|Power|Wire|Holo|Indicator|Text|Mesh/i;
 
 // 管件（泵 / 十字交汇）会被存成 Y-180 甚至带俯仰的四元数，只取 yaw 会把端口位置算反
 // （z、w 都是浮点尘埃时 atan2 还会在 0 和 π 之间乱跳）。端口偏移一律走完整四元数。
-const rotQ = (q, v) => {
+export const rotQ = (q, v) => {
   const x = q?.x ?? 0;
   const y = q?.y ?? 0;
   const z = q?.z ?? 0;
@@ -62,6 +62,20 @@ function port(name, host, localOffset, kind, dir) {
 const rotateVec = (host, v) => rotQ(host.transform.rotation, v);
 const isFree = (comp) => !comp?.properties?.mConnectedComponent?.value?.pathName;
 
+export function connectionIssues(objects) {
+  const byName = new Map(objects.map(o => [o.instanceName, o]));
+  const issues = [];
+  if (byName.size !== objects.length) issues.push('存在重复对象名');
+  for (const o of objects) {
+    const target = o.properties?.mConnectedComponent?.value?.pathName;
+    if (!target) continue;
+    const other = byName.get(target);
+    if (other === o || other?.properties?.mConnectedComponent?.value?.pathName !== o.instanceName)
+      issues.push(`连接未互指 ${o.instanceName} → ${target}`);
+  }
+  return issues;
+}
+
 /**
  * 一个分块能对外接的口。返回：
  *   solidIn / solidOut  —— 固体带子口
@@ -69,7 +83,7 @@ const isFree = (comp) => !comp?.properties?.mConnectedComponent?.value?.pathName
  *   fluidAny            —— 查不出进出的管网口（模板里的整张管网混在一起时）
  * 按"离块中心多远"排序，优先取靠边的（走线短）。
  */
-export function collectPorts(entry) {
+export function collectPorts(entry, { branches = false } = {}) {
   const out = { solidIn: [], solidOut: [], fluidIn: [], fluidOut: [], fluidAny: [] };
   const byHead = new Map();
   for (const o of entry.objects) {
@@ -100,8 +114,8 @@ export function collectPorts(entry) {
         if (FLUID_HINT.test(name0)) continue; // 液体口统一由 pipeNetworks() 按管网分组给出（这里再来一份会重复）
         const dir = /^(Output|OutPut)/i.test(name0) ? 'out' : 'in';
         // 分流器只认 Input1、合流器只认 Output1：其余是块内备用支线，不能当外接口
-        if (/Splitter/.test(cls) && name0 !== 'Input1') continue;
-        if (/Merger/.test(cls) && name0 !== 'Output1') continue;
+        if (!branches && /Splitter/.test(cls) && name0 !== 'Input1') continue;
+        if (!branches && /Merger/.test(cls) && name0 !== 'Output1') continue;
         if (!SOLID_HINT.test(name0)) continue;
         const p = port(name0, host, off, 'solid', dir);
         if (!p) continue;
@@ -185,6 +199,16 @@ export function pipeNets(objects) {
   }
   for (const list of byHost.values()) for (let i = 1; i < list.length; i++) link(list[0].instanceName, list[i].instanceName);
 
+  // 量子编码站的唯一一对口叫 PipeInput1 / PipeOutput1；按同机同侧的次序取物料。
+  const side = m => /^PipeOutput/i.test(short(m.instanceName)) ? 'out' : 'in';
+  const number = m => Number(short(m.instanceName).match(/\d+$/)?.[0] ?? 0);
+  const slots = new Map();
+  for (const m of comps.filter(c=>c.typePath.endsWith('FGPipeConnectionFactory'))) {
+    const key = `${m.parentEntityName}:${side(m)}`;
+    if (!slots.has(key)) slots.set(key,[]);
+    slots.get(key).push(m);
+  }
+  for (const list of slots.values()) list.sort((a,b)=>number(a)-number(b));
   const seen = new Set();
   const nets = [];
   for (const start of comps) {
@@ -203,10 +227,8 @@ export function pipeNets(objects) {
     const dirs = new Set();
     let index = 0;
     for (const m of mains) {
-      const name = short(m.instanceName);
-      dirs.add(/^PipeOutput/i.test(name) ? 'out' : 'in');
-      const digits = name.match(/(\d+)$/);
-      if (digits) index = Math.max(index, Number(digits[1]));
+      dirs.add(side(m));
+      index = Math.max(index,slots.get(`${m.parentEntityName}:${side(m)}`).indexOf(m));
     }
     nets.push({ dir: dirs.size === 1 ? [...dirs][0] : 'either', index, comps: group });
   }
