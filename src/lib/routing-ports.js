@@ -1,0 +1,119 @@
+import { collectPorts, pipeNets } from './ports.js';
+import { beltNets } from './prune-empty-nets.js';
+import { FLUIDS } from './layout-redo.js';
+import { primaryLinks } from './material-flow.js';
+import { nwSeKey } from './layer-assign.js';
+
+export const portId = p => `${p.host.instanceName}.${p.name}`;
+export const busKey = e => [e.item, e.runGroup ?? 0, e.layer, e.slug === 'particle-accelerator' ? e.row : ''].join('|');
+const lineKey = (entry,bus,material) => `${busKey(entry)}:${bus}:${material}`;
+
+// 每条组内总线必须恰好对应一张实物网。互指正确仍可能漏掉整段，或把两种物料串在一起。
+export function wiredPorts(entries, objects, game) {
+  const byName = new Map(objects.map(o => [o.instanceName,o]));
+  const network = new Map(), byBus = new Map(), byNet = new Map(), fluids = new Map();
+  for (const net of [...beltNets(objects), ...pipeNets(objects)]) {
+    for (const c of net.comps) network.set(c,net);
+  }
+  function check(entry, net, bus, fluid, material) {
+    const key = lineKey(entry,bus,material);
+    const actual = network.get(net.comps[0]);
+    if (byBus.has(key) && byBus.get(key) !== actual) throw new Error(`${key} 组内总线未连通（g${entry.group}）`);
+    if (byNet.has(actual) && byNet.get(actual) !== key) throw new Error(`${key} 与 ${byNet.get(actual)} 混接`);
+    byBus.set(key,actual);
+    byNet.set(actual,key);
+    if (fluid) for (const c of net.comps) fluids.set(c.instanceName,material);
+  }
+  const ports = entries.filter(e => e.slug !== 'nuclear-power-plant').flatMap(e => blockPorts(e,byName,game,check));
+  return {ports,fluids};
+}
+
+export function crossRequests(flow, entries, objects, game, allLayers) {
+  const {ports} = wiredPorts(entries,objects,game);
+  const select = (entry,bus,link) => ports.filter(p => busKey(p.entry) === busKey(entry) &&
+    p.material === link.item && p.bus === bus && p.fluid === link.fluid && (p.fluid || p.dir === bus))
+    .sort((a,b) => bus === 'out' ? b.pos.x-a.pos.x : a.pos.x-b.pos.x);
+  return primaryLinks(flow).filter(l => (allLayers || l.sameLayer) &&
+    ![l.from,l.to].some(e => e.slug === 'nuclear-power-plant'))
+    .sort((a,b) => {
+      const [ay,ax] = nwSeKey(a.from), [by,bx] = nwSeKey(b.from);
+      return ay-by || ax-bx;
+    }).map(l => ({item:l.item,fluid:l.fluid,pump:l.byproduct,
+      from:select(l.from,'out',l),to:select(l.to,'in',l)}));
+}
+
+// 每块单独追踪，避免跨块串联后把不同机器的自由口误当成同一端。
+export function blockPorts(entry, byName, game, checkNet) {
+  const objects = entry.objects.map(n => byName.get(n)).filter(Boolean);
+  const path = objects.find(o => o.properties?.mCurrentRecipe)?.properties.mCurrentRecipe.value.pathName;
+  const recipe = Object.values(game.recipes).find(r => r.path === path);
+  const free = collectPorts({ bounds: entry.bounds, objects }, { branches: true });
+  const ports = new Map(Object.values(free).flat().map(p => [portId(p), p]));
+  const result = [];
+  function add(net, bus, fluid, index) {
+    const material = Object.keys(recipe?.[bus] ?? {}).filter(item => FLUIDS.has(item) === fluid)[index];
+    if (!material && recipe) return;
+    checkNet?.(entry,net,bus,fluid,material ?? entry.item);
+    for (const c of net.comps) {
+      const p = ports.get(c.instanceName);
+      if (!p || !/Build_(ConveyorAttachment|ConveyorBelt|Pipeline)/.test(p.host.typePath)) continue;
+      if (!p.facing || (!p.facing.x && !p.facing.y)) continue;
+      result.push({ ...p, entry, bus, fluid, material: material ?? entry.item, netId:net.comps[0].instanceName });
+    }
+  }
+  const belts = beltNets(objects);
+  const ordinal = m => Number(m.name.match(/\d+$/)?.[0] ?? 0);
+  const inputs = [...new Set(belts.flatMap(n=>n.mports).filter(m=>/^input/i.test(m.name)).map(ordinal))].sort((a,b)=>a-b);
+  for (const net of belts) {
+    const m = net.mports[0];
+    if (!m && recipe) continue;
+    const bus = m ? (/^Output/i.test(m.name) ? 'out' : 'in') :
+      (net.comps.some(c => /Merger/.test(c.parentEntityName)) ? 'out' : 'in');
+    add(net, bus, false, bus === 'in' && m ? inputs.indexOf(ordinal(m)) : 0);
+  }
+  for (const net of pipeNets(objects)) {
+    const mains = net.comps.filter(c => c.typePath.endsWith('FGPipeConnectionFactory'));
+    if (!mains.length || net.dir === 'either') continue;
+    const ambiguous = mains.every(c => !/\.Pipe(Input|Output)/i.test(c.instanceName));
+    const outOnly = ambiguous && !Object.keys(recipe?.in ?? {}).some(k => FLUIDS.has(k));
+    add(net, outOnly ? 'out' : net.dir, true, net.index);
+  }
+  return result;
+}
+
+export function adjacentLinks(entries, byName, game) {
+  const groups = new Map(), links = [], used = new Set();
+  for (const entry of entries) {
+    if (entry.slug === 'nuclear-power-plant') continue;
+    for (const p of blockPorts(entry,byName,game)) {
+      const key = lineKey(entry,p.bus,p.material);
+      if (!groups.has(key)) groups.set(key,new Map());
+      const nets = groups.get(key);
+      if (!nets.has(p.netId)) nets.set(p.netId,[]);
+      nets.get(p.netId).push(p);
+    }
+  }
+  const end = port => ({ port, entry: port.entry, group: port.entry.group, item: port.entry.item });
+  const west = ports => Math.min(...ports.map(p=>p.pos.x));
+  for (const nets of groups.values()) {
+    const blocks = [...nets.values()].sort((a,b)=>west(a)-west(b));
+    for (let i = 1; i < blocks.length; i++) {
+      const left = blocks[i-1], right = blocks[i];
+      let best;
+      for (const a of left) for (const b of right) {
+        if (a.facing.x !== 1 || b.facing.x !== -1 || (!a.fluid && a.dir === b.dir)) continue;
+        if (used.has(portId(a)) || used.has(portId(b))) continue;
+        const dist = Math.hypot(a.pos.x-b.pos.x, a.pos.y-b.pos.y, a.pos.z-b.pos.z);
+        if (!best || dist < best.dist) best = {a,b,dist};
+      }
+      if (best) {
+        const {a,b} = best;
+        used.add(portId(a)); used.add(portId(b));
+        const [from,to] = a.fluid || a.dir === 'out' ? [a,b] : [b,a];
+        links.push({ from: end(from), to: end(to), bus: a.bus, item: a.entry.item,
+          kind: a.fluid ? 'fluid' : 'solid', fluid: a.fluid ? a.material : null });
+      }
+    }
+  }
+  return links;
+}

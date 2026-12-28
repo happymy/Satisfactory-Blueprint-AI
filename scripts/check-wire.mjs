@@ -5,8 +5,8 @@
 import fs from 'node:fs';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { FLUID_COLOR } from '../src/lib/paint-fluids.js';
-import { pipeNets } from '../src/lib/ports.js';
-import { FLUIDS } from '../src/lib/layout-redo.js';
+import { connectionIssues } from '../src/lib/ports.js';
+import { wiredPorts } from '../src/lib/routing-ports.js';
 
 const toAB = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const [wiredArg, baseArg, layoutArg, wiredCfgArg, baseCfgArg] = process.argv.slice(2);
@@ -25,6 +25,7 @@ const bn = new Set(base.objects.map((o) => o.instanceName));
 const hostEntry = new Map(); for (const e of layout.entries) for (const n of e.objects) hostEntry.set(n, e);
 const hostByInst = new Map(wired.objects.map((o) => [o.instanceName, o]));
 const problems = [];
+problems.push(...connectionIssues(wired.objects).slice(0, 5));
 const report = (name, n, bad = 0) => { console.log(`${name}: ${n}`); if (n > bad) problems.push(`${name}=${n}`); };
 
 // 收集新增物流件及其连的块/端口/设备类型/颜色
@@ -160,24 +161,12 @@ report('7 lift端口方向非90', badLiftYaw);
 // 8. 液体管染色与所接管网物料一致（防"口名数字≠配方液体索引"回退硬配导致串色，如 fuel 两路都染原油）。
 //    对每个组的管网按 pipeNets 判方向+物料，给每个管口组件标注正确物料；再核对每条新增管的实际颜色。
 const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
-const compFluid = new Map(); // 管口组件 instanceName → 正确物料 slug
-for (const e of layout.entries) {
-  const objs = e.objects.map((n) => hostByInst.get(n)).filter(Boolean);
-  const r = Object.values(game.recipes).find((x) => x.out?.[e.item] !== undefined);
-  const inF = Object.keys(r?.in ?? {}).filter((x) => FLUIDS.has(x));
-  const outF = Object.keys(r?.out ?? {}).filter((x) => FLUIDS.has(x));
-  for (const net of pipeNets(objs)) {
-    const mains = net.comps.filter((c) => (c.typePath ?? '').endsWith('FGPipeConnectionFactory'));
-    if (!mains.length) continue;
-    const named = mains.some((c) => /PipeInput|PipeOutput/i.test(c.instanceName.split('.').pop() ?? ''));
-    let dir = net.dir;
-    if (!named && inF.length === 0 && outF.length > 0) dir = 'out';
-    else if (!named && outF.length === 0 && inF.length > 0) dir = 'in';
-    const side = dir === 'out' ? outF : inF;
-    const fluid = side[net.index ?? 0]; // 与 gen-wire 一致：取不到就跳过（不回退 side[0]）
-    if (!fluid) continue;
-    for (const c of net.comps) compFluid.set(c.instanceName, fluid);
-  }
+let compFluid;
+try {
+  compFluid = wiredPorts(layout.entries,wired.objects,game).fluids;
+} catch (error) {
+  console.error('组内总线自检失败:',error.message);
+  process.exit(1);
 }
 // 颜色 → 可能的物料集合（同色多物料如 turbofuel/liquid-turbofuel 都算合法）
 const colorToFluids = new Map();

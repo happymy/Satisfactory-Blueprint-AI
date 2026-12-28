@@ -9,6 +9,7 @@ import { FLUIDS } from '../src/lib/layout-redo.js';
 import { addBelts } from '../src/lib/belt.js';
 import { addPipes } from '../src/lib/pipe.js';
 import { assemble, write } from '../src/lib/blueprint.js';
+import { adjacentLinks } from '../src/lib/routing-ports.js';
 
 const toAB = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const argOf = (name, fallback = null) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
@@ -177,6 +178,7 @@ const makeEntity = (actor, allObjects) => ({
  * @returns {object[]} links: {from:{entry,port,group,item,runGroup,row,slug}, to:{...}, kind:'solid'|'fluid', item}
  */
 export function findGroupLinks(entries, portsByGroup = null, objByName = null) {
+  if (!portsByGroup && objByName && !entries.some(e => isMultiBase(e, objByName))) return adjacentLinks(entries, objByName, GAME);
   const links = [];
   // 实际模式：用 allBlockPorts（按设备类型 + 东西方向配对）。测试模式：portsByGroup（fake 端口）
   const useBlockPorts = !portsByGroup && objByName;
