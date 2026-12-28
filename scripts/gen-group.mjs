@@ -574,11 +574,11 @@ fs.writeFileSync(out, sbp); fs.writeFileSync(out.replace(/\.sbp$/, '.sbpcfg'), c
 if (process.argv.includes('--dump')) {
   // 机器归属映射：供步骤2组内布线用。每台机器 → {组, 产品, 层, 机器slug, 朝向}
   const machineMap = [];
-  for (const g of placed) for (const m of g.machineEntities) {
+  for (const [group, g] of placed.entries()) for (const m of g.machineEntities) {
     const o = m.objects.find((x) => x.properties?.mPendingPotential);
     if (!o) continue;
     const t = o.transform.translation;
-    machineMap.push({ instance: o.instanceName, group: g.groupIndex, item: g.step.item, layer: g.layerIdx, slug: m.slug,
+    machineMap.push({ instance: o.instanceName, group, item: g.step.item, layer: g.layerIdx, slug: m.slug,
       pos: { x: t.x, y: t.y, z: t.z }, yaw: Math.round(Math.atan2(2 * ((o.transform.rotation?.w ?? 1) * (o.transform.rotation?.z ?? 0)), 1 - 2 * ((o.transform.rotation?.z ?? 0) ** 2)) * 180 / Math.PI) });
   }
   // entries：每组一个完整 entry（对象 instanceName 列表 + bounds），供 gen-wire 用 collectPorts 找块对外自由端口。

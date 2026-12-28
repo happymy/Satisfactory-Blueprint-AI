@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { buildMaterialFlow } from '../src/lib/material-flow.js';
 import { routeSpace } from '../src/lib/layer-assign.js';
-import { crossRequests } from '../src/lib/routing-ports.js';
+import { checkLayoutMap, crossRequests } from '../src/lib/routing-ports.js';
 import { auditProduct, auditSpace } from '../src/lib/cross-audit.js';
 import { auditPower } from '../src/lib/power.js';
 
@@ -25,6 +25,7 @@ const problems = [];
 const report = (name, n, bad = 0) => { console.log(`${name}: ${n}`); if (n > bad) problems.push(`${name}=${n}`); };
 
 const bn = new Set(wired.objects.map((o) => o.instanceName));
+checkLayoutMap(layout,wired.objects,game);
 const { flow, problems: flowProblems } = buildMaterialFlow(fs.readFileSync(csvArg, 'utf8'), game, layout.entries, wired.objects);
 problems.push(...flowProblems);
 const requests = crossRequests(flow, layout.entries, wired.objects, game, allLayers);

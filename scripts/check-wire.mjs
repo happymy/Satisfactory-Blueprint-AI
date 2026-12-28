@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { FLUID_COLOR } from '../src/lib/paint-fluids.js';
 import { connectionIssues } from '../src/lib/ports.js';
-import { wiredPorts } from '../src/lib/routing-ports.js';
+import { checkLayoutMap, wiredPorts } from '../src/lib/routing-ports.js';
 
 const toAB = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const [wiredArg, baseArg, layoutArg, wiredCfgArg, baseCfgArg] = process.argv.slice(2);
@@ -22,7 +22,15 @@ const wired = Parser.ParseBlueprintFiles('v', toAB(fs.readFileSync(wiredArg)), t
 const base = Parser.ParseBlueprintFiles('v', toAB(fs.readFileSync(baseArg)), toAB(fs.readFileSync(cfgOf(baseArg, baseCfgArg))), { throwErrors: true });
 const layout = JSON.parse(fs.readFileSync(layoutArg, 'utf8'));
 const bn = new Set(base.objects.map((o) => o.instanceName));
-const hostEntry = new Map(); for (const e of layout.entries) for (const n of e.objects) hostEntry.set(n, e);
+const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
+let hostEntry;
+try {
+  hostEntry = checkLayoutMap(layout,base.objects,game);
+  checkLayoutMap(layout,wired.objects,game);
+} catch (error) {
+  console.error('布局核对失败:',error.message);
+  process.exit(1);
+}
 const hostByInst = new Map(wired.objects.map((o) => [o.instanceName, o]));
 const problems = [];
 problems.push(...connectionIssues(wired.objects).slice(0, 5));
@@ -160,7 +168,6 @@ report('7 lift端口方向非90', badLiftYaw);
 
 // 8. 液体管染色与所接管网物料一致（防"口名数字≠配方液体索引"回退硬配导致串色，如 fuel 两路都染原油）。
 //    对每个组的管网按 pipeNets 判方向+物料，给每个管口组件标注正确物料；再核对每条新增管的实际颜色。
-const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
 let compFluid;
 try {
   compFluid = wiredPorts(layout.entries,wired.objects,game).fluids;

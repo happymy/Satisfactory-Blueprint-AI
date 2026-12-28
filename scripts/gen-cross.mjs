@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { auditAndCopy, outputName } from './blueprint-output.mjs';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { buildMaterialFlow } from '../src/lib/material-flow.js';
-import { crossRequests, portId } from '../src/lib/routing-ports.js';
+import { checkLayoutMap, crossRequests, portId } from '../src/lib/routing-ports.js';
 import { connectionIssues } from '../src/lib/ports.js';
 import { planRoutes } from '../src/lib/layer-assign.js';
 import { addBelts } from '../src/lib/belt.js';
@@ -29,6 +29,7 @@ function generate() {
   const csv = argOf('csv','demo/factoriolab_list 核电优化配方.csv');
   const layout = json(layoutPath), game = json('src/data/game.json'), schema = json('src/data/schema.json');
   const {objects} = Parser.ParseBlueprintFiles('v',ab(input),ab(input.replace(/\.sbp$/i,'.sbpcfg')),{throwErrors:true});
+  checkLayoutMap(layout,objects,game);
   const {flow,problems} = buildMaterialFlow(fs.readFileSync(csv,'utf8'),game,layout.entries,objects);
   problems.push(...connectionIssues(objects));
   if (problems.length) throw new Error(problems.slice(0,5).join('；'));

@@ -9,7 +9,7 @@ import { FLUIDS } from '../src/lib/layout-redo.js';
 import { addBelts } from '../src/lib/belt.js';
 import { addPipes } from '../src/lib/pipe.js';
 import { assemble, write } from '../src/lib/blueprint.js';
-import { adjacentLinks } from '../src/lib/routing-ports.js';
+import { adjacentLinks, checkLayoutMap } from '../src/lib/routing-ports.js';
 
 const toAB = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const argOf = (name, fallback = null) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
@@ -465,6 +465,7 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) {
   const bp = Parser.ParseBlueprintFiles('v', toAB(fs.readFileSync(sbpArg)), toAB(fs.readFileSync(cfgArg)), { throwErrors: true });
   const layout = JSON.parse(fs.readFileSync(layoutPath, 'utf8'));
   const allObjects = bp.objects;
+  checkLayoutMap(layout,allObjects,GAME);
   const byName = new Map(allObjects.map((o) => [o.instanceName, o]));
   // 建每个 actor 的组件列表（allBlockPorts 用）
   for (const o of allObjects) {

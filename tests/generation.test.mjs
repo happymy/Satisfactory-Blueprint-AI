@@ -25,6 +25,35 @@ test('真实布局：五联接三联冶炼器，铀和钚共用核电机型', as
     assert.equal(layout.status,0,layout.stdout+layout.stderr);
     const wire=run('gen-wire',`${base}.sbp`,'--name',name,'--dir',dir);
     assert.equal(wire.status,0,wire.stdout+wire.stderr);
+    const dump=JSON.parse(fs.readFileSync(`tmp/${name}-layout.json`,'utf8'));
+    await t.test('每台机器都能按导出的组号找到所属布局块',()=>{
+      assert.ok(dump.machines.length>0);
+      for (const m of dump.machines) assert.ok(dump.entries[m.group]?.objects.includes(m.instance),m.instance);
+    });
+    const checkWire=data=>{
+      const path=`${dir}/check-layout.json`;
+      fs.writeFileSync(path,JSON.stringify(data));
+      return run('check-wire',`${base}-wired.sbp`,`${base}.sbp`,path);
+    };
+    await t.test('空布局不能让真实机器绕过组内审计',()=>{
+      const result=checkWire({...dump,entries:[],machines:[]});
+      assert.equal(result.status,1,result.stdout+result.stderr);
+      assert.match(result.stderr,/布局/);
+    });
+    await t.test('漏掉一个核电块或重复归属一台机器也要拒绝',()=>{
+      const entries=dump.entries.filter(e=>e.slug!=='nuclear-power-plant');
+      assert.equal(checkWire({...dump,entries}).status,1);
+      const copy=structuredClone(dump);
+      copy.entries[1].objects.push(copy.machines[0].instance);
+      assert.equal(checkWire(copy).status,1);
+    });
+    await t.test('旧布局可由对象还原归属，显式组号错误和缺机器记录要拒绝',()=>{
+      const machines=dump.machines.map(({group,...m})=>m);
+      assert.equal(checkWire({...dump,machines}).status,0);
+      machines[0].group=999;
+      assert.equal(checkWire({...dump,machines}).status,1);
+      assert.equal(checkWire({...dump,machines:machines.slice(1)}).status,1);
+    });
     await t.test('复核脚下缺砖的布局必须返回失败状态',()=>{
       const read=ext=>new Uint8Array(fs.readFileSync(`${dir}/${name}.${ext}`)).buffer;
       const bp=Parser.ParseBlueprintFiles('test',read('sbp'),read('sbpcfg'),{throwErrors:true});

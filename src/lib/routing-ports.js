@@ -8,6 +8,38 @@ export const portId = p => `${p.host.instanceName}.${p.name}`;
 export const busKey = e => [e.item, e.runGroup ?? 0, e.layer, e.slug === 'particle-accelerator' ? e.row : ''].join('|');
 const lineKey = (entry,bus,material) => `${busKey(entry)}:${bus}:${material}`;
 
+export function checkLayoutMap({entries,machines,layers},objects,game) {
+  const owner = new Map(), groups = new Set();
+  const byName = new Map(objects.map(o=>[o.instanceName,o]));
+  for (const e of entries) {
+    if (!Number.isInteger(e.group) || groups.has(e.group)) throw new Error(`布局块编号无效或重复：${e.group}`);
+    groups.add(e.group);
+    for (const name of e.objects) {
+      if (!byName.has(name) || owner.has(name)) throw new Error(`布局对象缺失或重复归属：${name}`);
+      owner.set(name,e);
+    }
+  }
+  const records = new Map(machines.map(m=>[m.instance,m]));
+  const types = new Set(Object.values(game.machines).map(m=>m.buildPath));
+  if (!entries.length || records.size!==machines.length) throw new Error('布局为空或机器记录重复');
+  for (const o of objects) {
+    const name=o.instanceName, e=owner.get(name);
+    if (owner.has(o.parentEntityName) && owner.get(o.parentEntityName)!==e)
+      throw new Error(`布局组件归属不符：${name}`);
+    if (!o.transform || !types.has(o.typePath)) continue;
+    const m=records.get(name), layer=layers[e?.layer];
+    // 旧版没有 machines[].group，可按唯一对象名还原；显式组号必须吻合。
+    if (!e || !m || !layer || (m.group!==undefined && m.group!==e.group) || m.item!==e.item ||
+        m.slug!==e.slug || m.layer!==e.layer || game.machines[e.slug]?.buildPath!==o.typePath ||
+        o.transform.translation.z<layer.base || o.transform.translation.z>=layer.base+layer.h)
+      throw new Error(`布局机器归属不符：${name}`);
+    groups.delete(e.group);
+    records.delete(name);
+  }
+  if (records.size || groups.size) throw new Error('布局存在缺失机器或空块');
+  return owner;
+}
+
 // 每条组内总线必须恰好对应一张实物网。互指正确仍可能漏掉整段，或把两种物料串在一起。
 export function wiredPorts(entries, objects, game) {
   const byName = new Map(objects.map(o => [o.instanceName,o]));
