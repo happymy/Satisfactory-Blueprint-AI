@@ -378,6 +378,14 @@ test('跨层高井按整米错轴接续，上下行均通过实际端口、接�
   }
 });
 
+test('同向水口相隔 450 cm 时改用更长引线，两个弯头均不缩小', () => {
+  const end=y=>({entry:{layer:0,objects:[]},pos:p(0,y,100),facing:p(1,0)});
+  const request={item:'water',fluid:true,from:[end(0)],to:[end(450)]};
+  const [{points}]=routing.planRoutes([request],{layers:[{base:0,h:4000}],machines:[]},{},[]);
+  assert.ok(Math.max(points[1].x,points.at(-2).x)>400);
+  assert.ok(splineMinRadius(pipePath(points))>=280);
+});
+
 test('v46 点数和声明字节未变时仍拒绝缺失或不可写的样条属性', () => {
   const {pipes}=addPipes(schema,{serial:()=>1,links:[{points:[p(0,0),p(800,0)],item:'water'}]});
   for (const key of ['ArriveTangent','LeaveTangent','Location']) {
@@ -589,13 +597,14 @@ test('真实成品审计以实际弯管而非虚拟折点判断机器侵入，�
   const box={instance:'machine',minX:-200,maxX:200,minY:-200,maxY:200,minZ:0,maxZ:800};
   const check=x=>{
     const points=[from.pos,p(x,0,400),p(x,0,1800),p(x,1000,1800)];
-    const {pipes}=addPipes(schema,{serial:()=>1,links:[{points,item:'water'}]});
+    const {pipes,problems}=addPipes(schema,{serial:()=>1,links:[{points,item:'water'}]});
+    assert.deepEqual(problems,[]);
     cross.auditSpace([{intent:{item:'water',fluid:true},from,actors:pipes.map(e=>e.objects[0]),points}],{boxes:[box],occupied:[]});
   };
-  assert.throws(()=>check(300),/机器|建筑/);
-  check(500);
+  assert.throws(()=>check(400),/机器|建筑/);
+  check(600);
   from.entry.objects=[];
-  assert.throws(()=>check(500),/机器|建筑/);
+  assert.throws(()=>check(600),/机器|建筑/);
 });
 
 test('管道折线未相交时，末段仍可能穿过自己的首个圆弧', () => {
@@ -649,13 +658,22 @@ test('共线但分离的线段不冲突，航道不足时禁止压到相同高�
   assert.throws(() => assignLayers([1,2,3].map(() => ({horiz:[p(0,0),p(800,0)]})), {base:3500,maxZ:4000,gap:400}), /高度/);
 });
 
-test('水平和竖直管道直角均保持至少 200 cm 曲率半径，短腿须改道', () => {
-  for (const end of [p(800,800),p(800,0,800)]) {
-    const nodes = pipePath([p(0,0),p(800,0),end]);
-    const radius = splineMinRadius(nodes);
-    assert.ok(radius >= 200 && radius < 220, String(radius));
-    assert.deepEqual(nodes.at(-1).p, end);
+test('水平和竖直管道直角均退让 300 cm，曲率半径至少 280 cm', () => {
+  for (const end of [p(800,800),p(800,0,800),p(800,0,-800)]) {
+    for (const points of [[p(0,0),p(800,0),end],[end,p(800,0),p(0,0)]]) {
+      const nodes = pipePath(points);
+      const radius = splineMinRadius(nodes);
+      assert.ok(radius >= 280 && radius <= 300, String(radius));
+      assert.deepEqual(nodes[points[0]===end?2:1].p,p(500,0));
+      assert.deepEqual(nodes.at(-1).p, points.at(-1));
+    }
   }
+});
+
+test('两弯共享段需要两个圆角和 60 cm 直段，禁止缩弯或原地折返', () => {
+  const path=d=>pipePath([p(0,0),p(800,0),p(800,d),p(1600,d)]);
+  for (const d of [479,480,659]) assert.throws(()=>path(d),/半径/);
+  assert.equal(path(660).length,6);
   assert.throws(() => pipePath([p(0,0),p(90,0),p(90,800)]), /半径/);
   assert.throws(() => pipePath([p(0,0),p(800,0),p(800,450),p(1600,450)]), /半径/);
   assert.throws(() => pipePath([p(0,0),p(800,0),p(0,0)]), /折返/);

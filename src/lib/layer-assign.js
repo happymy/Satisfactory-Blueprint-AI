@@ -2,7 +2,7 @@
 // 每条跨组线先算水平走向（L 形折线），两条线水平交叉 → 冲突 → 分到不同高度层；
 // 不交叉的线共享同一层，层间隔 4 米。这样避免同层内交叉/重叠侵入。
 
-import { PIPE_RADIUS, PUMP_RISE, pipePath } from './pipe.js';
+import { PIPE_RADIUS, PIPE_LEAD, PIPE_BRIDGE, PUMP_RISE, pipePath } from './pipe.js';
 import { rotQ } from './ports.js';
 import { sampleSpline, splinePath } from './belt.js';
 import { TILE } from './foundation.js';
@@ -262,9 +262,9 @@ function shaftPath(start, z, outward, fluid) {
 export function planRoutes(requests, layout, game, objects) {
   const space = routeSpace(layout,game,objects);
   const occupied = [...space.occupied], used = new Set();
-  function lead(req,side) {
+  function* leads(req,side) {
     let heightBlocked=false;
-    const minRise=req.pump && side==='from' ? PUMP_RISE : 2*PIPE_RADIUS+60;
+    const minRise=req.pump && side==='from' ? PUMP_RISE : PIPE_BRIDGE;
     for (const p of req[side]) {
       if (used.has(p)) continue;
       const heights = space.lanes[p.entry.layer].filter(z=>req.fluid ? z-p.pos.z>=minRise :
@@ -272,7 +272,7 @@ export function planRoutes(requests, layout, game, objects) {
       if (!heights.length) { heightBlocked=true; continue; }
       const facing = {x:Math.sign(p.facing?.x ?? 0),y:Math.sign(p.facing?.y ?? 0)};
       if (!facing.x && !facing.y) continue;
-      const minLead = req.fluid ? PIPE_RADIUS + 60 : 200;
+      const minLead = req.fluid ? PIPE_LEAD : 200;
       const maxLead = Math.max(3200,space.maxX-space.minX,space.maxY-space.minY) + 3200;
       const nearby=occupied.filter(b=>b.minZ<=heights.at(-1)+250 && b.maxZ>=p.pos.z-250);
       const start=[];
@@ -290,12 +290,9 @@ export function planRoutes(requests, layout, game, objects) {
           curve=splineSpans(nodes,req.fluid).slice(1,-1);
           if (curve.some(s=>space.boxes.some(b=>intersects(s,b,50)) || nearby.some(b=>clash(s,b)))) return;
         }
-        if (curve) occupied.push(...curve);
         const shaft = segment(q,atZ(q,lanes.at(-1)));
         shaft.fluid = req.fluid;
-        used.add(p);
-        occupied.push(...leads,shaft);
-        return {port:p,q,points,shaft,curve,lanes:req.fluid ? lanes : [...lanes].reverse()};
+        return {port:p,q,points,shaft,curve,reserved:[...leads,shaft,...(curve??[])],lanes:req.fluid ? lanes : [...lanes].reverse()};
       }
       for (let d=Math.ceil(minLead/100)*100; d<=maxLead; d+=100) {
         const q = {x:p.pos.x+facing.x*d,y:p.pos.y+facing.y*d,z:p.pos.z};
@@ -307,16 +304,16 @@ export function planRoutes(requests, layout, game, objects) {
           if (space.boxes.some(b=>intersects(segment(tangent,q),b,50))) continue;
         }
         const direct=tryAxis([p.pos,q],[lead]);
-        if (direct) return direct;
+        if (direct) yield direct;
         start.push({q,lead});
       }
       for (const {q,lead} of start) for (const sign of [-1,1]) {
-        for (let d=req.fluid ? 500 : 200;d<=maxLead;d+=100) {
+        for (let d=req.fluid ? Math.ceil(PIPE_BRIDGE/100)*100 : 200;d<=maxLead;d+=100) {
           const turn={x:q.x-facing.y*sign*d,y:q.y+facing.x*sign*d,z:q.z};
           const sideLead={...segment(q,turn),fluid:req.fluid};
           if (space.boxes.some(b=>intersects(sideLead,b,50)) || nearby.some(b=>clash(sideLead,b))) break;
           const bent=tryAxis([p.pos,q,turn],[lead,sideLead]);
-          if (bent) return bent;
+          if (bent) yield bent;
         }
       }
       if (!req.fluid) for (const {box,points} of portBypasses(p,space)) {
@@ -325,11 +322,20 @@ export function planRoutes(requests, layout, game, objects) {
           nearby.some(b=>clash(s,b) && (i!==0 || !portContact(p,b,space))))) continue;
         // 已逐段核验本机绕管带，竖轴仍须避开包括本机在内的全部净空盒。
         const bent=tryAxis(points,[],pieces);
-        if (bent) return bent;
+        if (bent) yield bent;
       }
     }
-    if (heightBlocked) throw new Error(`${req.item}: ${side} 无可达航道高度`);
-    throw new Error(`${req.item}: ${side} ${req[side].length ? '无安全引出空间' : '缺少匹配的自由端口'}`);
+    return heightBlocked ? '无可达航道高度' : req[side].length ? '无安全引出空间' : '缺少匹配的自由端口';
+  }
+  function reserve(lead) {
+    used.add(lead.port);
+    occupied.push(...lead.reserved);
+    return lead;
+  }
+  function lead(req,side) {
+    const {done,value}=leads(req,side).next();
+    if (done) throw new Error(`${req.item}: ${side} ${value}`);
+    return reserve(value);
   }
   const jobs = requests.map(req => ({req,a:lead(req,'from'),b:lead(req,'to')}));
   function deck(start,end,fluid) {
@@ -340,7 +346,7 @@ export function planRoutes(requests, layout, game, objects) {
       const blocked = occupied.filter(s => s !== start.shaft && s !== end.shaft && s.maxZ+250>z-reach && s.minZ-250<z+reach &&
         !start.curve?.includes(s) && !end.curve?.includes(s));
       const boxes = space.boxes.filter(s => s.maxZ+50>=z-reach && s.minZ-50<=z+reach);
-      const min = fluid ? 2*PIPE_RADIUS+60 : 200;
+      const min = fluid ? PIPE_BRIDGE : 200;
       const obstructed = s => boxes.some(o=>intersects(s,o,50)) || blocked.some(o=>clash(s,o));
       for (const path of horizontal(a,b,space,min)) {
         if (path.some((p,i) => i && distance(p,path[i-1]) < min)) continue;
@@ -376,7 +382,25 @@ export function planRoutes(requests, layout, game, objects) {
     }
   }
   return jobs.map(({req,a,b}) => {
-    const route = bridge(a,b,req.fluid);
+    let route = bridge(a,b,req.fluid);
+    for (const side of ['to','from']) {
+      if (route) break;
+      const old=side==='to'?b:a;
+      used.delete(old.port);
+      occupied.splice(occupied.indexOf(old.reserved[0]),old.reserved.length);
+      for (const choice of leads(req,side)) {
+        if (choice.port===old.port && distance(choice.q,old.q)<EPS) continue;
+        reserve(choice);
+        route=side==='to'?bridge(a,choice,req.fluid):bridge(choice,b,req.fluid);
+        if (route) {
+          if (side==='to') b=choice; else a=choice;
+          break;
+        }
+        occupied.splice(-choice.reserved.length);
+        used.delete(choice.port);
+      }
+      if (!route) reserve(old);
+    }
     if (!route) throw new Error(`${req.item}: 无安全航道或外围竖井 (${a.port.entry.layer}→${b.port.entry.layer})`);
     const {path,pieces}=route;
     a.shaft.maxZ = path[0].z;

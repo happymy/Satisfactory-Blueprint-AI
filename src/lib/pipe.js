@@ -27,9 +27,11 @@ const SAMPLE = (() => {
 })();
 const MAX_PIPE = 5000;
 // 1.65 倍切线的 Hermite 圆角最小曲率半径约为标称值的 98.84%。
-export const PIPE_RADIUS = 210;
-export const PIPE_MIN_R = 200;
-export const PUMP_RISE = 2*(PIPE_RADIUS+60);
+export const PIPE_RADIUS = 300;
+export const PIPE_MIN_R = 280;
+export const PIPE_LEAD = PIPE_RADIUS+60;
+export const PIPE_BRIDGE = PIPE_RADIUS+PIPE_LEAD;
+export const PUMP_RISE = 2*PIPE_LEAD;
 const START = 'PipelineConnection0';
 const END = 'PipelineConnection1';
 
@@ -128,7 +130,7 @@ export function pipePath(points) {
   if (pts.length < 2) throw new Error('管道走线不足两个点');
   for (let i = 1; i < pts.length; i++) {
     const bends = Number(i > 1) + Number(i < pts.length-1);
-    if (dist(pts[i-1],pts[i]) < PIPE_RADIUS*bends + 60 - 0.01)
+    if (dist(pts[i-1],pts[i]) < [60,PIPE_LEAD,PIPE_BRIDGE][bends] - 0.01)
       throw new Error(`第 ${i} 段不足以容纳半径 ${PIPE_RADIUS} cm 的弯管`);
   }
   return splinePath(pts, { radius:PIPE_RADIUS, fixedRadius:true });
