@@ -2,8 +2,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
+import { createHash } from 'node:crypto';
 
 const exits = {'参数或前置输入':2, CSV:3, '模板':4, '布局':5, '组内布线':6, '跨组布线':7, '写回或复制':8, '审计':9};
+
+const fingerprint = (file,bytes) => ({name:path.basename(file),sha256:createHash('sha256').update(bytes).digest('hex')});
+const pair = file => [file,file.replace(/\.sbp$/i,'.sbpcfg')];
+
+function directoryName(dir) {
+  const relative = path.relative('.',dir);
+  if (path.isAbsolute(relative) || relative === '..' || relative.startsWith(`..${path.sep}`)) return path.basename(dir);
+  return relative.split(path.sep).join('/') || '.';
+}
 
 export function outputName(name) {
   if (!name?.trim() || /[\\/:]/.test(name) || name === '.' || name === '..') {
@@ -33,14 +43,31 @@ export function runGenerator(kind, generate) {
     for (const [key,value] of Object.entries(values)) {
       if (typeof value === 'string' && !value.trim()) throw new Error(`--${key} 缺值`);
     }
-    if (!group && !fs.existsSync(layoutPath)) throw new Error(`缺少 ${layoutPath}，请先跑 gen-group --name ${name} --dump`);
-    const files = group ? [input] : [input,input.replace(/\.sbp$/i,'.sbpcfg'),layoutPath];
+    const dump = values.dump ?? false, tplDir = values['tpl-dir'] ?? 'blueprints/satble test2';
+    const files = group ? [input] : [...pair(input),layoutPath];
     if (kind === 'cross') files.push(csv);
+    const extraOutputs = dump ? [layoutPath] : kind === 'cross' ? [`${out}-links.json`,`${out}-flow.json`] : [];
+    const targets = [...pair(`${out}.sbp`),...extraOutputs,`${out}-meta.json`];
+    if (files.some(file=>targets.some(target=>path.relative(file,target)===''))) throw new Error('输入与输出不能同名');
+    stage('写回或复制');
+    fs.rmSync(`${out}-meta.json`,{force:true});
+    stage('参数或前置输入');
+    if (!group && !fs.existsSync(layoutPath)) throw new Error(`缺少 ${layoutPath}，请先跑 gen-group --name ${name} --dump`);
     for (const file of files) if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) throw new Error(`缺少输入文件 ${file}`);
     if (kind === 'cross') console.warn('跨组及跨层布线仍属实验，请勿用于正式存档。');
-    const {checks} = generate({input,name,out,layoutPath,csv,all,size,stage,
-      dump:values.dump ?? false,tplDir:values['tpl-dir'] ?? 'blueprints/satble test2'});
-    auditAndCopy(`${out}.sbp`, checks, values.dir, stage);
+    const sources = new Map();
+    const read = file => {
+      const bytes = fs.readFileSync(file);
+      sources.set(file,fingerprint(file,bytes));
+      return bytes;
+    };
+    const result = generate({input,name,out,layoutPath,csv,all,size,stage,dump,tplDir,read});
+    const parameters = {name,copy:!!values.dir};
+    if (group) Object.assign(parameters,{size:size/100,dump,tplDir:directoryName(tplDir)});
+    if (kind === 'cross') parameters.allLayers = all;
+    const inputs = files.map(f=>sources.get(f));
+    const templates = (result.templates ?? []).flatMap(pair).map(f=>sources.get(f));
+    publish(out,{...result,kind,parameters,inputs,templates,extraOutputs},values.dir,stage);
     console.log(`审计通过，已写出 ${out}.sbp`);
   } catch (error) {
     process.exitCode = exits[phase];
@@ -48,25 +75,39 @@ export function runGenerator(kind, generate) {
   }
 }
 
-export function auditAndCopy(file, checks, dir, stage = () => {}) {
+export function publish(out,{kind,parameters,gameVersion,blueprint,checks,audits=[],inputs=[],templates=[],extraOutputs=[]},dir,stage = () => {}) {
+  const file = `${out}.sbp`, meta = `${out}-meta.json`;
   stage('审计');
   for (const [script,...args] of checks) {
     const check = spawnSync(process.execPath, [`scripts/${script}.mjs`,...args], {stdio:'inherit'});
     if (check.status !== 0) throw new Error(`${script} 审计失败，未复制蓝图：${check.error?.message ?? file}`);
   }
-  if (!dir || path.resolve(dir) === path.dirname(path.resolve(file))) return;
   stage('写回或复制');
+  const {saveVersion,buildVersion} = blueprint.header;
+  const outputs = [...pair(file),...extraOutputs].map(f=>fingerprint(f,fs.readFileSync(f)));
+  const record = {stage:kind,parameters,gameVersion,blueprint:{saveVersion,buildVersion},objectCount:blueprint.objects.length,
+    inputs,templates,outputs,audits:[...audits,...checks.map(([script])=>script)],gameVerified:false,experimental:kind==='cross'||kind==='sample'};
+  try {
+    fs.writeFileSync(meta,JSON.stringify(record,null,2));
+    if (dir && path.relative(dir,path.dirname(file)) !== '') copyPair(file,dir);
+  } catch (error) {
+    fs.rmSync(meta,{force:true});
+    throw error;
+  }
+}
+
+function copyPair(file,dir) {
   fs.mkdirSync(dir, {recursive:true});
   const temp = fs.mkdtempSync(path.join(dir,'.blueprint-'));
   const backups = [], installed = [];
   try {
-    const pair = [file,file.replace(/\.sbp$/i,'.sbpcfg')].map(source => {
+    const stagedFiles = pair(file).map(source => {
       const target = path.join(dir,path.basename(source)), staged = path.join(temp,path.basename(source));
       if (fs.existsSync(target) && fs.statSync(target).isDirectory()) throw new Error(`目标是目录：${target}`);
       fs.copyFileSync(source,staged);
       return {target,staged};
     });
-    for (const {target,staged} of pair) {
+    for (const {target,staged} of stagedFiles) {
       if (fs.existsSync(target)) {
         fs.renameSync(target,`${staged}.old`);
         backups.push({target,backup:`${staged}.old`});

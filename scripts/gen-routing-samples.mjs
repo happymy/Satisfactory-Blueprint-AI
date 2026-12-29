@@ -10,7 +10,7 @@ import { portId } from '../src/lib/routing-ports.js';
 import { planRoutes, routeSpace, worldNodes } from '../src/lib/layer-assign.js';
 import { auditRoutes, auditSpace } from '../src/lib/cross-audit.js';
 import { v46SplineIssue } from '../src/lib/version-normalize.js';
-import { auditAndCopy, outputName } from './blueprint-output.mjs';
+import { publish, outputName } from './blueprint-output.mjs';
 
 const schema=JSON.parse(fs.readFileSync('src/data/schema.json','utf8'));
 const game=JSON.parse(fs.readFileSync('src/data/game.json','utf8'));
@@ -20,6 +20,8 @@ const serial=()=>++id;
 const check=issues=>{ if (issues.length) throw new Error(issues.join('；')); };
 
 function sample(kind) {
+  const path=`tmp/gen/${prefix}-${kind}`;
+  fs.rmSync(`${path}-meta.json`,{force:true});
   const bend=kind==='bend', fluid=kind!=='solid';
   const h=bend ? 1600 : fluid ? 2400 : 5200;
   const layers=(bend ? [0] : [0,h]).map(base=>({base,h}));
@@ -67,7 +69,8 @@ function sample(kind) {
   }
   const {sbp,cfg}=write(assemble(schema,game,[...machines,...extras],{z:Math.ceil(h*layers.length/800)+1}));
   check(verify(schema,game,sbp,cfg,machines,extras));
-  const {objects}=Parser.ParseBlueprintFiles(kind,sbp.buffer,cfg.buffer,{throwErrors:true});
+  const blueprint=Parser.ParseBlueprintFiles(kind,sbp.buffer,cfg.buffer,{throwErrors:true});
+  const {objects}=blueprint;
   auditPower(objects,layers);
   if (bend) {
     const pipe=objects.find(o=>o.properties?.mSplineData);
@@ -80,11 +83,12 @@ function sample(kind) {
     const {routes}=auditRoutes([request],[intent],base,added);
     auditSpace(routes,routeSpace(layout,game,base));
   }
-  const path=`tmp/gen/${prefix}-${kind}`;
   fs.mkdirSync('tmp/gen',{recursive:true});
   fs.writeFileSync(`${path}.sbp`,sbp);
   fs.writeFileSync(`${path}.sbpcfg`,cfg);
-  auditAndCopy(`${path}.sbp`,[['check-blueprint',`${path}.sbp`]]);
+  const audits=['verify','auditPower',...(bend?['v46SplineIssue','splineMinRadius']:['auditRoutes','auditSpace'])];
+  publish(path,{kind:'sample',parameters:{prefix,kind},blueprint,gameVersion:game.version,audits,
+    checks:[['check-blueprint',`${path}.sbp`]]});
 }
 
 for (const kind of ['bend','solid','water']) sample(kind);

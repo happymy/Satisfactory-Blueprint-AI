@@ -1,6 +1,8 @@
 import test from 'node:test';
 import { strict as assert } from 'node:assert';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
+import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { beltNets } from '../src/lib/prune-empty-nets.js';
@@ -8,6 +10,23 @@ import { assemble, write } from '../src/lib/blueprint.js';
 import { addBelts } from '../src/lib/belt.js';
 import { addPipes, splineMinRadius } from '../src/lib/pipe.js';
 import { worldNodes } from '../src/lib/layer-assign.js';
+
+const fingerprint = file => ({name:path.basename(file),sha256:createHash('sha256').update(fs.readFileSync(file)).digest('hex')});
+const pair = base => ['.sbp','.sbpcfg'].map(ext=>fingerprint(base+ext));
+function metadata(base,stage) {
+  const text=fs.readFileSync(`${base}-meta.json`,'utf8');
+  assert.ok(!text.includes(JSON.stringify(process.cwd()).slice(1,-1)));
+  const record=JSON.parse(text);
+  assert.equal(record.stage,stage);
+  assert.equal(record.gameVersion,'1.2');
+  assert.equal(record.gameVerified,false);
+  const read=ext=>new Uint8Array(fs.readFileSync(`${base}.${ext}`)).buffer;
+  const bp=Parser.ParseBlueprintFiles('test',read('sbp'),read('sbpcfg'),{throwErrors:true});
+  assert.equal(record.objectCount,bp.objects.length);
+  assert.deepEqual(record.blueprint,{saveVersion:bp.header.saveVersion,buildVersion:bp.header.buildVersion});
+  assert.deepEqual(record.outputs.slice(0,2),pair(base));
+  return record;
+}
 
 test('v46 弯管和弯带回读：样条字节数随点数变化，穿孔槽只对应两端', () => {
   const read=ext=>new Uint8Array(fs.readFileSync(`blueprints/satble test2/6 精炼厂 x3 L4 G2.${ext}`)).buffer;
@@ -61,8 +80,14 @@ test('三张游戏验证小样回读：水平单弯、两层铁锭中继与带�
     for (const pipe of [...bend,...water.filter(o=>o.properties?.mSplineData)]) assert.ok(splineMinRadius(worldNodes(pipe))>=280);
     assert.equal(water.filter(o=>o.transform&&/Build_PipelinePump/.test(o.typePath)).length,1);
     assert.ok(water.some(o=>o.instanceName.endsWith('.PowerInput') && o.properties?.mWires?.values.length===1));
+    for (const kind of ['bend','solid','water']) {
+      const record=metadata(`${base}-${kind}`,'sample');
+      assert.equal(record.parameters.kind,kind);
+      assert.ok(record.audits.includes('check-blueprint'));
+      assert.ok(record.audits.includes(kind==='bend'?'splineMinRadius':'auditSpace'));
+    }
   } finally {
-    for (const kind of ['bend','solid','water']) for (const ext of ['sbp','sbpcfg']) fs.rmSync(`${base}-${kind}.${ext}`,{force:true});
+    for (const kind of ['bend','solid','water']) for (const ext of ['.sbp','.sbpcfg','-meta.json']) fs.rmSync(`${base}-${kind}${ext}`,{force:true});
     fs.rmSync(dir,{recursive:true,force:true});
   }
 });
@@ -117,11 +142,27 @@ test('真实布局：五联接三联冶炼器，铀和钚共用核电机型', as
   });
   try {
     fs.writeFileSync(input,csv);
-    const layout=run('gen-group',input,'--name',name,'--dump','--dir',dir);
+    const layout=run('gen-group',path.resolve(input),'--name',name,'--dump','--tpl-dir',path.resolve('blueprints/satble test2'),'--dir',path.resolve(dir));
     assert.equal(layout.status,0,layout.stdout+layout.stderr);
     const wire=run('gen-wire',`${base}.sbp`,'--name',name,'--dir',dir);
     assert.equal(wire.status,0,wire.stdout+wire.stderr);
     const dump=JSON.parse(fs.readFileSync(`tmp/${name}-layout.json`,'utf8'));
+    await t.test('按原始字节记录 CSV、实际选用的模板对及组内前置文件，复制目录不带报告',()=>{
+      const group=metadata(base,'group'), wire=metadata(`${base}-wired`,'wire');
+      assert.deepEqual(group.inputs,[fingerprint(input)]);
+      assert.equal(group.parameters.size,120);
+      assert.equal(group.parameters.dump,true);
+      assert.equal(group.parameters.tplDir,'blueprints/satble test2');
+      const templates=['1-4阶段黑盒超市','1 冶炼器x5','1 冶炼器x3'];
+      assert.deepEqual(group.templates,templates.flatMap(file=>pair(`blueprints/satble test2/${file}`)));
+      assert.deepEqual(group.audits,['verify','check-blueprint','check-layout','audit-redo']);
+      const map=fingerprint(`tmp/${name}-layout.json`);
+      assert.deepEqual(group.outputs,[...pair(base),map]);
+      assert.deepEqual(wire.inputs,[...pair(base),map]);
+      assert.deepEqual(wire.audits,['check-wire']);
+      assert.equal(fs.existsSync(`${dir}/${name}-meta.json`),false);
+      assert.equal(fs.existsSync(`${dir}/${name}-wired-meta.json`),false);
+    });
     await t.test('每台机器都能按导出的组号找到所属布局块',()=>{
       assert.ok(dump.machines.length>0);
       for (const m of dump.machines) assert.ok(dump.entries[m.group]?.objects.includes(m.instance),m.instance);
@@ -223,9 +264,20 @@ test('真实布局：五联接三联冶炼器，铀和钚共用核电机型', as
       assert.equal(all.status,0,all.stderr);
       assert.equal(JSON.parse(fs.readFileSync(`${base}-all-cross-flow.json`)).allLayers,true);
       assert.deepEqual(JSON.parse(fs.readFileSync(`${base}-cross-flow.json`)),report);
+      for (const allLayers of [false,true]) {
+        const out=`${base}${allLayers?'-all':''}-cross`;
+        const record=metadata(out,'cross');
+        assert.equal(record.parameters.allLayers,allLayers);
+        assert.equal(record.experimental,true);
+        assert.deepEqual(record.inputs,[...pair(`${base}-wired`),fingerprint(`tmp/${name}-layout.json`),fingerprint(input)]);
+        assert.deepEqual(record.outputs,[...pair(out),fingerprint(`${out}-links.json`),fingerprint(`${out}-flow.json`)]);
+        assert.deepEqual(record.audits,['check-blueprint','check-cross']);
+      }
       assert.equal(fs.existsSync(`${dir}/FactoryGame`),false);
       const failed=run('gen-cross',...args,'doc/factoriolab_list.csv','--dir',dir);
       assert.equal(failed.status,3,failed.stderr);
+      assert.equal(fs.existsSync(`${base}-cross-meta.json`),false);
+      assert.equal(fs.existsSync(`${base}-all-cross-meta.json`),true);
       assert.equal(fs.existsSync(`${dir}/${name}-cross.sbp`),false);
       assert.equal(fs.existsSync(`${dir}/${name}-cross.sbpcfg`),false);
     });
@@ -236,6 +288,7 @@ test('真实布局：五联接三联冶炼器，铀和钚共用核电机型', as
       const result=run('gen-cross',`${base}-wired.sbp`,'--name',name,'--csv',input,'--dir',dest);
       assert.equal(result.status,8,result.stderr);
       assert.equal(fs.readFileSync(`${target}.sbp`,'utf8'),'previous');
+      assert.equal(fs.existsSync(`${base}-cross-meta.json`),false);
     });
     await t.test('组内布局归属错误返回 6，不向目标目录写入',()=>{
       const path=`tmp/${name}-layout.json`;
@@ -249,12 +302,27 @@ test('真实布局：五联接三联冶炼器，铀和钚共用核电机型', as
       } finally { fs.writeFileSync(path,JSON.stringify(dump,null,1)); }
     });
     await t.test('布局已有反接时组内写回审计返回 9，并注明失败脚本且不复制',()=>{
+      fs.writeFileSync(`${base}-wired-meta.json`,'{"previous":true}');
       reversed(base,'invalid',(o,byName)=>o.transform && /Build_ConveyorBelt/.test(o.typePath) &&
         [0,1].every(i=>byName.get(`${o.instanceName}.ConveyorAny${i}`)?.properties.mConnectedComponent?.value.pathName));
       const result=run('gen-wire',`${dir}/invalid.sbp`,'--name',name,'--dir',`${dir}/failed`);
       assert.equal(result.status,9,result.stderr);
       assert.match(result.stderr,/check-wire/);
+      assert.equal(fs.existsSync(`${base}-wired-meta.json`),false);
       assert.equal(fs.existsSync(`${dir}/failed`),false);
+    });
+    await t.test('没有记录的旧布局文件对仍能生成组内蓝图，元数据写入受阻时不复制',()=>{
+      const old=`${dir}/${name}.sbp`, meta=`${base}-wired-meta.json`;
+      const result=run('gen-wire',old,'--name',name);
+      assert.equal(result.status,0,result.stderr);
+      assert.deepEqual(metadata(`${base}-wired`,'wire').inputs.slice(0,2),pair(`${dir}/${name}`));
+      fs.rmSync(meta);
+      fs.mkdirSync(meta);
+      try {
+        const blocked=run('gen-wire',old,'--name',name,'--dir',`${dir}/failed`);
+        assert.equal(blocked.status,8,blocked.stderr);
+        assert.equal(fs.existsSync(`${dir}/failed`),false);
+      } finally { fs.rmSync(meta,{recursive:true}); }
     });
     await t.test('同机型的两种核废料按总台数核对',()=>{
       const result=run('audit-redo',input,`${base}.sbp`);
@@ -277,7 +345,7 @@ test('真实布局：五联接三联冶炼器，铀和钚共用核电机型', as
     fs.rmSync(dir,{recursive:true,force:true});
     fs.rmSync(`tmp/${name}-layout.json`,{force:true});
     for (const suffix of ['','-wired','-cross','-all-cross']) {
-      for (const ext of ['.sbp','.sbpcfg','-links.json','-flow.json']) fs.rmSync(`${base}${suffix}${ext}`,{force:true});
+      for (const ext of ['.sbp','.sbpcfg','-links.json','-flow.json','-meta.json']) fs.rmSync(`${base}${suffix}${ext}`,{force:true});
     }
   }
 });

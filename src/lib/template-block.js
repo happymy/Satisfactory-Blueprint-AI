@@ -63,14 +63,14 @@ const rotXY = (q, x, y) => {
  * @param {Map} clearanceOf typePath → clearance
  * @param {Map} cache 可选缓存
  */
-export function loadTemplate(dir, file, cls, clearanceOf, cache = new Map()) {
+export function loadTemplate(dir, file, cls, clearanceOf, cache = new Map(), read = fs.readFileSync) {
   const key = `${dir}|${file}|${cls}`;
   if (cache.has(key)) return cache.get(key);
   // 文件名带 / 视为相对仓库根的完整路径；否则拼在 dir 下
   const full = file.includes('/') || file.includes('\\') ? file : path.join(dir, file);
   if (!fs.existsSync(full)) throw new Error(`找不到模板蓝图 ${full}`);
   const cfg = full.replace(/\.sbp$/i, '.sbpcfg');
-  const bp = Parser.ParseBlueprintFiles(path.basename(full, '.sbp'), toAB(fs.readFileSync(full)), toAB(fs.readFileSync(cfg)), { throwErrors: true });
+  const bp = Parser.ParseBlueprintFiles(path.basename(full, '.sbp'), toAB(read(full)), toAB(read(cfg)), { throwErrors: true });
   const actors = bp.objects.filter((o) => o.transform);
   const count = actors.filter((o) => (o.typePath ?? '').endsWith(`.${cls}`)).length;
   const xs = [], ys = [];
@@ -111,7 +111,7 @@ export function loadTemplate(dir, file, cls, clearanceOf, cache = new Map()) {
   // 模板管道向外伸出，bbox 比机器宽，bbox 紧贴会让机器之间多出一段空隙。
   const machineInsetX = firstPos.x - minX;
   const tpl = {
-    file, objects: bp.objects, count,
+    file, source: full, objects: bp.objects, count,
     minX, minY, maxX, maxY,
     w: maxX - minX, d: maxY - minY,
     hasFloor, zShift, groundTiles, topZ, cls, origYaw, firstPos, machineInsetX,

@@ -11,16 +11,16 @@ import { addPipes } from '../src/lib/pipe.js';
 import { powerPumps } from '../src/lib/power.js';
 import { assemble, write } from '../src/lib/blueprint.js';
 
-const ab = f => new Uint8Array(fs.readFileSync(f)).buffer;
 const json = f => JSON.parse(fs.readFileSync(f,'utf8'));
 
-if (process.argv[1]?.endsWith('gen-cross.mjs')) runGenerator('cross', ({input,out,layoutPath,csv,all,stage}) => {
+if (process.argv[1]?.endsWith('gen-cross.mjs')) runGenerator('cross', ({input,out,layoutPath,csv,all,stage,read}) => {
   stage('跨组布线');
-  const layout = json(layoutPath), game = json('src/data/game.json'), schema = json('src/data/schema.json');
+  const ab = f => new Uint8Array(read(f)).buffer;
+  const layout = JSON.parse(read(layoutPath).toString('utf8')), game = json('src/data/game.json'), schema = json('src/data/schema.json');
   const {objects} = Parser.ParseBlueprintFiles('v',ab(input),ab(input.replace(/\.sbp$/i,'.sbpcfg')),{throwErrors:true});
   checkLayoutMap(layout,objects,game);
   stage('CSV');
-  const model = buildMaterialFlow(fs.readFileSync(csv,'utf8'),game,layout.entries,objects);
+  const model = buildMaterialFlow(read(csv).toString('utf8'),game,layout.entries,objects);
   const {flow,problems} = model;
   for (const s of model.specs) if (!Number.isFinite(s.rate) || s.rate <= 0) throw new Error(`${s.item} 产量无效`);
   if (problems.length) throw new Error(problems.slice(0,5).join('；'));
@@ -56,7 +56,8 @@ if (process.argv[1]?.endsWith('gen-cross.mjs')) runGenerator('cross', ({input,ou
   const bounds = {minX:Math.min(...xs),maxX:Math.max(...xs),minY:Math.min(...ys),maxY:Math.max(...ys)};
   const z = Math.ceil(Math.max(...layout.layers.map(l=>l.base+l.h))/800)+2;
   stage('写回或复制');
-  const {sbp,cfg} = write(assemble(schema,game,[{objects:[...objects,...added]}],{bounds,z}));
+  const blueprint = assemble(schema,game,[{objects:[...objects,...added]}],{bounds,z});
+  const {sbp,cfg} = write(blueprint);
   fs.mkdirSync('tmp/gen',{recursive:true});
   fs.writeFileSync(`${out}.sbp`,sbp);
   fs.writeFileSync(`${out}.sbpcfg`,cfg);
@@ -65,7 +66,7 @@ if (process.argv[1]?.endsWith('gen-cross.mjs')) runGenerator('cross', ({input,ou
   const same = intent.filter(r=>r.sameLayer).length;
   console.log(`同层 ${same}，跨层 ${routes.length-same}，管线 ${intent.filter(r=>r.fluid).length}，补接泵电线 ${wires.length}`);
   console.log(`对象 ${objects.length+added.length}`);
-  return {checks:[
+  return {blueprint,gameVersion:game.version,checks:[
     ['check-blueprint',`${out}.sbp`],
     ['check-cross',`${out}.sbp`,input,layoutPath,csv,...(all?['--all-layers']:[])],
   ]};

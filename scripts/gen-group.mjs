@@ -17,7 +17,7 @@ import { FLUIDS, MAP_FLUIDS, hasFluidOutput, eatsIntermediateFluid } from '../sr
 import { loadTemplate, placeTemplate, turner } from '../src/lib/template-block.js';
 import { makeNormalizer } from '../src/lib/version-normalize.js';
 
-runGenerator('group', ({csv:csvFile,name,tplDir,size,dump,stage}) => {
+runGenerator('group', ({csv:csvFile,name,tplDir,size,dump,stage,read,out:stem,layoutPath}) => {
 const pad = 200; // 组四周留白（cm/边）
 
 const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
@@ -59,7 +59,7 @@ const TEMPLATES = {
 
 // 1. CSV → spec → 依赖深度排序
 stage('CSV');
-const csv = parseFactoriolabCsv(fs.readFileSync(csvFile, 'utf8'));
+const csv = parseFactoriolabCsv(read(csvFile).toString('utf8'));
 if (!csv.steps.length || csv.skipped.length) throw new Error('CSV 工段缺失或存在未解析行');
 for (const s of csv.steps) if (!Number.isFinite(s.rate) || s.rate <= 0) throw new Error(`${s.item} 产量无效`);
 const spec = buildSpec(csv, game);
@@ -87,13 +87,13 @@ const tplCache = new Map();
 const machineClass = (slug) => game.machines[slug].buildPath.split('.').pop();
 // 包装 loadTemplate：读到的模板对象先做 v60→v46 规范化（幂等，缓存后只做一次）
 const loadNormTpl = (dir, file, cls) => {
-  const tpl = loadTemplate(dir, file, cls, clearanceOf, tplCache);
+  const tpl = loadTemplate(dir, file, cls, clearanceOf, tplCache, read);
   if (!tpl._normalized) { tpl.objects = tpl.objects.map((o) => normalize(structuredClone(o))); tpl._normalized = true; }
   return tpl;
 };
 // v46 样本提供样条/库存外壳模板（精炼厂 C 是 v60，须规范化后才能写进当前 v46 头）
 const v46SrcFile = 'blueprints/satble test2/1-4阶段黑盒超市.sbp';
-const v46bp = Parser.ParseBlueprintFiles('v46', toAB(fs.readFileSync(v46SrcFile)), toAB(fs.readFileSync(v46SrcFile.replace(/\.sbp$/, '.sbpcfg'))), { throwErrors: true });
+const v46bp = Parser.ParseBlueprintFiles('v46', toAB(read(v46SrcFile)), toAB(read(v46SrcFile.replace(/\.sbp$/, '.sbpcfg'))), { throwErrors: true });
 const normalize = makeNormalizer(schema, v46bp.objects);
 
 // 3. 每个 step 按运力拆组，每组分配模板块（块内台数 ≤ 剩余需求）
@@ -567,7 +567,7 @@ for (const pole of power.poles) {
 if (issues.length) throw new Error(`自检问题 ${issues.length}：${issues.slice(0,15).join('；')}`);
 stage('写回或复制');
 fs.mkdirSync('tmp/gen', { recursive: true });
-const out = `tmp/gen/${name}.sbp`;
+const out = `${stem}.sbp`;
 fs.writeFileSync(out, sbp); fs.writeFileSync(out.replace(/\.sbp$/, '.sbpcfg'), cfg);
 if (dump) {
   // 机器归属映射：供步骤2组内布线用。每台机器 → {组, 产品, 层, 机器slug, 朝向}
@@ -588,7 +588,7 @@ if (dump) {
     bounds: { minX: g.dx, minY: g.south, maxX: g.dx + g.w, maxY: g.south + g.d },
     objects: g.objects.map((o) => o.instanceName),
   }));
-  fs.writeFileSync(`tmp/${name}-layout.json`, JSON.stringify({
+  fs.writeFileSync(layoutPath, JSON.stringify({
     layers: layers.map((l) => ({ tier: l.tier, base: l.base, h: l.h, rows: l.rows.length })),
     groups: placed.map((g) => ({ item: g.step.item, count: g.clocks.length, bottom: g.bottom, layer: g.layerIdx, runGroup: g.runGroup ?? 0, row: g.rowIdx })),
     machines: machineMap,
@@ -599,5 +599,7 @@ if (dump) {
 console.log(`${name}: ${plan.length} 产品 / ${groups.length} 组 / ${layers.length} 层 → ${Math.round((bounds.maxX - bounds.minX) / 100)}×${Math.round((bounds.maxY - bounds.minY) / 100)} m`);
 for (const [i, l] of layers.entries()) console.log(`  第 ${i} 层 z=${l.base / 100}..${(l.base + l.h) / 100} m / ${l.tier === 0 ? '液体(最底)' : '其余'} / ${l.rows.length} 排`);
 console.log(`  对象 ${back.objects.length} / 地板 ${floors.length} / 电线杆 ${power.poles.length} / 电线 ${power.wires.length} / 删除空网 ${pruned} / 提示牌 ${signs.length}`);
-return {checks:[['check-blueprint',out],['check-layout',out],['audit-redo',csvFile,out]]};
+const templates = [...new Set([v46SrcFile,...placed.filter(g=>g.tpl).map(g=>g.tpl.source)])];
+return {blueprint:back,gameVersion:game.version,templates,audits:['verify'],
+  checks:[['check-blueprint',out],['check-layout',out],['audit-redo',csvFile,out]]};
 });

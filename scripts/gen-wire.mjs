@@ -454,11 +454,11 @@ const obstaclesOf = (entries, allObjects) => {
   return boxes;
 };
 
-if (process.argv[1]?.endsWith('gen-wire.mjs')) runGenerator('wire', ({input:sbpArg,name,layoutPath,stage}) => {
+if (process.argv[1]?.endsWith('gen-wire.mjs')) runGenerator('wire', ({input:sbpArg,out:stem,layoutPath,stage,read}) => {
   stage('组内布线');
   const cfgArg = sbpArg.replace(/\.sbp$/i, '.sbpcfg');
-  const bp = Parser.ParseBlueprintFiles('v', toAB(fs.readFileSync(sbpArg)), toAB(fs.readFileSync(cfgArg)), { throwErrors: true });
-  const layout = JSON.parse(fs.readFileSync(layoutPath, 'utf8'));
+  const bp = Parser.ParseBlueprintFiles('v', toAB(read(sbpArg)), toAB(read(cfgArg)), { throwErrors: true });
+  const layout = JSON.parse(read(layoutPath).toString('utf8'));
   const allObjects = bp.objects;
   checkLayoutMap(layout,allObjects,GAME);
   const byName = new Map(allObjects.map((o) => [o.instanceName, o]));
@@ -529,7 +529,6 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) runGenerator('wire', ({input:sbpA
   if (problems.length) throw new Error(problems.slice(0,10).join('；'));
 
   // 组装：布局原有对象 + 新增带/管/升降机。布局对象保持原样（不改 mCurrentRecipe 等）。
-  const newObjs = [...beltResult.belts.flatMap((e) => e.objects), ...beltResult.lifts.flatMap((e) => e.objects), ...pipeResult.pipes.flatMap((e) => e.objects), ...(pipeResult.pumps ?? []).flatMap((e) => e.objects)];
   const allEntries = [
     ...allObjects.map((o) => ({ objects: [o] })),
     ...beltResult.belts.map((e) => ({ objects: e.objects })),
@@ -546,10 +545,10 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) runGenerator('wire', ({input:sbpA
   stage('写回或复制');
   const blueprint = assemble(schema, game, allEntries, { bounds, z: Math.ceil((Math.max(...layout.layers.map((l) => l.base + l.h)) || 16000) / 800) + 1 });
   const { sbp, cfg } = write(blueprint);
-  const out = `tmp/gen/${name}-wired.sbp`;
+  const out = `${stem}.sbp`;
   fs.mkdirSync('tmp/gen', { recursive: true });
   fs.writeFileSync(out, sbp);
   fs.writeFileSync(out.replace(/\.sbp$/, '.sbpcfg'), cfg);
-  console.log(`对象 ${allObjects.length + newObjs.length}`);
-  return {checks:[['check-wire',out,sbpArg,layoutPath]]};
+  console.log(`对象 ${blueprint.objects.length}`);
+  return {blueprint,gameVersion:game.version,checks:[['check-wire',out,sbpArg,layoutPath]]};
 });
