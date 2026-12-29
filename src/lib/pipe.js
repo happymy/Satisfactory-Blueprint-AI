@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import { cloneSample } from './blueprint.js';
 import { setV46Spline } from './version-normalize.js';
 import { connect, splinePath, splitSpline } from './belt.js';
+import { attachPassthrough, holePoints, PIPE_HOLE_OFFSET } from './lift.js';
 
 const SAMPLE = (() => {
   // 统一升到 Mk2（600/min）：低档管在 250% 时钟下会卡流量
@@ -137,32 +138,46 @@ export function pipePath(points) {
 }
 
 export function addPipes(schema, { links, serial }) {
-  const pipes = [], pumps = [], problems = [];
+  const pipes = [], pumps = [], passthroughs = [], problems = [];
   for (const link of links) {
     const points = link.points;
-    const runs = [points];
-    let mid;
+    const holes=holePoints(link);
+    let pumpIndex=-1;
     if (link.pump) {
-      const i = points.findIndex((b,i) => i && b.z - points[i-1].z >= PUMP_RISE &&
+      pumpIndex = points.findIndex((b,i) => i && b.z - points[i-1].z >= PUMP_RISE &&
         Math.hypot(b.x-points[i-1].x,b.y-points[i-1].y) < 0.01);
-      if (i < 0) { problems.push(`${link.item}: 缺少可装泵的上升直段`); continue; }
-      mid = { ...points[i], z:(points[i-1].z+points[i].z)/2 };
-      runs[0] = [...points.slice(0,i),mid];
-      runs.push([mid,...points.slice(i)]);
+      if (pumpIndex < 0) { problems.push(`${link.item}: 缺少可装泵的上升直段`); continue; }
+    }
+    const runs=[[]], joins=[];
+    for (const [i,p] of points.entries()) {
+      if (i===pumpIndex) {
+        const mid={...p,z:(points[i-1].z+p.z)/2};
+        runs.at(-1).push(mid);
+        joins.push({pump:mid});
+        runs.push([mid]);
+      }
+      if (!holes.has(p)) { runs.at(-1).push(p); continue; }
+      const dz=Math.sign(p.z-points[i-1].z)*PIPE_HOLE_OFFSET;
+      runs.at(-1).push({...p,z:p.z-dz});
+      joins.push({...holes.get(p),ascending:dz>0});
+      runs.push([{...p,z:p.z+dz}]);
     }
     let paths;
     try { paths = runs.map(run => splitSpline(pipePath(run),MAX_PIPE)); }
     catch (error) { problems.push(`${link.item}: ${error.message}`); continue; }
     let prev = link.from;
     for (const [i,run] of paths.entries()) {
-      if (i) {
-        const pump = buildPump(schema, { position:mid, serial:serial(), item:link.item });
+      const join=joins[i-1];
+      if (join?.pump) {
+        const pump = buildPump(schema, { position:join.pump, serial:serial(), item:link.item });
         connect(schema,prev.entity,prev.port,pump,pump.ports.inp.name);
         pumps.push(pump);
         prev = {entity:pump,port:pump.ports.out.name};
       }
       for (const path of run) {
-        const pipe = buildPipe(schema, {path,serial:serial(),item:link.item});
+        const atHole=path===run[0] && join?.position;
+        const pipe = buildPipe(schema, {path,serial:serial(),item:link.item,origin:atHole || path[0].p});
+        if (atHole) passthroughs.push(attachPassthrough(schema,{...join,serial:serial(),fluid:true,before:prev.entity,after:pipe}));
         if (prev?.entity) connect(schema,prev.entity,prev.port,pipe,START);
         pipes.push(pipe);
         prev = {entity:pipe,port:END};
@@ -174,6 +189,7 @@ export function addPipes(schema, { links, serial }) {
   return {
     pipes,
     pumps,
+    passthroughs,
     problems,
     stats: {
       pipes: pipes.length,
@@ -289,8 +305,7 @@ export function buildPump(schema, { position, serial, item }) {
     ports: { inp: { name: 'Connection0' }, out: { name: 'Connection1' } } };
 }
 
-function buildPipe(schema, { path, serial, item }) {
-  const origin = path[0].p;
+function buildPipe(schema, { path, serial, item, origin }) {
   const { objects, instanceName, className } = cloneSample(SAMPLE, { serial, position: origin });
   const actor = objects[0];
   paint(actor, item);

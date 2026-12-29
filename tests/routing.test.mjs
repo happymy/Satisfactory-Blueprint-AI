@@ -467,7 +467,153 @@ test('穿板审计只放行实物双向登记且对准真实砖的升降机，�
   assert.throws(()=>audit(),/穿孔/);
 });
 
-test('跨两层走外围竖井；中间层更宽也不能穿板，反向下行同样有效', () => {
+test('双层、三层和超高井按实际砖面登记，反向时穿孔与中继顺序随物流反转', () => {
+  const game=JSON.parse(fs.readFileSync('src/data/game.json','utf8'));
+  const cases=[
+    {bases:[0,4000]}, {bases:[0,4000,8000]}, {bases:[0,5600,11200]},
+    {bases:[0,4000,8800],betweenCount:1},
+    {bases:[0,4000,9600],betweenCount:2,offsetY:800},
+    {bases:[0,4000,13600],betweenCount:3},
+    {bases:[0,4000,13600],betweenCount:3,offset:400},
+  ];
+  for (const {bases,betweenCount,offset=0,offsetY=0} of cases) for (const up of [true,false]) {
+    const layout={layers:bases.map(base=>({base,h:1600})),machines:[]};
+    const floors=bases.flatMap(z=>[400,1200,2000,2800].map(x=>({typePath:'Build_Foundation_8x1_01_C',
+      transform:{translation:z===bases[2] ? p(x+offset,400+offsetY,z-50) : p(x,400,z-50)}})));
+    const pole={typePath:'Build_PowerPoleMk3_C',transform:{translation:p(1200,400,bases[1])}};
+    const end=(name,x,layer,dx)=>({host:entity(name),name:'p',entry:{layer,group:layer,objects:[]},pos:p(x,0,bases[layer]+100),facing:p(dx,0)});
+    const a=end('a',0,0,1), b=end('b',3200,bases.length-1,-1);
+    const [from,to]=up?[a,b]:[b,a];
+    const req={item:'iron',fluid:false,from:[from],to:[to]};
+    const [route]=routing.planRoutes([req],layout,game,[...floors,pole]);
+    const zs=bases.slice(1).map(z=>z-50);
+    assert.deepEqual(route.passthroughs?.map(h=>h.floorZ),up?zs:zs.reverse());
+    if (offsetY) {
+      const [first,last]=route.passthroughs.map(h=>h.position);
+      assert.equal(last.x,first.x);
+      assert.equal(last.y-first.y,up?600:-600);
+    }
+    const link={...route,from:{entity:from.host,port:'p'},to:{entity:to.host,port:'p'},flow:1200};
+    let id=0;
+    const {belts,lifts,passthroughs,problems}=addBelts(schema,game,{serial:()=>++id,links:[link]});
+    assert.deepEqual(problems,[]);
+    assert.equal(passthroughs.length,bases.length-1);
+    const intent={item:'iron',fluid:false,fromGroup:from.entry.group,toGroup:to.entry.group,fromPort:from.host.instanceName+'.p',toPort:to.host.instanceName+'.p',points:route.points,passthroughs:route.passthroughs};
+    const audit=()=>cross.auditRoutes([req],[intent],[...a.host.objects,...b.host.objects],[...belts,...lifts,...passthroughs].flatMap(e=>e.objects));
+    const {routes}=audit();
+    assert.equal(cross.auditSpace(routes,routing.routeSpace(layout,game,[...floors,pole])),1);
+    assert.ok(lifts.every(l=>Math.abs(l.ports.out.pos.z-l.ports.inp.pos.z)<=4800));
+    if (betweenCount) assert.equal(lifts.length,4+betweenCount);
+    if (bases[1]===5600) assert.ok(belts.some(b=>b.length===600 && b.objects[0].transform.translation.z>5600));
+    const saved=passthroughs[0].objects[0].properties.mBottomSnappedConnection.value.pathName;
+    assert.ok(saved.endsWith(up?'.ConveyorAny1':'.ConveyorAny0'));
+    const slot=lifts.find(l=>l.objects[0].properties.mSnappedPassthroughs).objects[0].properties.mSnappedPassthroughs.values[1];
+    slot.pathName=''; slot.levelName='';
+    assert.throws(audit,/穿孔/);
+  }
+});
+
+test('多层水管在穿孔上下各退 25 cm，泵只装在副产上升段，错误孔位或接缝必须失败', () => {
+  const layout={layers:[0,2400,4800].map(base=>({base,h:2400})),machines:[]};
+  const floors=layout.layers.map(({base})=>({typePath:'Build_Foundation_8x1_01_C',transform:{translation:p(1600,800,base-50)}}));
+  for (const up of [true,false]) {
+    const end=(name,x,layer,dx)=>({host:entity(name),name:'p',entry:{layer,group:layer,objects:[]},pos:p(x,0,2400*layer+100),facing:p(dx,0)});
+    const a=end('a',0,0,1), b=end('b',3200,2,-1);
+    const [from,to]=up?[a,b]:[b,a];
+    const req={item:'water',fluid:true,pump:up,from:[from],to:[to]};
+    const [route]=routing.planRoutes([req],layout,{},floors);
+    assert.deepEqual(route.passthroughs?.map(h=>h.floorZ),up?[2350,4750]:[4750,2350]);
+    const link={...route,from:{entity:from.host,port:'p'},to:{entity:to.host,port:'p'}};
+    let id=0;
+    const {pipes,pumps,passthroughs,problems}=addPipes(schema,{serial:()=>++id,links:[link]});
+    assert.deepEqual(problems,[]);
+    assert.equal(passthroughs.length,2);
+    assert.equal(pumps.length,Number(up));
+    const intent={item:'water',fluid:true,fromGroup:from.entry.group,toGroup:to.entry.group,fromPort:from.host.instanceName+'.p',toPort:to.host.instanceName+'.p',points:route.points,passthroughs:route.passthroughs};
+    const audit=()=>cross.auditRoutes([req],[intent],[...a.host.objects,...b.host.objects],[...pipes,...pumps,...passthroughs].flatMap(e=>e.objects));
+    assert.equal(cross.auditSpace(audit().routes,routing.routeSpace(layout,{},floors)),1);
+    const middle=pipes.find(e=>e.objects[0].properties.mSnappedPassthroughs.values.every(s=>s.pathName)).objects[0];
+    const ends=routing.worldNodes(middle).map(n=>n.p.z);
+    assert.deepEqual(ends,up?[2375,4725]:[4725,2375]);
+    middle.properties.mSplineData.values[0].properties.Location.value.z=0;
+    assert.throws(audit,/穿孔|接缝/);
+  }
+});
+
+test('超高井上下行经一次或两次错轴仍对准唯一砖位，一侧受阻时换向', () => {
+  const game=JSON.parse(fs.readFileSync('src/data/game.json','utf8'));
+  for (const [h,relays] of [[6400,1],[12000,2]]) for (const up of [true,false]) {
+    const layout={layers:[0,h].map(base=>({base,h:1600})),machines:[]};
+    const floors=layout.layers.map(({base})=>({typePath:'Build_Foundation_8x1_01_C',transform:{translation:p(1600,800,base-50)}}));
+    const end=(x,layer,dx)=>({host:entity('m'+layer),name:'p',entry:{layer,group:layer,objects:[]},pos:p(x,0,h*layer+100),facing:p(dx,0)});
+    const obstacle={instanceName:'block',typePath:ports.SPLITTER_PATH,transform:{translation:p(1600+(up?-600:600)*relays,800,2000)}};
+    for (const objects of [floors,[...floors,obstacle]]) {
+      const a=end(0,0,1),b=end(3200,1,-1),[from,to]=up?[a,b]:[b,a];
+      const req={item:'iron',fluid:false,from:[from],to:[to]};
+      const [route]=routing.planRoutes([req],layout,game,objects);
+      assert.deepEqual(route.passthroughs.map(o=>o.position),[p(1600,800,h-50)]);
+      const link={...route,from:{entity:from.host,port:'p'},to:{entity:to.host,port:'p'},flow:1200};
+      let id=0;
+      const {belts,lifts,passthroughs,problems}=addBelts(schema,game,{serial:()=>++id,links:[link]});
+      assert.deepEqual(problems,[]);
+      assert.equal(lifts.length,4+relays);
+      const intent={...route,fromGroup:from.entry.group,toGroup:to.entry.group,fromPort:from.host.instanceName+'.p',toPort:to.host.instanceName+'.p'};
+      const {routes}=cross.auditRoutes([req],[intent],[...a.host.objects,...b.host.objects],[...belts,...lifts,...passthroughs].flatMap(e=>e.objects));
+      assert.equal(cross.auditSpace(routes,routing.routeSpace(layout,game,objects)),1);
+    }
+  }
+});
+
+test('唯一砖心被电杆或旧孔占用时，升降机和管道换到砖内空位，回读拒绝重叠', () => {
+  const game=JSON.parse(fs.readFileSync('src/data/game.json','utf8'));
+  const layout={layers:[0,2400].map(base=>({base,h:2400})),machines:[]};
+  const floors=layout.layers.map(({base})=>({typePath:'Build_Foundation_8x1_01_C',transform:{translation:p(1200,1200,base-50)}}));
+  const end=(x,layer,dx)=>({host:entity('m'+layer),name:'p',entry:{layer,group:layer,objects:[]},pos:p(x,0,2400*layer+100),facing:p(dx,0)});
+  for (const fluid of [false,true]) {
+    const build=objects=>{
+      const from=end(0,0,1),to=end(3200,1,-1);
+      const req={item:fluid?'water':'iron',fluid,from:[from],to:[to]};
+      const [route]=routing.planRoutes([req],layout,game,objects);
+      const link={...route,from:{entity:from.host,port:'p'},to:{entity:to.host,port:'p'},flow:1200};
+      let id=0;
+      const options={serial:()=>++id,links:[link]};
+      const result=fluid?addPipes(schema,options):addBelts(schema,game,options);
+      assert.deepEqual(result.problems,[]);
+      const added=fluid?result.pipes:[...result.belts,...result.lifts];
+      const intent={...route,fromGroup:0,toGroup:1,fromPort:'m0.p',toPort:'m1.p'};
+      return cross.auditRoutes([req],[intent],[...from.host.objects,...to.host.objects],
+        [...added,...result.passthroughs].flatMap(e=>e.objects)).routes;
+    };
+    const centered=build(floors);
+    assert.deepEqual(centered[0].holes[0].position,p(1200,1200,2350));
+    for (const typePath of [lifts.PASSTHROUGH_PATH,lifts.PIPE_HOLE_PATH,'Build_PowerPoleMk3_C']) {
+      const objects=[...floors,{typePath,instanceName:'occupied',transform:{translation:p(1200,1200,typePath.includes('Pole')?2400:2350)}}];
+      const space=routing.routeSpace(layout,game,objects);
+      assert.throws(()=>cross.auditSpace(centered,space),/已有物流|穿孔/);
+      const routes=build(objects);
+      assert.equal(routes[0].holes.length,1);
+      const {x,y}=routes[0].holes[0].position;
+      assert.ok(Math.hypot(x-1200,y-1200)>=200 && Math.max(Math.abs(x-1200),Math.abs(y-1200))<=300);
+      assert.equal(cross.auditSpace(routes,space),1);
+    }
+  }
+});
+
+test('两块对齐的单砖相距 56 m 时可在砖内错轴 6 m，上下行都不绕外围', () => {
+  const layout={layers:[0,4000,9600].map(base=>({base,h:1600})),machines:[]};
+  const floors=layout.layers.map(({base})=>({typePath:'Build_Foundation_8x1_01_C',transform:{translation:p(1200,1200,base-50)}}));
+  const end=(x,layer,dx)=>({entry:{layer,objects:[]},pos:p(x,0,layout.layers[layer].base+100),facing:p(dx,0)});
+  const a=end(0,0,1), b=end(3200,2,-1);
+  for (const [from,to] of [[a,b],[b,a]]) {
+    const [route]=routing.planRoutes([{item:'iron',fluid:false,from:[from],to:[to]}],layout,{},floors);
+    assert.equal(route.passthroughs.length,2);
+    const [lo,hi]=route.passthroughs.map(h=>h.position).sort((a,b)=>a.x-b.x);
+    assert.deepEqual([lo.x,hi.x],[900,1500]);
+    assert.equal(lo.y,hi.y);
+  }
+});
+
+test('跨两层无共用砖位时走外围竖井；中间层更宽也不能穿板，反向下行同样有效', () => {
   const layout = {layers:[0,4000,8000].map(base=>({base,h:4000})),machines:[]};
   const slabs = [0,4000,8000].map((z,i)=>({typePath:'Build_Foundation_8x1_01_C',transform:{translation:p(i===1?800:0,0,z-50)}}));
   const end = (layer,x,dx) => ({entry:{layer,objects:[]},pos:p(x,0,4000*layer+200),facing:p(dx,0)});
@@ -481,6 +627,29 @@ test('跨两层走外围竖井；中间层更宽也不能穿板，反向下行�
     assert.ok(crossing.length>0);
     assert.ok(crossing.every(s=>s.maxX < -400 || s.minX > 1200 || s.minY>400 || s.maxY < -400));
     assert.ok(legs.every(s=>s.maxZ-s.minZ<=4800));
+  }
+});
+
+test('多层无共用孔或旧孔封满楼板时，绕外围不随航道组合反复扫描整层砖', () => {
+  const layers=[0,4000,8000].map(base=>({base,h:4000}));
+  const port=(layer,x,dx)=>({entry:{layer,objects:[]},pos:p(x,0,layers[layer].base+100),facing:p(dx,0)});
+  for (const mode of ['错层','满板','空位']) {
+    let reads=0;
+    const objects=[];
+    const add=(typePath,x,y,z)=>objects.push({typePath,instanceName:`o${objects.length}`,
+      transform:{translation:{get x(){reads++;return x;},y,z}}});
+    for (let i=0;i<16;i++) {
+      const x=400+i%4*800,y=1200+Math.floor(i/4)*800;
+      add('Build_Foundation_8x1_01_C',x,y,3950);
+      add('Build_Foundation_8x1_01_C',x+(mode==='错层'?3200:0),y,7950);
+      if (mode!=='错层') for (const dx of [-200,0,200]) for (const dy of [-200,0,200]) {
+        if (mode==='空位' && i===15 && !dx && !dy) continue;
+        add(lifts.PASSTHROUGH_PATH,x+dx,y+dy,3950);
+      }
+    }
+    const [route]=routing.planRoutes([{item:'iron',fluid:false,from:[port(0,0,1)],to:[port(2,3200,-1)]}],{layers,machines:[]},{},objects);
+    assert.deepEqual(route.passthroughs.map(h=>h.position),mode==='空位'?[p(2800,3600,3950),p(2800,3600,7950)]:[]);
+    assert.ok(reads<20000,`${mode}：16 块砖被读取 ${reads} 次`);
   }
 });
 

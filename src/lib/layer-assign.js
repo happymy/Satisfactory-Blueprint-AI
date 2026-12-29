@@ -297,19 +297,53 @@ function* horizontal(a,b,space,min) {
   }
 }
 
-// tempz1.sbp：同向两台普通升降机错开 6 m，以水平带连接相向的嘴。
-function shaftPath(start, z, outward, fluid) {
-  const dz=z-start.z;
-  if (fluid) return Math.abs(dz)>=2*PIPE_RADIUS+60 ? [start,atZ(start,z)] : null;
-  const count=Math.ceil(Math.abs(dz)/MAX_LIFT);
+// 仅在相邻楼板之间错轴；穿孔接缝落在板中心，普通中继落整米。
+function shaftPath(start,z,{planes,outward,axis='x'},fluid) {
   const path=[start];
-  for (let i=1;i<=count;i++) {
-    const a=path.at(-1), b=atZ(a,start.z+100*Math.round(dz*i/(100*count)));
-    if (!validLiftHeight(b.z-a.z)) return null;
-    path.push(b);
-    if (i<count) path.push({...b,x:b.x+outward*600});
+  const shift=outward*LIFT_RELAY;
+  for (const [j,target] of [...planes,z].entries()) {
+    const base=path.at(-1).z, dz=target-base;
+    if (!dz) return;
+    const fromHole=j>0, toHole=j<planes.length;
+    // 整段双端接孔可达 48 m；拆开后，每个单端接孔的升降机只有 47.5 m。
+    const count=fluid || Math.abs(dz)<=MAX_LIFT ? 1 :
+      Math.ceil((Math.abs(dz)+50*(Number(fromHole)+Number(toHole)))/MAX_LIFT);
+    // 候选位置是首个穿孔，起始轴要扣除孔前所有中继的横移。
+    if (!fromHole && toHole && count>1) path[0]={...start,[axis]:start[axis]-(count-1)*shift};
+    for (let i=1;i<=count;i++) {
+      const a=path.at(-1), b=atZ(a,i===count ? target : 100*Math.round((base+dz*i/count)/100));
+      const snaps=Number(fromHole && i===1)+Number(toHole && i===count);
+      if (fluid ? Math.abs(dz)<(2-snaps)*PIPE_RADIUS+60+snaps*PIPE_HOLE_OFFSET : !validLiftHeight(b.z-a.z,snaps)) return;
+      path.push(b);
+      if (i<count) path.push({...b,[axis]:b[axis]+shift});
+    }
   }
-  return count && path.at(-1).z===z ? path : null;
+  return path;
+}
+
+function* wells(start,end,space,planes,fluid) {
+  const a=start.q, b=end.q;
+  if (planes.length) {
+    const score=p=>Math.abs(p.x-a.x)+Math.abs(p.x-b.x)+Math.abs(p.y-a.y)+Math.abs(p.y-b.y);
+    const tiles=space.floors.get(planes[0]).tiles.slice().sort((p,q)=>score(p)-score(q));
+    const relay=!fluid && (start.lanes.some(z=>Math.abs(z-planes[0])>MAX_LIFT) ||
+      end.lanes.some(z=>Math.abs(z-planes.at(-1))>MAX_LIFT) ||
+      planes.some((z,i)=>i && Math.abs(z-planes[i-1])>MAX_LIFT));
+    // 保留原有 X 轴选孔顺序；只有超高井可能需要沿 Y 轴错开。
+    for (const axis of relay ? ['x','y'] : ['x']) {
+      for (const {dx,dy} of holeOffsets) for (const tile of tiles) {
+        const p={x:tile.x+dx,y:tile.y+dy,z:tile.z};
+        if (!fitsHole(space,p,fluid)) continue;
+        yield {...p,planes,axis,outward:1};
+        if (relay) yield {...p,planes,axis,outward:-1};
+      }
+    }
+  }
+  const sides=[space.minX-600,space.maxX+600].sort((u,v)=>Math.abs(a.x+b.x-2*u)-Math.abs(a.x+b.x-2*v));
+  const middle=Math.round((a.y+b.y)/200)*100;
+  for (const x of sides) for (let d=0;d<=8000;d+=400) {
+    for (const y of d?[middle-d,middle+d]:[a.y,b.y,middle]) yield {x,y,planes:[],outward:x<space.minX?-1:1};
+  }
 }
 
 // 先留出所有端口的引线和竖轴，避免前一条长线封死后续唯一的出口。
@@ -414,23 +448,29 @@ export function planRoutes(requests, layout, game, objects) {
   }
   function bridge(a,b,fluid) {
     if (a.port.entry.layer === b.port.entry.layer) return deck(a,b,fluid);
-    const sides = [space.minX-600,space.maxX+600].sort((u,v)=>Math.abs(a.q.x+b.q.x-2*u)-Math.abs(a.q.x+b.q.x-2*v));
-    const middle = Math.round((a.q.y+b.q.y)/200)*100;
-    for (const x of sides) for (let d=0; d<=8000; d+=400) {
-      const ys = d ? [middle-d,middle+d] : [a.q.y,b.q.y,middle];
-      for (const y of ys) {
-        for (const z of a.lanes) {
-          const first=deck(a,{q:{x,y,z:b.lanes[0]},lanes:[z]},fluid);
-          if (!first) continue;
-          for (const endZ of b.lanes) {
-            const shaft=shaftPath(first.path.at(-1),endZ,x<space.minX?-1:1,fluid);
-            if (!shaft) continue;
-            const verticals=spans(shaft).map(s=>({...s,fluid}));
-            if (verticals.some(s=>occupied.some(o=>clash(s,o)) || space.boxes.some(o=>intersects(s,o,50)))) continue;
-            const last=deck(b,{q:atZ(shaft.at(-1),z),lanes:[endZ]},fluid);
-            if (last) return {path:[...first.path,...shaft.slice(1,-1),...last.path.reverse()],
-              pieces:[...first.pieces,...verticals,...last.pieces]};
-          }
+    const start=a.lanes[0], end=b.lanes[0], sign=Math.sign(end-start);
+    const floors=[...space.floors.keys()].filter(z=>(z-start)*(z-end)<0).sort((x,y)=>sign*(x-y));
+    well: for (const site of wells(a,b,space,floors,fluid)) {
+      const {x,y,planes}=site;
+      let checked=false;
+      for (const z of a.lanes) {
+        let first;
+        for (const endZ of b.lanes) {
+          const shaft=shaftPath({x,y,z},endZ,site,fluid);
+          if (!shaft) continue;
+          const passthroughs=shaft.filter(p=>planes.includes(p.z)).map(position=>({position,floorZ:position.z,yaw:0}));
+          // 首孔由 wells 验过；后续孔相对首孔的错轴只取决于板间距和方向。
+          if (!checked && passthroughs.slice(1).some(h=>!fitsHole(space,h.position,fluid))) continue well;
+          checked=true;
+          const verticals=spans(shaft).map(s=>({...s,fluid}));
+          if (verticals.some((s,i)=>space.boxes.some(o=>intersects(s,o,50) &&
+              !(o.tiles && passthroughs.some(h=>o===space.floors.get(h.floorZ) && (h.position===shaft[i] || h.position===shaft[i+1])))) ||
+              occupied.some(o=>clash(s,o)))) continue;
+          first??=deck(a,{q:atZ(shaft[0],endZ),lanes:[z]},fluid);
+          if (!first) break;
+          const last=deck(b,{q:atZ(shaft.at(-1),z),lanes:[endZ]},fluid);
+          if (last) return {path:[...first.path,...shaft.slice(1,-1),...last.path.reverse()],passthroughs,
+            pieces:[...first.pieces,...verticals,...last.pieces]};
         }
       }
     }
@@ -460,6 +500,6 @@ export function planRoutes(requests, layout, game, objects) {
     a.shaft.maxZ = path[0].z;
     b.shaft.maxZ = path.at(-1).z;
     occupied.push(...pieces);
-    return {...req,from:a.port,to:b.port,points:[...a.points,...path,...b.points.reverse()]};
+    return {...req,from:a.port,to:b.port,points:[...a.points,...path,...b.points.reverse()],passthroughs:route.passthroughs??[]};
   });
 }

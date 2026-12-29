@@ -41,16 +41,16 @@ function generate() {
   const serial = () => next++;
   const added = [], intent = [], pumps = [];
   for (const r of routes) {
-    const link = {from:endpoint(r.from),to:endpoint(r.to),points:r.points,item:r.item,pump:r.pump,flow:1200};
+    const link = {from:endpoint(r.from),to:endpoint(r.to),points:r.points,passthroughs:r.passthroughs,item:r.item,pump:r.pump,flow:1200};
     const options = {links:[link],serial};
     const result = r.fluid ? addPipes(schema,options) : addBelts(schema,game,options);
     if (result.problems.length) throw new Error(`${r.item}: ${result.problems.join('；')}`);
     const entities = r.fluid ? [...result.pipes,...result.pumps] : [...result.belts,...result.lifts];
-    added.push(...entities.flatMap(e=>e.objects));
+    added.push(...[...entities,...result.passthroughs].flatMap(e=>e.objects));
     if (r.fluid) pumps.push(...result.pumps);
     const a = r.from.entry, b = r.to.entry;
     intent.push({item:r.item,fluid:r.fluid,fromGroup:a.group,toGroup:b.group,fromItem:a.item,toItem:b.item,
-      sameLayer:a.layer===b.layer,fromLayer:a.layer,toLayer:b.layer,fromPort:portId(r.from),toPort:portId(r.to),points:r.points});
+      sameLayer:a.layer===b.layer,fromLayer:a.layer,toLayer:b.layer,fromPort:portId(r.from),toPort:portId(r.to),points:r.points,passthroughs:r.passthroughs});
   }
   for (const o of objects) if (o.transform && /Build_PipelinePump/.test(o.typePath)) {
     pumps.push({instanceName:o.instanceName,objects:[o,byName.get(`${o.instanceName}.PowerInput`)]});
