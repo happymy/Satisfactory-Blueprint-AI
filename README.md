@@ -22,11 +22,11 @@ node scripts/gen-wire.mjs tmp/gen/group-nuke.sbp --name group-nuke
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
-| `--name X` | `group` | 产物名（带空格加引号） |
+| `--name X` | 布局 `group`，其余 `wired` | 各阶段显式使用同一个名称（带空格加引号） |
 | `--size N` | `120` | 每层宽度上限（米），当前 CSV 用 120 |
 | `--tpl-dir 目录` | `blueprints/satble test2` | 模板蓝图目录（相对仓库根） |
 | `--dir 目录` | 不复制 | 审计通过后额外复制到此目录 |
-| `--dump` | 关 | 额外写出布局 JSON 映射 |
+| `--dump` | 关 | 写出布局映射；已有同名映射时须带此参数或更换名称 |
 
 ## 生成物是什么
 
