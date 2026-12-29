@@ -60,6 +60,43 @@ test('单层唯一航道两端的首选竖轴各被四面包围，必须同时�
   check([req],plans,layout(900),old);
 });
 
+test('跨层唯一航道两端首选竖轴同时受阻，必须同时延长两端引线',()=>{
+  const map={layers:[0,2400].map(base=>({base,h:900})),machines:[]};
+  const to=port(2,2400,0,-1,0,2500);
+  to.entry.layer=1;
+  const req={item:'iron',fluid:false,from:[port(1,0,0,1)],to:[to]};
+  let id=0;
+  const old=[200,2200].flatMap((x,i)=>{
+    const lift=(x,y,z)=>buildLift(schema,{level:6,bottom:p(x,y,z+2400*i),top:p(x,y,z+400+2400*i),serial:++id}).objects[0];
+    const dir=i?-1:1;
+    return [lift(x-200,0,500),lift(x+200,0,500),lift(x,200,100),lift(x,-200,100),
+      lift(x+400*dir,200,100),lift(x+400*dir,-200,100),lift(x+600*dir,0,100)];
+  });
+  const plans=planRoutes([req],map,game,old);
+  const axes=plans[0].points.filter((v,i,pts)=>i && v.z!==pts[i-1].z);
+  assert.ok(axes[0].x>200 && axes.at(-1).x<2200);
+  check([req],plans,map,old);
+});
+
+test('跨层单端延长引线仍能找到双端组合预算外的安全出口',()=>{
+  const map={layers:[0,2400].map(base=>({base,h:900})),machines:[]};
+  const old=[];
+  const block=(x,y,z)=>old.push(buildLift(schema,{level:6,bottom:p(x,y,z),top:p(x,y,z+400),serial:old.length+1}).objects[0]);
+  block(400,0,100);
+  for (const y of [-200,200]) block(200,y,100);
+  const to=[0,1200].map((y,i)=>{
+    const input=port(i+2,0,y,1,0,2500);
+    input.entry.layer=1;
+    for (let x=0;x<=3600;x+=400) block(x,y,2900);
+    for (let x=200;x<3600;x+=400) for (const dy of [-200,200]) block(x,y+dy,2500);
+    return input;
+  });
+  const req={item:'iron',fluid:false,from:[port(1,0,0,1)],to};
+  const plans=planRoutes([req],map,game,old);
+  assert.ok(plans[0].points.at(-2).x>=3800);
+  check([req],plans,map,old);
+});
+
 for (const blocked of [0,8]) test(`单端重试优先延长最西输入的引线，尾部有 ${blocked} 个受阻口`,()=>{
   const req={item:'iron',fluid:false,from:[port(1,3200,0,-1)],to:[port(2,0,0,1),port(3,100,1200,1)]};
   const old=[[0,0],[400,0],[800,0],[200,200],[200,-200],[600,200],[600,-200]].map(([x,y],i)=>
@@ -142,6 +179,19 @@ for (const fluid of [false,true]) test(`长${fluid?'管':'带'}切段后，直�
   const map=layout(1300);
   const {added,audit}=check([req],planRoutes([req],map,game,[]),map);
   const mid=added.find(o=>o.properties?.mSplineData && o.transform.translation.x>5000 && o.transform.translation.x<15000);
+  mid.transform.translation.z+=4;
+  assert.throws(audit,/航道/);
+});
+
+for (const fluid of [false,true]) for (const layer of [0,1]) test(`跨层长${fluid?'管':'带'}第 ${layer} 层切件偏移 4 cm 时拒绝`,()=>{
+  const map={layers:[0,2400].map(base=>({base,h:900})),machines:[]};
+  const from=port(1,0,0,1), to=port(2,40800,0,-1,0,2500);
+  to.entry.layer=1;
+  const req={item:fluid?'water':'iron',fluid,from:[from],to:[to]};
+  const points=[from.pos,p(200,0),p(200,0,500),p(20400,0,500),p(20400,0,2900),p(40600,0,2900),p(40600,0,2500),to.pos];
+  const {added,audit}=check([req],[{...req,from,to,points}],map);
+  const mid=added.find(o=>o.properties?.mSplineData && Math.abs(o.transform.translation.x-(10200+20400*layer))<5000);
+  assert.ok(mid);
   mid.transform.translation.z+=4;
   assert.throws(audit,/航道/);
 });

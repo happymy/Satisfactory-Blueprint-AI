@@ -5,6 +5,7 @@ import { splinePath } from './belt.js';
 import { v46SplineIssue } from './version-normalize.js';
 import { LIFT_RELAY, PASSTHROUGH_PATH, PIPE_HOLE_PATH, PIPE_HOLE_OFFSET, validLiftHeight, yawFacing } from './lift.js';
 import { FLUID_RGB, PIPE_MIN_R, pipeBend, splineMinRadius } from './pipe.js';
+import { edgeSign, smallSign } from './sign.js';
 
 const endpoint = (intent, side) => side === 'from' ? intent.fromPort : intent.toPort;
 const near = (a,b) => Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z) <= 5;
@@ -180,6 +181,27 @@ export function auditProduct(requests, intents, wired, finished) {
   return auditRoutes(requests,intents,finished.filter(o=>base.has(o.instanceName)),finished.filter(o=>!base.has(o.instanceName)));
 }
 
+function checkEdge({want,intent,from,to},byName,unused) {
+  const input=want.edge==='in', pos=(input?from:to).pos;
+  const name=input?intent.fromPort:intent.toPort;
+  const port=byName.get(name), host=byName.get(port?.parentEntityName);
+  const suffix=`${want.fluid?'PipelineConnection':'ConveyorAny'}${input?0:1}`;
+  if (!port || !unused.has(host) || !host.properties?.mSplineData || name!==`${host.instanceName}.${suffix}` ||
+      intent.openPort!==name || port.properties?.mConnectedComponent?.value.pathName)
+    throw new Error(`${want.item}：开放端缺失、已占用或方向不符`);
+  const node=worldNodes(host).at(input?0:-1);
+  if (!node || !(length(delta(node.p,pos))<0.1) || !aligned(input?node.leave:node.arrive,{x:input?1:-1,y:0,z:0}))
+    throw new Error(`${want.item}：首列开放端砖位或朝向不符`);
+  if (intent.rate!==want.rate) throw new Error(`${want.item}：首列流量不符`);
+  const sign=byName.get(intent.sign), expected=edgeSign(want,pos);
+  const t=sign?.transform, slots=sign?.properties?.mPrefabTextElementSaveData?.values;
+  if (!unused.delete(sign) || sign.typePath!==smallSign.sample.typePath || !t || !(length(delta(t.translation,expected.position))<0.1) ||
+      !aligned(rotQ(t.rotation,{x:0,y:1,z:0}),{x:-1,y:0,z:0}) || !aligned(rotQ(t.rotation,Z),Z) ||
+      !['x','y','z'].every(k=>t.scale3d?.[k]===1) ||
+      slots?.find(s=>s.properties.ElementName.value==='Name')?.properties.Text.value!==expected.name)
+    throw new Error(`${want.item}：首列标牌缺失、错位、朝向或文字不符`);
+}
+
 export function auditRoutes(requests, intents, objects, added) {
   if (intents.length !== requests.length) throw new Error(`链路数量缺失：${intents.length}/${requests.length}`);
   const all = [...objects, ...added];
@@ -191,9 +213,10 @@ export function auditRoutes(requests, intents, objects, added) {
   const usedRequests = new Set();
   const usedPorts = new Set();
   for (const intent of intents) {
-    const want = requests.find(r=>!usedRequests.has(r) && r.item===intent.item &&
-      r.from.some(p=>portId(p)===intent.fromPort) && r.to.some(p=>portId(p)===intent.toPort));
-    const pick = side => want?.[side].find(p=>p.entry.group===intent[`${side}Group`] && portId(p)===endpoint(intent,side));
+    const matches=side=>p=>p.entry.group===intent[`${side}Group`] && (p.open || portId(p)===endpoint(intent,side));
+    const want = requests.find(r=>!usedRequests.has(r) && r.item===intent.item && r.edge===intent.edge &&
+      r.from.some(matches('from')) && r.to.some(matches('to')));
+    const pick = side => want?.[side].find(matches(side));
     const from = pick('from'), to = pick('to');
     if (!from || !to || intent.fluid!==want.fluid || intent.fromGroup===intent.toGroup ||
         usedPorts.has(intent.fromPort) || usedPorts.has(intent.toPort) ||
@@ -204,7 +227,9 @@ export function auditRoutes(requests, intents, objects, added) {
       throw new Error(`端口或物料不符：${intent.item}`);
     usedRequests.add(want);
     usedPorts.add(intent.fromPort); usedPorts.add(intent.toPort);
-    matched.push({intent,want,from,to});
+    const route={intent,want,from,to};
+    if (want.edge) checkEdge(route,byName,unused);
+    matched.push(route);
   }
   const issues = connectionIssues(all);
   if (issues.length) throw new Error(`链路断开或互指错误：${issues[0]}`);
@@ -213,7 +238,7 @@ export function auditRoutes(requests, intents, objects, added) {
     const {intent}=route, actors=[];
     const componentType=intent.fluid ? '/Script/FactoryGame.FGPipeConnectionComponent' : '/Script/FactoryGame.FGFactoryConnectionComponent';
     const next = name=>byName.get(name)?.properties?.mConnectedComponent?.value.pathName;
-    let current = next(intent.fromPort);
+    let current = route.from.open ? intent.fromPort : next(intent.fromPort);
     while (current && current!==intent.toPort) {
       const actor=byName.get(current.slice(0,current.lastIndexOf('.')));
       if (!unused.delete(actor)) break;
@@ -232,7 +257,7 @@ export function auditRoutes(requests, intents, objects, added) {
         unused.delete(component);
       }
       actors.push(actor);
-      current=next(outlet);
+      current=route.to.open && outlet===intent.toPort ? outlet : next(outlet);
     }
     if (!actors.length || current!==intent.toPort) throw new Error(`实际链路断开或方向不符：${intent.item}`);
     const holes=checkHoles(intent,actors,byName,unused);
@@ -273,10 +298,18 @@ export function auditSpace(routes,space) {
       };
       checkLane(from.entry.layer,axes[0].maxZ);
       checkLane(to.entry.layer,axes.at(-1).maxZ);
-      if (from.entry.layer===to.entry.layer) {
-        // 长直段的切件接缝没有折点，按实物检查首尾竖轴之间的水平段。
-        const first=pieces.findIndex(changesHeight), last=pieces.findLastIndex(changesHeight);
-        for (let i=first+1;i<last;i++) if (!changesHeight(pieces[i])) checkLane(from.entry.layer,pieces[i].maxZ);
+      // 连续变高的样条（含弯头、泵和穿孔）属于同一根竖轴。井内短带由 checkGeometry 逐根验证。
+      const runs=[];
+      for (let i=0;i<pieces.length;i++) if (changesHeight(pieces[i])) {
+        if (runs.at(-1)?.end===i) runs.at(-1).end++;
+        else runs.push({start:i,end:i+1});
+      }
+      const cross=from.entry.layer!==to.entry.layer;
+      if (cross && (runs.length<3 || (intent.fluid && runs.length!==3))) fail('跨层航道竖轴异常');
+      for (let j=1;j<runs.length;j++) {
+        if (cross && j!==1 && j!==runs.length-1) continue;
+        const layer=cross && j>1 ? to.entry.layer : from.entry.layer;
+        for (let i=runs[j-1].end;i<runs[j].start;i++) checkLane(layer,pieces[i].maxZ);
       }
     }
     for (let i=2;i<legs.length;i++) for (let j=0;j<i-1;j++) {

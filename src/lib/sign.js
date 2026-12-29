@@ -3,7 +3,16 @@
 // 样本来自真实蓝图（src/data/sign-huge.json，Huge 16×8m；旧的 4×1 小牌在 sign.json）。
 // 牌面主文字写在 Name 槽（支持 \r\n 多行，参考"告示牌 示例.sbp"实测 5 行大字）；
 // 不同尺寸的槽位名不同（Huge=Name/Other_0/Other_1，4×1=Name/Label），只写存在的槽位。
+import fs from 'node:fs';
 import { cloneSample } from './blueprint.js';
+
+export const smallSign = JSON.parse(fs.readFileSync(new URL('../data/sign.json',import.meta.url),'utf8'));
+const names = JSON.parse(fs.readFileSync(new URL('../data/item-zh.json',import.meta.url),'utf8'));
+
+export function edgeSign({edge,item,rate},pos) {
+  const name=`${edge==='in'?'进':'出'} ${names[item]??item} ${+rate.toFixed(4)}/min`;
+  return {name,yaw:90,position:{...pos,z:pos.z+200}};
+}
 
 export const SIGN_PATH = 'Build_StandaloneWidgetSign_Huge_C';
 // 严格按参考蓝图「告示牌 示例.sbp」：Huge 牌 scale=1，4 块牌中心 X 间距 1600cm、Z 间距 800cm。

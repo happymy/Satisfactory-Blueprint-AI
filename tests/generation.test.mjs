@@ -289,7 +289,7 @@ test('复制目标与实际使用的模板重名时不允许覆盖',()=>{
 function removeRun(dir,name) {
   fs.rmSync(dir,{recursive:true,force:true});
   fs.rmSync(`tmp/${name}-layout.json`,{force:true});
-  for (const suffix of ['','-wired','-cross','-all-cross']) {
+  for (const suffix of ['','-wired','-cross','-all-cross','-edge-cross']) {
     for (const ext of ['.sbp','.sbpcfg','-links.json','-flow.json','-meta.json']) fs.rmSync(`tmp/gen/${name}${suffix}${ext}`,{force:true});
   }
 }
@@ -302,6 +302,7 @@ function generateSameLayer(t,rows) {
   const run=(step,input,...args)=>{
     const r=spawnSync(process.execPath,[`scripts/gen-${step}.mjs`,input,'--name',name,...args],{encoding:'utf8'});
     assert.equal(r.status,0,r.stdout+r.stderr);
+    return r.stdout;
   };
   fs.writeFileSync(file,`export\nItem,Items,Recipe,Machine\n${rows.join('\n')}`);
   run('group',file,'--dump');
@@ -315,8 +316,135 @@ function generateSameLayer(t,rows) {
     return Parser.ParseBlueprintFiles('test',bytes('sbp'),bytes('sbpcfg'),{throwErrors:true}).objects;
   };
   const members=bus=>machines.filter(m=>bus.groups.includes(m.group)).map(m=>m.instance).sort();
-  return {materials,members,lines,wired:read('wired'),cross:read('cross')};
+  return {materials,members,lines,wired:read('wired'),cross:read('cross'),base,name,file,dir,run};
 }
+
+test('首列接线独立生成：同一原料分组、末端产品和副产物均有真实开放端和朝左小牌',t=>{
+  const {base,name,file,dir,run}=generateSameLayer(t,[
+    'alumina-solution,630,alumina-solution,refinery',
+    'water,945,water,water-extractor',
+    'bauxite,630,bauxite,miner-mk3',
+  ]);
+  const old=pair(`${base}-cross`), wired=`${base}-wired`, out=`${base}-edge-cross`;
+  const log=run('cross',`${wired}.sbp`,'--csv',file,'--edge-ports');
+  assert.deepEqual(pair(`${base}-cross`),old);
+  const meta=metadata(out,'cross');
+  assert.ok(meta.experimental && meta.parameters.allLayers && meta.parameters.edgePorts);
+  const links=JSON.parse(fs.readFileSync(`${out}-links.json`));
+  assert.deepEqual(links.map(l=>`${l.edge}:${l.item}:${+l.rate.toFixed(3)}`).sort(),[
+    'in:bauxite:300','in:bauxite:330','in:water:450','in:water:495',
+    'out:alumina-solution:300','out:alumina-solution:330','out:silica:125','out:silica:137.5',
+  ]);
+  const load=path=>{
+    const bytes=ext=>new Uint8Array(fs.readFileSync(`${path}.${ext}`)).buffer;
+    return Parser.ParseBlueprintFiles('test',bytes('sbp'),bytes('sbpcfg'),{throwErrors:true});
+  };
+  const {objects}=load(out), byName=new Map(objects.map(o=>[o.instanceName,o]));
+  const red=objects.find(o=>o.typePath.includes('Build_Foundation_8x') &&
+    o.properties.mCustomizationData?.value.properties.OverrideColorData?.value.properties.PrimaryColor.value.r===1).transform.translation;
+  const tiles=objects.filter(o=>o.typePath.includes('Build_Foundation_8x')).map(o=>o.transform.translation);
+  const slots=new Set(), labels=[];
+  const text=o=>o.properties.mPrefabTextElementSaveData.values.find(s=>s.properties.ElementName.value==='Name').properties.Text;
+  for (const l of links) {
+    const input=l.edge==='in', port=byName.get(input?l.fromPort:l.toPort);
+    assert.ok(port && !port.properties?.mConnectedComponent?.value.pathName);
+    assert.ok(port.instanceName.endsWith(input?'0':'1'));
+    const nodes=worldNodes(byName.get(port.parentEntityName));
+    const {p,leave}=input?nodes[0]:nodes.at(-1);
+    assert.ok((input?leave.x:-leave.x)>0 && Math.hypot(leave.y,leave.z)<0.01);
+    const tile=tiles.find(v=>v.x===red.x && v.z===red.z && Math.abs(p.x-v.x)<400 && Math.abs(p.y-v.y)<400);
+    assert.ok(tile && tile.y>red.y && !slots.has(tile.y));
+    slots.add(tile.y);
+    const sign=byName.get(l.sign);
+    assert.match(sign.typePath,/StandaloneWidgetSign_SmallVeryWide/);
+    assert.equal(sign.transform.translation.y,p.y);
+    assert.ok(Math.abs(sign.transform.rotation.w*sign.transform.rotation.z-0.5)<0.001);
+    labels.push(text(sign).value);
+  }
+  assert.ok(slots.has(red.y+800));
+  assert.deepEqual(labels.sort(),['进 铝土矿 300/min','进 铝土矿 330/min','进 水 450/min','进 水 495/min',
+    '出 氧化铝溶液 300/min','出 氧化铝溶液 330/min','出 二氧化硅 125/min','出 二氧化硅 137.5/min'].sort());
+  const save=bp=>{
+    const {sbp,cfg}=write(bp);
+    fs.writeFileSync(`${dir}/bad-cross.sbp`,sbp);
+    fs.writeFileSync(`${dir}/bad-cross.sbpcfg`,cfg);
+  };
+  const bad=`${dir}/bad-cross.sbp`, layout=`tmp/${name}-layout.json`;
+  const reject=(change,pattern)=>{
+    const bp=load(out), list=structuredClone(links);
+    change(bp.objects,list);
+    save(bp);
+    fs.writeFileSync(`${dir}/bad-cross-links.json`,JSON.stringify(list));
+    const result=spawnSync(process.execPath,['scripts/check-cross.mjs',bad,`${wired}.sbp`,layout,file,'--edge-ports'],{encoding:'utf8'});
+    assert.equal(result.status,1,result.stdout+result.stderr);
+    assert.match(result.stderr,pattern);
+  };
+  const first=links.find(l=>l.edge==='in');
+  reject(os=>{text(os.find(o=>o.instanceName===first.sign)).value='错牌';},/标牌/);
+  reject(os=>{os.find(o=>o.instanceName===first.sign).transform.rotation.z*=-1;},/标牌/);
+  reject(os=>{
+    const c=os.find(o=>o.instanceName===first.fromPort);
+    c.properties.mConnectedComponent=structuredClone(os.find(o=>o.properties?.mConnectedComponent).properties.mConnectedComponent);
+  },/互指|占用/);
+  reject(os=>os.splice(os.findIndex(o=>o.instanceName===first.fromPort),1),/开放端|组件/);
+  reject((os,list)=>list.pop(),/数量|组内端口连接改变/);
+  reject((os,list)=>{list[0].rate++;},/流量|物料/);
+  const noRegistration=load(wired);
+  const inner=links.find(l=>l.item==='bauxite').toPort;
+  const owner=noRegistration.objects.find(o=>o.components?.some(c=>c.pathName===inner));
+  owner.components=owner.components.filter(c=>c.pathName!==inner);
+  save(noRegistration);
+  const unregistered=spawnSync(process.execPath,['scripts/gen-cross.mjs',bad,'--name',name,'--csv',file,'--edge-ports'],{encoding:'utf8'});
+  assert.equal(unregistered.status,7,unregistered.stdout+unregistered.stderr);
+  assert.match(unregistered.stderr,/bauxite.*端口/);
+  const noTiles=load(wired);
+  noTiles.objects=noTiles.objects.filter(o=>!o.typePath.includes('Build_Foundation_8x') ||
+    o.transform.translation.x!==red.x || o.transform.translation.y===red.y);
+  save(noTiles);
+  const result=spawnSync(process.execPath,['scripts/gen-cross.mjs',bad,'--name',name,'--csv',file,'--edge-ports'],{encoding:'utf8'});
+  assert.equal(result.status,7,result.stdout+result.stderr);
+  assert.match(result.stderr,/首列.*砖/);
+  assert.match(log,/同层 0，跨层 0/);
+});
+
+test('首列接线保留无下游的副产水出口，即使 CSV 也声明了原料水',t=>{
+  const {base,file,run}=generateSameLayer(t,[
+    'aluminum-scrap,360,aluminum-scrap,refinery',
+    'water,120,water,water-extractor',
+  ]);
+  run('cross',`${base}-wired.sbp`,'--csv',file,'--edge-ports');
+  const links=JSON.parse(fs.readFileSync(`${base}-edge-cross-links.json`));
+  assert.deepEqual(links.filter(l=>l.item==='water').map(l=>[l.edge,l.rate]),[['out',120]]);
+});
+
+test('首列接线按裸机实际水口接入冷却水，核燃料和无下游废料留给玩家',t=>{
+  const {base,name,file,run,dir}=generateSameLayer(t,[
+    'uranium-waste,62.5,uranium-waste,nuclear-power-plant',
+    'water,1500,water,water-extractor',
+  ]);
+  run('cross',`${base}-wired.sbp`,'--csv',file,'--edge-ports');
+  const links=JSON.parse(fs.readFileSync(`${base}-edge-cross-links.json`));
+  assert.deepEqual(links.map(l=>l.rate).sort(),[300,600,600]);
+  assert.ok(links.every(l=>l.edge==='in' && l.item==='water' && l.toPort.endsWith('.FGPipeConnectionFactory')));
+  const read=ext=>new Uint8Array(fs.readFileSync(`${base}-wired.${ext}`)).buffer;
+  const wired=Parser.ParseBlueprintFiles('test',read('sbp'),read('sbpcfg'),{throwErrors:true});
+  const port=wired.objects.find(o=>o.instanceName===links[0].toPort);
+  const host=wired.objects.find(o=>o.instanceName===port.parentEntityName);
+  const reject=()=>{
+    const {sbp,cfg}=write(wired);
+    fs.writeFileSync(`${dir}/broken.sbp`,sbp);
+    fs.writeFileSync(`${dir}/broken.sbpcfg`,cfg);
+    const result=spawnSync(process.execPath,['scripts/gen-cross.mjs',`${dir}/broken.sbp`,'--name',name,'--csv',file,'--edge-ports'],{encoding:'utf8'});
+    assert.equal(result.status,7,result.stdout+result.stderr);
+    assert.match(result.stderr,/water.*端口/);
+  };
+  const type=port.typePath;
+  port.typePath='/Script/Wrong.FGPipeConnectionFactory';
+  reject();
+  port.typePath=type;
+  host.components=host.components.filter(c=>c.pathName!==port.instanceName);
+  reject();
+});
 
 const pipeMachines=net=>net.comps.filter(c=>c.typePath.endsWith('FGPipeConnectionFactory')).map(c=>c.parentEntityName).sort();
 

@@ -27,12 +27,13 @@ export function runGenerator(kind, generate) {
   const stage = value => { phase = value; };
   try {
     const string = {type:'string'}, flag = {type:'boolean'};
-    const extra = {group:{size:string,'tpl-dir':string,dump:flag}, wire:{}, cross:{csv:string,'all-layers':flag}};
+    const extra = {group:{size:string,'tpl-dir':string,dump:flag}, wire:{}, cross:{csv:string,'all-layers':flag,'edge-ports':flag}};
     const {values,positionals} = parseArgs({options:{name:string,dir:string,...extra[kind]},allowPositionals:true});
     const [input] = positionals, group = kind === 'group';
     const name = outputName(values.name ?? (group ? 'group' : 'wired'));
-    const all = values['all-layers'] ?? false;
-    const suffix = group ? '' : kind === 'wire' ? '-wired' : all ? '-all-cross' : '-cross';
+    const edge = values['edge-ports'] ?? false;
+    const all = edge || !!values['all-layers'];
+    const suffix = group ? '' : kind === 'wire' ? '-wired' : edge ? '-edge-cross' : all ? '-all-cross' : '-cross';
     const out = `tmp/gen/${name}${suffix}`;
     const layoutPath = `tmp/${name}-layout.json`;
     const csv = group ? input : values.csv ?? 'demo/factoriolab_list 核电优化配方.csv';
@@ -75,10 +76,11 @@ export function runGenerator(kind, generate) {
       sources.set(file,fingerprint(file,bytes));
       return bytes;
     };
-    const result = generate({input,name,out,layoutPath,csv,all,size,stage,dump,tplDir,read,protectTemplates:files=>protect(files.flatMap(pair))});
+    const result = generate({input,name,out,layoutPath,csv,all,edge,size,stage,dump,tplDir,read,protectTemplates:files=>protect(files.flatMap(pair))});
     const parameters = {name,copy:!!values.dir};
     if (group) Object.assign(parameters,{size:size/100,dump,tplDir:directoryName(tplDir)});
     if (kind === 'cross') parameters.allLayers = all;
+    if (edge) parameters.edgePorts = true;
     const inputs = files.map(f=>sources.get(f));
     const templates = (result.templates ?? []).flatMap(pair).map(f=>sources.get(f));
     publish(out,{...result,kind,parameters,inputs,templates,extraOutputs},values.dir,stage);

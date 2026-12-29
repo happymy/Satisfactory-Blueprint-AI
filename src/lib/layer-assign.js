@@ -204,7 +204,7 @@ function indexPoint(floor,point,kind,value=point) {
 export function fitsHole(space,p,fluid=false) {
   const floor=space.floors?.get(p.z);
   const cell=floor?.cells.get(`${Math.floor(p.x/TILE)},${Math.floor(p.y/TILE)}`);
-  return floor?.maxZ-floor?.minZ===100 && cell?.tiles.some(t=>
+  return floor?.maxZ-floor?.minZ===100 && !(p.x<floor.reservedWest) && cell?.tiles.some(t=>
     Math.max(Math.abs(t.x-p.x),Math.abs(t.y-p.y))<=HOLE_REACH) &&
     !cell.poles.some(t=>Math.hypot(t.x-p.x,t.y-p.y)<200) &&
     !cell.holes.some(s=>Math.hypot(s.minX-p.x,s.minY-p.y)<(s.fluid===!!fluid?199.9:PIPE_BELT_GAP-0.1));
@@ -347,8 +347,7 @@ function* wells(start,end,space,planes,fluid) {
 }
 
 // 先留出所有端口的引线和竖轴，避免前一条长线封死后续唯一的出口。
-export function planRoutes(requests, layout, game, objects) {
-  const space = routeSpace(layout,game,objects);
+export function planRoutes(requests, layout, game, objects, space=routeSpace(layout,game,objects)) {
   const occupied = [...space.occupied], used = new Set();
   function* leads(req,side,ports=req[side]) {
     let heightBlocked=false;
@@ -503,9 +502,9 @@ export function planRoutes(requests, layout, game, objects) {
     }
   }
   function* alternatives(req,a,b) {
-    const same=a.port.entry.layer===b.port.entry.layer;
     const budget=16;
     const choices={from:[],to:[]};
+    const remaining=[];
     for (const side of ['to','from']) {
       const old=side==='to'?b:a;
       const pair=choice=>side==='to' ? [a,choice] : [choice,b];
@@ -514,12 +513,9 @@ export function planRoutes(requests, layout, game, objects) {
           if (choice.port!==old.port || distance(choice.q,old.q)>=EPS) yield choice;
         }
       }
-      if (!same) {
-        for (const choice of changed(req[side])) yield pair(choice);
-        continue;
-      }
       // 轮流取有效引线分配双端名额，单端重试仍按原端口顺序。双端最多 16×16 次。
       const ports=req[side], queue=ports.map(port=>changed([port])), picked=choices[side];
+      if (a.port.entry.layer!==b.port.entry.layer) remaining.push({pair,leads:queue.slice()});
       let i=0;
       for (;i<queue.length && picked.length<budget;i++) {
         const step=queue[i].next();
@@ -536,6 +532,10 @@ export function planRoutes(requests, layout, game, objects) {
       }
     }
     for (const x of choices.from) for (const y of choices.to) yield [x,y];
+    // 跨层保留原有单端搜索范围，双端组合用尽后再续查较远的引线。
+    for (const {pair,leads} of remaining) for (const candidates of leads) {
+      for (const choice of candidates) yield pair(choice);
+    }
   }
   function retry(req,a,b,reserveOnly=false) {
     for (const [x,y] of alternatives(req,a,b)) {

@@ -1,38 +1,39 @@
 // 跨组/跨层布线专项审计（用户硬规则：布局布线后必须审计，失败不写）。
-// 用法: node scripts/check-cross.mjs <cross.sbp> <wired.sbp> <layout.json> <csv>
+// 用法: node scripts/check-cross.mjs <cross.sbp> <wired.sbp> <layout.json> <csv> [--all-layers | --edge-ports]
 // 检查：新增物流两端组存在且 item 与物料流一致、无悬空引用、非法朝向、管带重叠侵入、
 //       跨层垂直段朝向合法、新增对象无 NaN。任一异常退出码 1。
 import fs from 'node:fs';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { buildMaterialFlow } from '../src/lib/material-flow.js';
-import { routeSpace } from '../src/lib/layer-assign.js';
-import { checkLayoutMap, crossRequests } from '../src/lib/routing-ports.js';
+import { checkLayoutMap, crossPlan } from '../src/lib/routing-ports.js';
 import { auditProduct, auditSpace } from '../src/lib/cross-audit.js';
 import { auditPower } from '../src/lib/power.js';
 
 const toAB = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const [crossArg, wiredArg, layoutArg, csvArg] = process.argv.slice(2);
 if (!crossArg || !wiredArg || !layoutArg || !csvArg) {
-  console.error('用法: node scripts/check-cross.mjs <cross.sbp> <wired.sbp> <layout.json> <csv>'); process.exit(2);
+  console.error('用法: node scripts/check-cross.mjs <cross.sbp> <wired.sbp> <layout.json> <csv> [--all-layers | --edge-ports]'); process.exit(2);
 }
 const cfg = (f) => f.replace(/\.sbp$/i, '.sbpcfg');
 const cross = Parser.ParseBlueprintFiles('v', toAB(fs.readFileSync(crossArg)), toAB(fs.readFileSync(cfg(crossArg))), { throwErrors: true });
 const wired = Parser.ParseBlueprintFiles('v', toAB(fs.readFileSync(wiredArg)), toAB(fs.readFileSync(cfg(wiredArg))), { throwErrors: true });
 const layout = JSON.parse(fs.readFileSync(layoutArg, 'utf8'));
 const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
-const allLayers = process.argv.includes('--all-layers');
+const edge=process.argv.includes('--edge-ports');
+const allLayers = edge || process.argv.includes('--all-layers');
 const problems = [];
 const report = (name, n, bad = 0) => { console.log(`${name}: ${n}`); if (n > bad) problems.push(`${name}=${n}`); };
 
 const bn = new Set(wired.objects.map((o) => o.instanceName));
 checkLayoutMap(layout,wired.objects,game);
-const { flow, problems: flowProblems } = buildMaterialFlow(fs.readFileSync(csvArg, 'utf8'), game, layout.entries, wired.objects);
-problems.push(...flowProblems);
-const requests = crossRequests(flow, layout.entries, wired.objects, game, allLayers);
+const model=buildMaterialFlow(fs.readFileSync(csvArg, 'utf8'), game, layout.entries, wired.objects);
+const {flow}=model;
+problems.push(...model.problems);
+const {requests,space}=crossPlan(model,layout,wired.objects,game,allLayers,edge);
 
 const added = cross.objects.filter((o) => !bn.has(o.instanceName));
 const logistics = added.filter(o=>o.transform && (o.properties?.mSplineData || o.properties?.mTopTransform));
-console.log(`新增对象 ${added.length}，物流 ${logistics.length}，预期跨组线 ${requests.length}`);
+console.log(`新增对象 ${added.length}，物流 ${logistics.length}，预期跨组线 ${requests.filter(r=>!r.edge).length}`);
 
 // 1. 悬空引用 + NaN
 const allNames = new Set(cross.objects.map((o) => o.instanceName));
@@ -65,7 +66,8 @@ const intent = JSON.parse(fs.readFileSync(intentPath, 'utf8'));
 try {
   const result = auditProduct(requests, intent, wired.objects, cross.objects);
   console.log(`  核对真实链路 ${result.checked} 条`);
-  const checkedSpace=auditSpace(result.routes,routeSpace(layout,game,wired.objects));
+  const checkedSpace=auditSpace(result.routes,space);
+  if (edge) console.log(`  首列开放端与标牌：${intent.filter(l=>l.edge==='in').length} 进，${intent.filter(l=>l.edge==='out').length} 出`);
   const holes=result.routes.reduce((n,r)=>n+r.holes.length,0);
   console.log(`4 实际空间：${checkedSpace} 条，穿孔 ${holes} 个，物流交叉、管带重叠、穿机器及无孔穿板均为 0`);
 } catch (error) {
@@ -74,6 +76,7 @@ try {
 }
 const edgeSeen = new Set();
 for (const l of intent) {
+  if (l.edge) continue;
   checked++;
   if (l.fromGroup === l.toGroup) { selfLoop++; continue; }
   const ek = `${l.item}|g${l.fromGroup}→g${l.toGroup}`;

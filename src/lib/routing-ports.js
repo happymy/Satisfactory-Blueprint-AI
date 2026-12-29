@@ -1,8 +1,9 @@
-import { collectPorts, pipeNets } from './ports.js';
+import { collectPorts, fittingPorts, pipeNets } from './ports.js';
 import { beltNets } from './prune-empty-nets.js';
 import { FLUIDS } from './layout-redo.js';
 import { primaryLinks } from './material-flow.js';
-import { nwSeKey, worldNodes } from './layer-assign.js';
+import { nwSeKey, routeSpace, worldNodes } from './layer-assign.js';
+import { TILE } from './foundation.js';
 
 export const portId = p => `${p.host.instanceName}.${p.name}`;
 export const busKey = e => [e.item, e.runGroup ?? 0, e.layer, e.slug === 'particle-accelerator' ? e.row : ''].join('|');
@@ -112,8 +113,7 @@ export function flowReport({flow,byItem,clocks}, game, allLayers) {
   return {allLayers,materials};
 }
 
-export function crossRequests(flow, entries, objects, game, allLayers) {
-  const {ports} = wiredPorts(entries,objects,game);
+export function crossRequests(flow, entries, objects, game, allLayers, ports=wiredPorts(entries,objects,game).ports) {
   const select = (entry,bus,link) => ports.filter(p => busKey(p.entry) === busKey(entry) &&
     p.material === link.item && p.bus === bus && p.fluid === link.fluid && (p.fluid || p.dir === bus))
     .sort((a,b) => bus === 'out' ? b.pos.x-a.pos.x : a.pos.x-b.pos.x);
@@ -123,6 +123,78 @@ export function crossRequests(flow, entries, objects, game, allLayers) {
       return ay-by || ax-bx;
     }).map(l => ({item:l.item,fluid:l.fluid,pump:l.byproduct,
       from:select(l.from,'out',l),to:select(l.to,'in',l)}));
+}
+
+export function crossPlan(model,layout,objects,game,all,edge) {
+  const {entries}=layout;
+  const {ports}=wiredPorts(entries,objects,game);
+  const requests=crossRequests(model.flow,entries,objects,game,all,ports);
+  const report=flowReport(model,game,all), space=routeSpace(layout,game,objects);
+  if (edge) {
+    const byName=new Map(objects.map(o=>[o.instanceName,o]));
+    for (const entry of entries.filter(e=>e.slug==='nuclear-power-plant')) {
+      const recipe=game.recipes[model.byItem.get(entry.item).recipe];
+      const inputs=Object.keys(recipe.in).filter(k=>FLUIDS.has(k));
+      const free=collectPorts({...entry,objects:entry.objects.map(n=>byName.get(n))});
+      for (const p of free.fluidIn) {
+        if (p.host.typePath!==game.machines[entry.slug].buildPath || !fittingPorts(p.host.typePath).some(c=>c.name===p.name)) continue;
+        ports.push({...p,entry,bus:'in',fluid:true,material:inputs[p.index]});
+      }
+    }
+    const registered=ports.filter(p=>{
+      const name=portId(p), component=byName.get(name);
+      const type=!p.fluid?'FGFactoryConnectionComponent':p.entry.slug==='nuclear-power-plant'?'FGPipeConnectionFactory':'FGPipeConnectionComponent';
+      return component?.typePath===`/Script/FactoryGame.${type}` && component.parentEntityName===p.host.instanceName &&
+        p.host.components?.some(c=>c.pathName===name && c.levelName==='Persistent_Level');
+    });
+    requests.push(...edgeRequests(report.materials,registered,layout,objects,space));
+    report.edgePorts=true;
+  }
+  return {requests,report,space};
+}
+
+function edgeRequests(materials,ports,{entries,layers},objects,space) {
+  const pending=[];
+  const bare=new Set(entries.filter(e=>e.slug==='nuclear-power-plant').map(e=>e.group));
+  for (const [item,{raw,fluid,consumers,producers}] of Object.entries(materials)) {
+    if (consumers.length && !raw) continue;
+    const edge=consumers.length?'in':'out';
+    for (const {groups,layer,rate} of edge==='in'?consumers:producers) {
+      if (!fluid && bare.has(groups[0])) continue;
+      const cap=fluid?600:1200;
+      if (!(rate>0 && rate<=cap+0.0001)) throw new Error(`${item} g${groups[0]} 首列流量 ${rate} 不符合运力 ${cap}/min`);
+      const inner=ports.filter(p=>groups.includes(p.entry.group) && p.bus===edge && p.material===item &&
+        p.fluid===fluid && (fluid || p.dir===edge)).sort((a,b)=>a.pos.x-b.pos.x);
+      if (!inner.length) throw new Error(`${item} g${groups[0]} 首列缺少匹配的自由端口`);
+      pending.push({item,fluid,edge,rate,layer,inner});
+    }
+  }
+  const red=new Set();
+  for (const o of objects) if (o.transform && /Build_Foundation_8x1_/.test(o.typePath)) {
+    const rgb=o.properties?.mCustomizationData?.value.properties.OverrideColorData?.value.properties.PrimaryColor?.value;
+    if (rgb?.r===1 && rgb.g===0 && rgb.b===0) red.add(o.transform.translation);
+  }
+  const slots=layers.map(({base},i)=>{
+    const floor=[...space.floors.values()].find(f=>f.maxZ===base && f.maxZ-f.minZ===100);
+    if (!floor) throw new Error(`第 ${i} 层首列缺少地砖`);
+    const x=floor.minX+TILE/2;
+    const column=floor.tiles.filter(t=>t.x===x).sort((a,b)=>a.y-b.y);
+    if (!red.has(column[0]) || column[0].y!==floor.minY+TILE/2 || floor.tiles.filter(t=>red.has(t)).length!==1)
+      throw new Error(`第 ${i} 层首列左上角红砖异常`);
+    floor.reservedWest=floor.minX+TILE;
+    return column.slice(1).filter(t=>!space.poles.some(p=>p.z===base && p.x===x && p.y===t.y));
+  });
+  pending.sort((a,b)=>a.layer-b.layer || a.inner[0].pos.y-b.inner[0].pos.y);
+  const requests=pending.map(({item,fluid,edge,rate,layer,inner})=>{
+    const tile=slots[layer].shift();
+    if (!tile) throw new Error(`${item} 第 ${layer} 层首列可用地砖不足`);
+    // 虚拟对端朝厂内，实际带管的自由端朝外，生成时不写虚拟实体。
+    const pos={x:tile.x-TILE/2+100,y:tile.y,z:layers[layer].base+(fluid?200:100)};
+    const open=[{open:true,entry:{layer,item,group:null,objects:[]},pos,facing:{x:1,y:0,z:0}}];
+    return {item,fluid,edge,rate,from:edge==='in'?open:inner,to:edge==='in'?inner:open};
+  });
+  // 砖位按行分配，接线按列从左到右，避免远列长管先封住近列竖轴。
+  return requests.sort((a,b)=>a.from[0].pos.x-b.from[0].pos.x || a.to[0].pos.x-b.to[0].pos.x);
 }
 
 // 每块单独追踪，避免跨块串联后把不同机器的自由口误当成同一端。
