@@ -2,7 +2,7 @@
 // 用法: node scripts/gen-wire.mjs <布局蓝图.sbp> --name <名字>
 // 输入布局蓝图 + tmp/<名字>-layout.json（由 gen-group --dump 生成）。
 import fs from 'node:fs';
-import { auditAndCopy, outputName } from './blueprint-output.mjs';
+import { runGenerator } from './blueprint-output.mjs';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { collectPorts, pipeNets } from '../src/lib/ports.js';
 import { FLUIDS } from '../src/lib/layout-redo.js';
@@ -12,7 +12,6 @@ import { assemble, write } from '../src/lib/blueprint.js';
 import { adjacentLinks, checkLayoutMap } from '../src/lib/routing-ports.js';
 
 const toAB = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
-const argOf = (name, fallback = null) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
 const PORTS = JSON.parse(fs.readFileSync('src/data/ports.json', 'utf8'));
 const GAME = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
 // 局部端口偏移按机器 rotation 旋转后的 x 分量（判断朝东/朝西）
@@ -455,13 +454,9 @@ const obstaclesOf = (entries, allObjects) => {
   return boxes;
 };
 
-if (process.argv[1]?.endsWith('gen-wire.mjs')) {
-  const sbpArg = process.argv[2];
-  const name = outputName(argOf('name', 'wired'));
-  if (!sbpArg) { console.error('用法: node scripts/gen-wire.mjs <布局蓝图.sbp> --name <名字>'); process.exit(2); }
+if (process.argv[1]?.endsWith('gen-wire.mjs')) runGenerator('wire', ({input:sbpArg,name,layoutPath,stage}) => {
+  stage('组内布线');
   const cfgArg = sbpArg.replace(/\.sbp$/i, '.sbpcfg');
-  const layoutPath = `tmp/${name}-layout.json`;
-  if (!fs.existsSync(layoutPath)) { console.error(`缺少 ${layoutPath}，请先跑 gen-group --name ${name} --dump`); process.exit(2); }
   const bp = Parser.ParseBlueprintFiles('v', toAB(fs.readFileSync(sbpArg)), toAB(fs.readFileSync(cfgArg)), { throwErrors: true });
   const layout = JSON.parse(fs.readFileSync(layoutPath, 'utf8'));
   const allObjects = bp.objects;
@@ -531,7 +526,7 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) {
   const pipeResult = pipeLinks.length ? addPipes(schema, { links: pipeLinks, serial }) : { pipes: [], problems: [], stats: {} };
   problems.push(...beltResult.problems, ...pipeResult.problems);
   console.log(`新增: 带 ${beltResult.belts.length} / 管 ${pipeResult.pipes.length} / 升降 ${beltResult.lifts.length}`);
-  if (problems.length) { console.error('布线问题:', problems.slice(0, 10)); process.exit(2); }
+  if (problems.length) throw new Error(problems.slice(0,10).join('；'));
 
   // 组装：布局原有对象 + 新增带/管/升降机。布局对象保持原样（不改 mCurrentRecipe 等）。
   const newObjs = [...beltResult.belts.flatMap((e) => e.objects), ...beltResult.lifts.flatMap((e) => e.objects), ...pipeResult.pipes.flatMap((e) => e.objects), ...(pipeResult.pumps ?? []).flatMap((e) => e.objects)];
@@ -548,12 +543,13 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) {
     maxX: Math.max(...entries.map((e) => e.bounds.maxX)),
     maxY: Math.max(...entries.map((e) => e.bounds.maxY)),
   } : null;
+  stage('写回或复制');
   const blueprint = assemble(schema, game, allEntries, { bounds, z: Math.ceil((Math.max(...layout.layers.map((l) => l.base + l.h)) || 16000) / 800) + 1 });
   const { sbp, cfg } = write(blueprint);
   const out = `tmp/gen/${name}-wired.sbp`;
   fs.mkdirSync('tmp/gen', { recursive: true });
   fs.writeFileSync(out, sbp);
   fs.writeFileSync(out.replace(/\.sbp$/, '.sbpcfg'), cfg);
-  auditAndCopy(out, [['check-wire',out,sbpArg,layoutPath]], argOf('dir'));
-  console.log(`已写出 ${out}（${allObjects.length + newObjs.length} 对象）`);
-}
+  console.log(`对象 ${allObjects.length + newObjs.length}`);
+  return {checks:[['check-wire',out,sbpArg,layoutPath]]};
+});

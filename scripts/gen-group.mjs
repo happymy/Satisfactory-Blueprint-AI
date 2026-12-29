@@ -2,7 +2,7 @@
 // 布局按重写规则：朝向统一（不转90°）、同产品按运力拆组、整组横向紧挨、液体分档、下对齐。
 // 用法: node scripts/gen-group.mjs <CSV> [--name group] [--tpl-dir <目录>] [--size 120] [--dump] [--dir <目录>]
 import fs from 'node:fs';
-import { auditAndCopy, outputName } from './blueprint-output.mjs';
+import { runGenerator } from './blueprint-output.mjs';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { parseFactoriolabCsv } from '../src/lib/csv.js';
 import { buildSpec } from '../src/lib/spec.js';
@@ -17,15 +17,7 @@ import { FLUIDS, MAP_FLUIDS, hasFluidOutput, eatsIntermediateFluid } from '../sr
 import { loadTemplate, placeTemplate, turner } from '../src/lib/template-block.js';
 import { makeNormalizer } from '../src/lib/version-normalize.js';
 
-const argOf = (name, fallback = null) => {
-  const at = process.argv.indexOf(`--${name}`);
-  return at > 0 ? process.argv[at + 1] : fallback;
-};
-const csvFile = process.argv[2];
-if (!csvFile) { console.error('用法: node scripts/gen-group.mjs <CSV> [--name group] [--tpl-dir 目录] [--size 120] [--dump] [--dir 目录]'); process.exit(1); }
-const name = outputName(argOf('name', 'group'));
-const tplDir = argOf('tpl-dir', 'blueprints/satble test2');
-const size = Math.round(Number(argOf('size', '120')) * 100);
+runGenerator('group', ({csv:csvFile,name,tplDir,size,dump,stage}) => {
 const pad = 200; // 组四周留白（cm/边）
 
 const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
@@ -66,9 +58,13 @@ const TEMPLATES = {
 };
 
 // 1. CSV → spec → 依赖深度排序
+stage('CSV');
 const csv = parseFactoriolabCsv(fs.readFileSync(csvFile, 'utf8'));
+if (!csv.steps.length || csv.skipped.length) throw new Error('CSV 工段缺失或存在未解析行');
+for (const s of csv.steps) if (!Number.isFinite(s.rate) || s.rate <= 0) throw new Error(`${s.item} 产量无效`);
 const spec = buildSpec(csv, game);
-if (spec.problems.length) { console.error('spec 问题:', spec.problems.slice(0, 10)); process.exit(1); }
+if (spec.problems.length) throw new Error(spec.problems.slice(0,10).join('；'));
+stage('布局');
 const byItem = new Map(spec.steps.map((s) => [s.item, s]));
 const memo = new Map();
 const depthOf = (item, seen = new Set()) => {
@@ -81,8 +77,10 @@ const depthOf = (item, seen = new Set()) => {
   return d;
 };
 const plan = spec.steps.filter((s) => !s.raw).sort((a, b) => depthOf(a.item) - depthOf(b.item) || a.item.localeCompare(b.item));
+if (!plan.length) throw new Error('没有可布局的加工工段');
 
 // 2. 净空表 + 模板缓存 + v60 规范化器（写回 v46 头必须）
+stage('模板');
 const clearanceOf = new Map();
 for (const m of Object.values(game.machines)) if (m.buildPath && m.clearance) clearanceOf.set(m.buildPath, m.clearance);
 const tplCache = new Map();
@@ -144,13 +142,8 @@ for (const s of plan) {
       catch (e) { problems.push(`${s.item}: 模板 ${f} 不可用（${e.message}）`); continue; }
       if (tpl.count <= remain && tpl.count <= runRemain) { chosen = tpl; break; }
     }
-    if (!chosen) {
-      // 没有装得下的模板：用最小模板（可能超需求，但至少摆得下；剩余台数不足时时钟按余数）
-      for (const f of files) {
-        try { chosen = loadNormTpl(tplDir, f, machineClass(s.machine)); break; } catch {}
-      }
-    }
-    const isNuclear = s.machine === 'nuclear-power-plant';
+    if (!chosen && s.machine !== 'nuclear-power-plant')
+      throw new Error(`${s.item}: 没有适合剩余 ${runRemain} 台 ${s.machine} 的模板。${problems.at(-1) ?? ''}`);
     if (!chosen) {
       // 无模板（含核电站）：造裸机块，每台一个，用净空盒当块尺寸
       const c = game.machines[s.machine].clearance;
@@ -221,6 +214,7 @@ for (const s of plan) {
 if (problems.length) { console.warn('分组提示:', problems.slice(0, 10)); }
 
 // 4. 布局：液体档在底层（同种相邻），其余按依赖；整组不拆散、下对齐、四周留空间
+stage('布局');
 // gap=组间距基准、aisle=行间距基准。用户要求行/组间距 ≤2 地基、尽量 1 地基。
 // row.d 已含 2*pad(400cm) + 模板 bbox 外伸，aisle 再叠加会让实际 AABB 间距达 2.5~3 地基，
 // 故 aisle 取 0，让 2pad+外伸 自己构成约 1~2 地基的间隙。
@@ -553,10 +547,12 @@ const signBounds = {
   minX: Math.min(bounds.minX, Math.min(...signXs) - SIGN_HALF_W),
   maxX: Math.max(bounds.maxX, Math.max(...signXs) + SIGN_HALF_W),
 };
+stage('写回或复制');
 const blueprint = assemble(schema, game, allEntries, { bounds: signBounds, z: Math.ceil(zTop / 800) + 1 });
 const { sbp, cfg } = write(blueprint);
 
 // 9. 自检（回读/引用/后缀 + 碎片数）
+stage('审计');
 const verifyProblems = verify(schema, game, sbp, cfg, [], [...placed.flatMap((g) => g.objects.map((o) => ({ objects: [o] }))), ...floors, ...power.poles, ...power.wires, ...signs.map((s) => ({ objects: s.objects }))]);
 const back = Parser.ParseBlueprintFiles('v', toAB(sbp), toAB(cfg), { throwErrors: true });
 const issues = [...verifyProblems, ...broken, ...settings];
@@ -568,10 +564,12 @@ for (const pole of power.poles) {
   if (!allFloorKeys.has(`${Math.round(p.x)},${Math.round(p.y)},${wantTileZ}`)) issues.push(`电线杆 (${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)}) 脚下没有地板砖（应有一块 z=${wantTileZ} 的砖）`);
 }
 
+if (issues.length) throw new Error(`自检问题 ${issues.length}：${issues.slice(0,15).join('；')}`);
+stage('写回或复制');
 fs.mkdirSync('tmp/gen', { recursive: true });
 const out = `tmp/gen/${name}.sbp`;
 fs.writeFileSync(out, sbp); fs.writeFileSync(out.replace(/\.sbp$/, '.sbpcfg'), cfg);
-if (process.argv.includes('--dump')) {
+if (dump) {
   // 机器归属映射：供步骤2组内布线用。每台机器 → {组, 产品, 层, 机器slug, 朝向}
   const machineMap = [];
   for (const [group, g] of placed.entries()) for (const m of g.machineEntities) {
@@ -601,6 +599,5 @@ if (process.argv.includes('--dump')) {
 console.log(`${name}: ${plan.length} 产品 / ${groups.length} 组 / ${layers.length} 层 → ${Math.round((bounds.maxX - bounds.minX) / 100)}×${Math.round((bounds.maxY - bounds.minY) / 100)} m`);
 for (const [i, l] of layers.entries()) console.log(`  第 ${i} 层 z=${l.base / 100}..${(l.base + l.h) / 100} m / ${l.tier === 0 ? '液体(最底)' : '其余'} / ${l.rows.length} 排`);
 console.log(`  对象 ${back.objects.length} / 地板 ${floors.length} / 电线杆 ${power.poles.length} / 电线 ${power.wires.length} / 删除空网 ${pruned} / 提示牌 ${signs.length}`);
-if (issues.length) { console.error(`问题 ${issues.length}:\n  ${issues.slice(0, 15).join('\n  ')}`); process.exit(2); }
-auditAndCopy(out, [['check-blueprint',out],['check-layout',out],['audit-redo',csvFile,out]], argOf('dir'));
-console.log(`布局自检通过，已写出 ${out}`);
+return {checks:[['check-blueprint',out],['check-layout',out],['audit-redo',csvFile,out]]};
+});

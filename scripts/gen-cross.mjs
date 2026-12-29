@@ -1,6 +1,6 @@
 // node scripts/gen-cross.mjs <wired.sbp> --name <布局名> [--csv <文件>] [--all-layers] [--dir <目录>]
 import fs from 'node:fs';
-import { auditAndCopy, outputName } from './blueprint-output.mjs';
+import { runGenerator } from './blueprint-output.mjs';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { buildMaterialFlow } from '../src/lib/material-flow.js';
 import { checkLayoutMap, crossRequests, flowReport, portId } from '../src/lib/routing-ports.js';
@@ -11,27 +11,20 @@ import { addPipes } from '../src/lib/pipe.js';
 import { powerPumps } from '../src/lib/power.js';
 import { assemble, write } from '../src/lib/blueprint.js';
 
-const argOf = (name, fallback) => {
-  const i = process.argv.indexOf(`--${name}`);
-  return i > 0 ? process.argv[i+1] : fallback;
-};
 const ab = f => new Uint8Array(fs.readFileSync(f)).buffer;
 const json = f => JSON.parse(fs.readFileSync(f,'utf8'));
 
-function generate() {
-  const input = process.argv[2];
-  if (!input || !/\.sbp$/i.test(input)) throw new Error('需要组内蓝图 <wired.sbp> --name <布局名> [--csv <文件>] [--all-layers]');
-  const name = outputName(argOf('name','wired'));
-  const all = process.argv.includes('--all-layers');
-  const stem = `${name}${all ? '-all' : ''}-cross`;
-  const out = `tmp/gen/${stem}`;
-  const layoutPath = `tmp/${name}-layout.json`;
-  const csv = argOf('csv','demo/factoriolab_list 核电优化配方.csv');
+if (process.argv[1]?.endsWith('gen-cross.mjs')) runGenerator('cross', ({input,out,layoutPath,csv,all,stage}) => {
+  stage('跨组布线');
   const layout = json(layoutPath), game = json('src/data/game.json'), schema = json('src/data/schema.json');
   const {objects} = Parser.ParseBlueprintFiles('v',ab(input),ab(input.replace(/\.sbp$/i,'.sbpcfg')),{throwErrors:true});
   checkLayoutMap(layout,objects,game);
+  stage('CSV');
   const model = buildMaterialFlow(fs.readFileSync(csv,'utf8'),game,layout.entries,objects);
   const {flow,problems} = model;
+  for (const s of model.specs) if (!Number.isFinite(s.rate) || s.rate <= 0) throw new Error(`${s.item} 产量无效`);
+  if (problems.length) throw new Error(problems.slice(0,5).join('；'));
+  stage('跨组布线');
   problems.push(...connectionIssues(objects));
   if (problems.length) throw new Error(problems.slice(0,5).join('；'));
   const requests = crossRequests(flow,layout.entries,objects,game,all);
@@ -62,6 +55,7 @@ function generate() {
   const xs = points.map(p=>p.x), ys = points.map(p=>p.y);
   const bounds = {minX:Math.min(...xs),maxX:Math.max(...xs),minY:Math.min(...ys),maxY:Math.max(...ys)};
   const z = Math.ceil(Math.max(...layout.layers.map(l=>l.base+l.h))/800)+2;
+  stage('写回或复制');
   const {sbp,cfg} = write(assemble(schema,game,[{objects:[...objects,...added]}],{bounds,z}));
   fs.mkdirSync('tmp/gen',{recursive:true});
   fs.writeFileSync(`${out}.sbp`,sbp);
@@ -70,14 +64,9 @@ function generate() {
   fs.writeFileSync(`${out}-flow.json`,JSON.stringify(flowReport(model,game,all),null,2));
   const same = intent.filter(r=>r.sameLayer).length;
   console.log(`同层 ${same}，跨层 ${routes.length-same}，管线 ${intent.filter(r=>r.fluid).length}，补接泵电线 ${wires.length}`);
-  auditAndCopy(`${out}.sbp`, [
+  console.log(`对象 ${objects.length+added.length}`);
+  return {checks:[
     ['check-blueprint',`${out}.sbp`],
     ['check-cross',`${out}.sbp`,input,layoutPath,csv,...(all?['--all-layers']:[])],
-  ], argOf('dir'));
-  console.log(`已写出 ${out}.sbp（${objects.length+added.length} 对象）`);
-}
-
-if (process.argv[1]?.endsWith('gen-cross.mjs')) {
-  try { generate(); }
-  catch (error) { console.error(`跨组生成失败，未复制到游戏目录：${error.message}`); process.exitCode=2; }
-}
+  ]};
+});

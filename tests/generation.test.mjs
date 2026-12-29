@@ -73,6 +73,41 @@ aluminum-ingot,600,aluminum-ingot-pure,smelter
 uranium-waste,25,uranium-waste,nuclear-power-plant
 plutonium-waste,5,plutonium-waste,nuclear-power-plant`;
 
+test('生成命令区分参数、前置输入、CSV、模板、布局和写回失败', async t => {
+  fs.mkdirSync('tmp/gen',{recursive:true});
+  const dir=fs.mkdtempSync('tmp/errors-'), name=dir.slice(4), file=`${dir}/input.csv`, out=`tmp/gen/${name}.sbp`;
+  const cases=[
+    ['缺参数值',2,'gen-group',file,'--dir'],
+    ['无效宽度',2,'gen-group',file,'--size','0'],
+    ['缺布局',2,'gen-wire',out],
+    ['跨组缺 CSV 参数值',2,'gen-cross',out,'--csv'],
+    ['CSV 格式',3,'gen-group',file],
+    ['CSV 配方',3,'gen-group',file],
+    ['CSV 产量',3,'gen-group',file],
+    ['无可用模板',4,'gen-group',file,'--tpl-dir',dir],
+    ['只有原料无法布局',5,'gen-group',file],
+    ['无法写出蓝图',8,'gen-group',file],
+  ];
+  const inputs={'CSV 格式':'bad','CSV 配方':csv.replace('aluminum-ingot-pure','missing'),
+    'CSV 产量':csv.replace(',600,',',bad,'),'只有原料无法布局':'export\nItem,Items,Recipe,Machine\nwater,120,water,water-extractor'};
+  try {
+    for (const [label,code,script,input,...args] of cases) await t.test(label,()=>{
+      fs.rmSync(out,{force:true});
+      fs.rmSync(`${out}cfg`,{force:true});
+      fs.writeFileSync(file,inputs[label] ?? csv);
+      if (code===8) fs.mkdirSync(out);
+      const result=spawnSync(process.execPath,[`scripts/${script}.mjs`,input,'--name',name,...args],{encoding:'utf8'});
+      assert.equal(result.status,code,result.stderr);
+      assert.match(result.stderr,/失败/);
+      assert.equal(fs.existsSync(`${out}cfg`),false);
+    });
+  } finally {
+    fs.rmSync(dir,{recursive:true,force:true});
+    fs.rmSync(out,{recursive:true,force:true});
+    fs.rmSync(`${out}cfg`,{force:true});
+  }
+});
+
 test('真实布局：五联接三联冶炼器，铀和钚共用核电机型', async t => {
   fs.mkdirSync('tmp',{recursive:true});
   const dir=fs.mkdtempSync('tmp/routing-test-'), name=dir.slice(4);
@@ -144,11 +179,11 @@ test('真实布局：五联接三联冶炼器，铀和钚共用核电机型', as
       assert.equal(result.status,1);
       assert.match(result.stderr,/样条字节/);
     });
-    await t.test('交换组内带两端且保持互指，组内审计和跨组生成均应拒绝反接',()=>{
-      const read=ext=>new Uint8Array(fs.readFileSync(`${base}-wired.${ext}`)).buffer;
+    function reversed(file, target, select) {
+      const read=ext=>new Uint8Array(fs.readFileSync(`${file}.${ext}`)).buffer;
       const bp=Parser.ParseBlueprintFiles('test',read('sbp'),read('sbpcfg'),{throwErrors:true});
       const byName=new Map(bp.objects.map(o=>[o.instanceName,o]));
-      const belt=bp.objects.find(o=>o.instanceName.endsWith('Build_ConveyorBeltMk6_C_800000'));
+      const belt=bp.objects.find(o=>select(o,byName));
       const ends=[0,1].map(i=>byName.get(`${belt.instanceName}.ConveyorAny${i}`));
       const ref=o=>o.properties.mConnectedComponent.value;
       const peers=ends.map(o=>byName.get(ref(o).pathName)).reverse();
@@ -157,13 +192,16 @@ test('真实布局：五联接三联冶炼器，铀和钚共用核电机型', as
         ref(peers[i]).pathName=o.instanceName;
       });
       const {sbp,cfg}=write(bp);
-      fs.writeFileSync(`${dir}/reverse.sbp`,sbp);
-      fs.writeFileSync(`${dir}/reverse.sbpcfg`,cfg);
+      fs.writeFileSync(`${dir}/${target}.sbp`,sbp);
+      fs.writeFileSync(`${dir}/${target}.sbpcfg`,cfg);
+    }
+    await t.test('交换组内带两端且保持互指，组内审计和跨组生成均应拒绝反接',()=>{
+      reversed(`${base}-wired`,'reverse',o=>o.instanceName.endsWith('Build_ConveyorBeltMk6_C_800000'));
       const checked=run('check-wire',`${dir}/reverse.sbp`,`${base}.sbp`,`tmp/${name}-layout.json`);
       assert.equal(checked.status,1,checked.stdout+checked.stderr);
       assert.match(checked.stderr,/方向|反接/);
       const generated=run('gen-cross',`${dir}/reverse.sbp`,'--name',name,'--csv',input,'--dir',dir);
-      assert.notEqual(generated.status,0);
+      assert.equal(generated.status,7,generated.stderr);
       assert.match(generated.stderr,/方向|反接/);
       assert.equal(fs.existsSync(`${dir}/${name}-cross.sbp`),false);
     });
@@ -187,9 +225,36 @@ test('真实布局：五联接三联冶炼器，铀和钚共用核电机型', as
       assert.deepEqual(JSON.parse(fs.readFileSync(`${base}-cross-flow.json`)),report);
       assert.equal(fs.existsSync(`${dir}/FactoryGame`),false);
       const failed=run('gen-cross',...args,'doc/factoriolab_list.csv','--dir',dir);
-      assert.notEqual(failed.status,0);
+      assert.equal(failed.status,3,failed.stderr);
       assert.equal(fs.existsSync(`${dir}/${name}-cross.sbp`),false);
       assert.equal(fs.existsSync(`${dir}/${name}-cross.sbpcfg`),false);
+    });
+    await t.test('复制第二个文件受阻时保留原有蓝图',()=>{
+      const dest=`${dir}/blocked`, target=`${dest}/${name}-cross`;
+      fs.mkdirSync(`${target}.sbpcfg`,{recursive:true});
+      fs.writeFileSync(`${target}.sbp`,'previous');
+      const result=run('gen-cross',`${base}-wired.sbp`,'--name',name,'--csv',input,'--dir',dest);
+      assert.equal(result.status,8,result.stderr);
+      assert.equal(fs.readFileSync(`${target}.sbp`,'utf8'),'previous');
+    });
+    await t.test('组内布局归属错误返回 6，不向目标目录写入',()=>{
+      const path=`tmp/${name}-layout.json`;
+      const copy=structuredClone(dump);
+      copy.entries[1].group=copy.entries[0].group;
+      fs.writeFileSync(path,JSON.stringify(copy));
+      try {
+        const result=run('gen-wire',`${base}.sbp`,'--name',name,'--dir',`${dir}/failed`);
+        assert.equal(result.status,6,result.stderr);
+        assert.equal(fs.existsSync(`${dir}/failed`),false);
+      } finally { fs.writeFileSync(path,JSON.stringify(dump,null,1)); }
+    });
+    await t.test('布局已有反接时组内写回审计返回 9，并注明失败脚本且不复制',()=>{
+      reversed(base,'invalid',(o,byName)=>o.transform && /Build_ConveyorBelt/.test(o.typePath) &&
+        [0,1].every(i=>byName.get(`${o.instanceName}.ConveyorAny${i}`)?.properties.mConnectedComponent?.value.pathName));
+      const result=run('gen-wire',`${dir}/invalid.sbp`,'--name',name,'--dir',`${dir}/failed`);
+      assert.equal(result.status,9,result.stderr);
+      assert.match(result.stderr,/check-wire/);
+      assert.equal(fs.existsSync(`${dir}/failed`),false);
     });
     await t.test('同机型的两种核废料按总台数核对',()=>{
       const result=run('audit-redo',input,`${base}.sbp`);
