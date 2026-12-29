@@ -1,0 +1,4 @@
+opt-final-*.json text eol=lf
+opt-final-*.sbp binary
+opt-final-*.sbpcfg binary
+"/factoriolab_list 核电优化配方.csv" text eol=crlf
