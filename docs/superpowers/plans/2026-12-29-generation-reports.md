@@ -29,8 +29,8 @@
 
 **Interfaces:** `*-cross-flow.json` 按物料列出供需组、每分钟产耗、加泵请求、选中或跳过原因。沿用 `buildMaterialFlow` 和 `crossRequests`，实际端口仍查 `-links.json`。
 
-- [ ] 测试八台冶炼器合计 600 铝锭、消耗 1200 铝渣，副产水循环与原料跳过、跨层筛选。先确认报告缺失时失败。
-- [ ] 实现并运行 `node --test tests/unit/material-flow.test.mjs tests/generation.test.mjs tests/integration/routing-ports.test.mjs`，全部通过后本地提交。
+- [x] 测试八台冶炼器合计 600 铝锭、消耗 1200 铝渣，副产水循环与原料跳过、跨层筛选。先确认报告缺失时失败。
+- [x] 实现并运行 `node --test tests/unit/material-flow.test.mjs tests/generation.test.mjs tests/integration/routing-ports.test.mjs`，全部通过后本地提交。
 
 ### Task 2: 失败分类
 
@@ -38,8 +38,8 @@
 
 **Interfaces:** 三个生成命令成功 0，参数或前置输入 2，CSV 3，模板 4，布局 5，组内 6，跨组 7，写回或复制 8，审计 9。独立检查命令维持原约定。
 
-- [ ] 先测试参数缺值、缺布局、CSV 错误、缺模板、反接、写回和审计失败的退出码及不复制行为。
-- [ ] 统一命令错误出口。`node --test tests/generation.test.mjs` 全通过后本地提交。
+- [x] 先测试参数缺值、缺布局、CSV 错误、缺模板、反接、写回和审计失败的退出码及不复制行为。
+- [x] 统一命令错误出口。`node --test tests/generation.test.mjs` 全通过后本地提交。
 
 ### Task 3: 输入及版本记录
 
@@ -47,6 +47,6 @@
 
 **Interfaces:** `*-meta.json` 记录数据与蓝图版本、参数、对象数、输入输出 SHA-256 和已通过检查。组内通过输入文件校验值关联布局；兼容没有记录的旧输入。
 
-- [ ] 先测真实文件字节、模板对、同名失败、两种模式和小样。审计前不发布成功记录。
-- [ ] 实现并运行 `node --test`；两份固定 CSV 用新名称生成，对照 `-hole` 蓝图和主干清单，验证通过后本地提交。
-- [ ] 更新生成指南、README、路线图、TODO、变更记录与交接单。`git diff --check` 无错误。
+- [x] 先测真实文件字节、模板对、同名失败、两种模式和小样。审计前不发布成功记录。
+- [x] 实现并运行 `node --test`；两份固定 CSV 用新名称生成，对照 `-hole` 蓝图和主干清单，验证通过后本地提交。
+- [x] 更新生成指南、README、路线图、TODO、变更记录与交接单。`git diff --check` 无错误。

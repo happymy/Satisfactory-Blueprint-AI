@@ -43,6 +43,8 @@ node scripts/gen-wire.mjs tmp/gen/group-nuke.sbp --name group-nuke
 
 布局自动执行 `check-blueprint`、`check-layout` 和 `audit-redo`；组内执行 `check-wire`；跨组执行 `check-blueprint` 和 `check-cross`。失败返回非零，停止复制。`tmp/` 可能保留失败样本或上一次同名产物，不能只凭文件存在判断成功。
 
+每个通过静态审计的成品在 `tmp/gen/` 旁附 `*-meta.json`，记录版本、参数、对象数、审计和文件 SHA-256。跨组的 `*-flow.json` 解释各物料的产耗、加泵请求和跳过原因，`*-links.json` 列出选中的实际端口。详见[生成记录与退出码](doc/生成指南.md#生成记录与退出码)。
+
 ## 目录结构
 
 ```
@@ -91,4 +93,4 @@ node scripts/gen-cross.mjs tmp/gen/group-nuke-wired.sbp --name group-nuke --csv 
 node scripts/gen-cross.mjs tmp/gen/group-nuke-wired.sbp --name group-nuke --csv $csv --all-layers
 ```
 
-默认生成 `group-nuke-cross.sbp`（同层 29 条）；`--all-layers` 另存 `group-nuke-all-cross.sbp`（同层 29 条、跨层 13 条）。复核时保留同目录的 `.sbpcfg` 和 `*-cross-links.json`，详见[生成指南](doc/生成指南.md)。
+默认生成 `group-nuke-cross.sbp`（同层 29 条）；`--all-layers` 另存 `group-nuke-all-cross.sbp`（同层 29 条、跨层 13 条）。两种模式各有一套报告。复核时保留同目录的 `.sbpcfg` 和 `*-cross-links.json`，详见[生成指南](doc/生成指南.md)。
