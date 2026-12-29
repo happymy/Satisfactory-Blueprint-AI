@@ -1,0 +1,57 @@
+{
+  "stage": "cross",
+  "parameters": {
+    "name": "opt-final-standard",
+    "copy": false,
+    "allLayers": true
+  },
+  "gameVersion": "1.2",
+  "blueprint": {
+    "saveVersion": 46,
+    "buildVersion": 368883
+  },
+  "objectCount": 18550,
+  "inputs": [
+    {
+      "name": "opt-final-standard-wired.sbp",
+      "sha256": "49e1563410a22a6a40720d47c4f2234bd53f6e8fbf8397830235db6495c26f7b"
+    },
+    {
+      "name": "opt-final-standard-wired.sbpcfg",
+      "sha256": "ae7a563eb2fd2002bce7a0f3689b99935bea4a53b48c291f9f903a1470f1540e"
+    },
+    {
+      "name": "opt-final-standard-layout.json",
+      "sha256": "28c4dc139ac9f7c4095853640b7602439eebd6851689594c4c9edff80b7700bf"
+    },
+    {
+      "name": "factoriolab_list.csv",
+      "sha256": "5ecd1ae7acea12a4f21fbc006f51c38ab86e801d029070d801c8aad8207696e9"
+    }
+  ],
+  "templates": [],
+  "outputs": [
+    {
+      "name": "opt-final-standard-all-cross.sbp",
+      "sha256": "c62ad42c85dc9d484eabbedd99d6e2a2cb08c1d2779e8c106f8a99e732cd4b13"
+    },
+    {
+      "name": "opt-final-standard-all-cross.sbpcfg",
+      "sha256": "ae7a563eb2fd2002bce7a0f3689b99935bea4a53b48c291f9f903a1470f1540e"
+    },
+    {
+      "name": "opt-final-standard-all-cross-links.json",
+      "sha256": "8e8ff0d2351768b689bbde399001abdc42df9d2c259a2118422ab81b4d028937"
+    },
+    {
+      "name": "opt-final-standard-all-cross-flow.json",
+      "sha256": "e9a4447a2b11a1866985ae32b6edba1aed51d5e35cd300f94c7c1049a54008d3"
+    }
+  ],
+  "audits": [
+    "check-blueprint",
+    "check-cross"
+  ],
+  "gameVerified": false,
+  "experimental": true
+}

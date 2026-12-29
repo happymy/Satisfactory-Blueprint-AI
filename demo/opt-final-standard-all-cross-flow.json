@@ -1,0 +1,3336 @@
+{
+  "allLayers": true,
+  "materials": {
+    "nitrogen-gas": {
+      "fluid": true,
+      "raw": true,
+      "producers": [],
+      "consumers": [
+        {
+          "item": "nitric-acid",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            0,
+            1
+          ],
+          "rate": 360
+        },
+        {
+          "item": "fused-modular-frame",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            125
+          ],
+          "rate": 37.5
+        }
+      ],
+      "skip": "原料"
+    },
+    "water": {
+      "fluid": true,
+      "raw": true,
+      "producers": [
+        {
+          "item": "non-fissile-uranium",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            2,
+            3,
+            4
+          ],
+          "rate": 90,
+          "byproduct": true
+        },
+        {
+          "item": "aluminum-scrap",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            18
+          ],
+          "rate": 300,
+          "byproduct": true
+        },
+        {
+          "item": "aluminum-scrap",
+          "layer": 0,
+          "runGroup": 1,
+          "groups": [
+            19
+          ],
+          "rate": 29.74799931049347,
+          "byproduct": true
+        }
+      ],
+      "consumers": [
+        {
+          "item": "nitric-acid",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            0,
+            1
+          ],
+          "rate": 90
+        },
+        {
+          "item": "sulfuric-acid",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            10,
+            11,
+            12,
+            13,
+            14
+          ],
+          "rate": 569.9999988079071
+        },
+        {
+          "item": "alumina-solution",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            15
+          ],
+          "rate": 450
+        },
+        {
+          "item": "alumina-solution",
+          "layer": 0,
+          "runGroup": 1,
+          "groups": [
+            16,
+            17
+          ],
+          "rate": 539.2439979314804
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 0,
+          "groups": [
+            140
+          ],
+          "rate": 600
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 1,
+          "groups": [
+            141
+          ],
+          "rate": 600
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 2,
+          "groups": [
+            142
+          ],
+          "rate": 600
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 3,
+          "groups": [
+            143
+          ],
+          "rate": 600
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 4,
+          "groups": [
+            144
+          ],
+          "rate": 600
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 5,
+          "groups": [
+            145
+          ],
+          "rate": 600
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 6,
+          "groups": [
+            146
+          ],
+          "rate": 600
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 7,
+          "groups": [
+            147
+          ],
+          "rate": 600
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 8,
+          "groups": [
+            148
+          ],
+          "rate": 600
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 9,
+          "groups": [
+            149
+          ],
+          "rate": 600
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 10,
+          "groups": [
+            150
+          ],
+          "rate": 600
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 11,
+          "groups": [
+            151
+          ],
+          "rate": 600
+        },
+        {
+          "item": "plutonium-waste",
+          "layer": 2,
+          "runGroup": 0,
+          "groups": [
+            152
+          ],
+          "rate": 600
+        },
+        {
+          "item": "plutonium-waste",
+          "layer": 2,
+          "runGroup": 1,
+          "groups": [
+            153
+          ],
+          "rate": 600
+        },
+        {
+          "item": "plutonium-waste",
+          "layer": 2,
+          "runGroup": 2,
+          "groups": [
+            154
+          ],
+          "rate": 600
+        },
+        {
+          "item": "plutonium-waste",
+          "layer": 2,
+          "runGroup": 3,
+          "groups": [
+            155
+          ],
+          "rate": 600
+        },
+        {
+          "item": "plutonium-waste",
+          "layer": 2,
+          "runGroup": 4,
+          "groups": [
+            156
+          ],
+          "rate": 600
+        },
+        {
+          "item": "plutonium-waste",
+          "layer": 2,
+          "runGroup": 5,
+          "groups": [
+            157
+          ],
+          "rate": 600
+        }
+      ],
+      "skip": "原料"
+    },
+    "iron-plate": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "iron-plate",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            72,
+            73
+          ],
+          "rate": 270,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "nitric-acid",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            0,
+            1
+          ],
+          "rate": 30
+        },
+        {
+          "item": "reinforced-iron-plate",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            109,
+            110
+          ],
+          "rate": 90
+        },
+        {
+          "item": "singularity-cell",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            132
+          ],
+          "rate": 150
+        }
+      ],
+      "request": {
+        "fromGroup": 72,
+        "toGroup": 0,
+        "pump": false
+      }
+    },
+    "nitric-acid": {
+      "fluid": true,
+      "raw": false,
+      "producers": [
+        {
+          "item": "nitric-acid",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            0,
+            1
+          ],
+          "rate": 90,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "non-fissile-uranium",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            2,
+            3,
+            4
+          ],
+          "rate": 90
+        }
+      ],
+      "request": {
+        "fromGroup": 0,
+        "toGroup": 2,
+        "pump": false
+      }
+    },
+    "uranium-waste": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 0,
+          "groups": [
+            140
+          ],
+          "rate": 25,
+          "byproduct": false
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 1,
+          "groups": [
+            141
+          ],
+          "rate": 25,
+          "byproduct": false
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 2,
+          "groups": [
+            142
+          ],
+          "rate": 25,
+          "byproduct": false
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 3,
+          "groups": [
+            143
+          ],
+          "rate": 25,
+          "byproduct": false
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 4,
+          "groups": [
+            144
+          ],
+          "rate": 25,
+          "byproduct": false
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 5,
+          "groups": [
+            145
+          ],
+          "rate": 25,
+          "byproduct": false
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 6,
+          "groups": [
+            146
+          ],
+          "rate": 25,
+          "byproduct": false
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 7,
+          "groups": [
+            147
+          ],
+          "rate": 25,
+          "byproduct": false
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 8,
+          "groups": [
+            148
+          ],
+          "rate": 25,
+          "byproduct": false
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 9,
+          "groups": [
+            149
+          ],
+          "rate": 25,
+          "byproduct": false
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 10,
+          "groups": [
+            150
+          ],
+          "rate": 25,
+          "byproduct": false
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 11,
+          "groups": [
+            151
+          ],
+          "rate": 25,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "non-fissile-uranium",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            2,
+            3,
+            4
+          ],
+          "rate": 225
+        },
+        {
+          "item": "plutonium-pellet",
+          "layer": 2,
+          "runGroup": 0,
+          "groups": [
+            135,
+            136
+          ],
+          "rate": 75
+        }
+      ],
+      "skip": "核电裸机"
+    },
+    "silica": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "alumina-solution",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            15
+          ],
+          "rate": 125,
+          "byproduct": true
+        },
+        {
+          "item": "alumina-solution",
+          "layer": 0,
+          "runGroup": 1,
+          "groups": [
+            16,
+            17
+          ],
+          "rate": 149.78999942541122,
+          "byproduct": true
+        },
+        {
+          "item": "silica",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            55,
+            56,
+            57,
+            58
+          ],
+          "rate": 974.3737488985062,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "non-fissile-uranium",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            2,
+            3,
+            4
+          ],
+          "rate": 150
+        },
+        {
+          "item": "aluminum-ingot",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            90,
+            91,
+            92
+          ],
+          "rate": 824.3774995207787
+        }
+      ],
+      "request": {
+        "fromGroup": 15,
+        "toGroup": 2,
+        "pump": false
+      }
+    },
+    "sulfuric-acid": {
+      "fluid": true,
+      "raw": false,
+      "producers": [
+        {
+          "item": "encased-uranium-cell",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "rate": 120,
+          "byproduct": true
+        },
+        {
+          "item": "sulfuric-acid",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            10,
+            11,
+            12,
+            13,
+            14
+          ],
+          "rate": 569.9999988079071,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "non-fissile-uranium",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            2,
+            3,
+            4
+          ],
+          "rate": 90
+        },
+        {
+          "item": "encased-uranium-cell",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "rate": 480
+        }
+      ],
+      "request": {
+        "fromGroup": 5,
+        "toGroup": 2,
+        "pump": true
+      }
+    },
+    "non-fissile-uranium": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "non-fissile-uranium",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            2,
+            3,
+            4
+          ],
+          "rate": 300,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "plutonium-pellet",
+          "layer": 2,
+          "runGroup": 0,
+          "groups": [
+            135,
+            136
+          ],
+          "rate": 300
+        }
+      ],
+      "request": {
+        "fromGroup": 2,
+        "toGroup": 135,
+        "pump": false
+      }
+    },
+    "uranium": {
+      "fluid": false,
+      "raw": true,
+      "producers": [],
+      "consumers": [
+        {
+          "item": "encased-uranium-cell",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "rate": 600
+        }
+      ],
+      "skip": "原料"
+    },
+    "concrete": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "concrete",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            28,
+            29,
+            30,
+            31
+          ],
+          "rate": 375,
+          "byproduct": false
+        },
+        {
+          "item": "concrete",
+          "layer": 0,
+          "runGroup": 1,
+          "groups": [
+            32,
+            33,
+            34,
+            35
+          ],
+          "rate": 375,
+          "byproduct": false
+        },
+        {
+          "item": "concrete",
+          "layer": 0,
+          "runGroup": 2,
+          "groups": [
+            36,
+            37
+          ],
+          "rate": 63.00000071525574,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "encased-uranium-cell",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "rate": 180
+        },
+        {
+          "item": "encased-industrial-beam",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            95,
+            96
+          ],
+          "rate": 153
+        },
+        {
+          "item": "encased-plutonium-cell",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            127,
+            128
+          ],
+          "rate": 180
+        },
+        {
+          "item": "singularity-cell",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            132
+          ],
+          "rate": 300
+        }
+      ],
+      "request": {
+        "fromGroup": 28,
+        "toGroup": 5,
+        "pump": false
+      }
+    },
+    "encased-uranium-cell": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "encased-uranium-cell",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "rate": 300,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "uranium-fuel-rod",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            117,
+            118,
+            119,
+            120,
+            121,
+            122
+          ],
+          "rate": 300
+        }
+      ],
+      "request": {
+        "fromGroup": 5,
+        "toGroup": 117,
+        "pump": false
+      }
+    },
+    "sulfur": {
+      "fluid": false,
+      "raw": true,
+      "producers": [],
+      "consumers": [
+        {
+          "item": "sulfuric-acid",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            10,
+            11,
+            12,
+            13,
+            14
+          ],
+          "rate": 569.9999988079071
+        }
+      ],
+      "skip": "原料"
+    },
+    "bauxite": {
+      "fluid": false,
+      "raw": true,
+      "producers": [],
+      "consumers": [
+        {
+          "item": "alumina-solution",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            15
+          ],
+          "rate": 300
+        },
+        {
+          "item": "alumina-solution",
+          "layer": 0,
+          "runGroup": 1,
+          "groups": [
+            16,
+            17
+          ],
+          "rate": 359.49599862098694
+        }
+      ],
+      "skip": "原料"
+    },
+    "alumina-solution": {
+      "fluid": true,
+      "raw": false,
+      "producers": [
+        {
+          "item": "alumina-solution",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            15
+          ],
+          "rate": 300,
+          "byproduct": false
+        },
+        {
+          "item": "alumina-solution",
+          "layer": 0,
+          "runGroup": 1,
+          "groups": [
+            16,
+            17
+          ],
+          "rate": 359.49599862098694,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "aluminum-scrap",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            18
+          ],
+          "rate": 600
+        },
+        {
+          "item": "aluminum-scrap",
+          "layer": 0,
+          "runGroup": 1,
+          "groups": [
+            19
+          ],
+          "rate": 59.49599862098694
+        }
+      ],
+      "request": {
+        "fromGroup": 15,
+        "toGroup": 18,
+        "pump": false
+      }
+    },
+    "coal": {
+      "fluid": false,
+      "raw": true,
+      "producers": [],
+      "consumers": [
+        {
+          "item": "aluminum-scrap",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            18
+          ],
+          "rate": 300
+        },
+        {
+          "item": "aluminum-scrap",
+          "layer": 0,
+          "runGroup": 1,
+          "groups": [
+            19
+          ],
+          "rate": 29.74799931049347
+        },
+        {
+          "item": "steel-ingot",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            59,
+            60,
+            61,
+            62
+          ],
+          "rate": 823.5000005364418
+        },
+        {
+          "item": "diamonds",
+          "layer": 2,
+          "runGroup": 0,
+          "groups": [
+            133
+          ],
+          "rate": 600
+        }
+      ],
+      "skip": "原料"
+    },
+    "aluminum-scrap": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "aluminum-scrap",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            18
+          ],
+          "rate": 900,
+          "byproduct": false
+        },
+        {
+          "item": "aluminum-scrap",
+          "layer": 0,
+          "runGroup": 1,
+          "groups": [
+            19
+          ],
+          "rate": 89.24399793148041,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "aluminum-ingot",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            90,
+            91,
+            92
+          ],
+          "rate": 989.2529994249344
+        }
+      ],
+      "request": {
+        "fromGroup": 18,
+        "toGroup": 90,
+        "pump": false
+      }
+    },
+    "crude-oil": {
+      "fluid": true,
+      "raw": true,
+      "producers": [],
+      "consumers": [
+        {
+          "item": "plastic",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            20,
+            21
+          ],
+          "rate": 143.99999856948853
+        }
+      ],
+      "skip": "原料"
+    },
+    "plastic": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "plastic",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            20,
+            21
+          ],
+          "rate": 95.99999904632568,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "circuit-board",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            94
+          ],
+          "rate": 48.00000071525574
+        },
+        {
+          "item": "computer",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            104
+          ],
+          "rate": 48.00000190734863
+        }
+      ],
+      "request": {
+        "fromGroup": 20,
+        "toGroup": 94,
+        "pump": false
+      }
+    },
+    "heavy-oil-residue": {
+      "fluid": true,
+      "raw": false,
+      "producers": [
+        {
+          "item": "plastic",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            20,
+            21
+          ],
+          "rate": 47.99999952316284,
+          "byproduct": true
+        }
+      ],
+      "consumers": [],
+      "skip": "无消费组"
+    },
+    "reanimated-sam": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "reanimated-sam",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            52,
+            53
+          ],
+          "rate": 300,
+          "byproduct": false
+        },
+        {
+          "item": "reanimated-sam",
+          "layer": 0,
+          "runGroup": 1,
+          "groups": [
+            54
+          ],
+          "rate": 50.00100016593933,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "dark-matter-residue",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            22,
+            23
+          ],
+          "rate": 225
+        },
+        {
+          "item": "ficsite-ingot",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            107,
+            108
+          ],
+          "rate": 199.99799966812134
+        }
+      ],
+      "request": {
+        "fromGroup": 52,
+        "toGroup": 22,
+        "pump": false
+      }
+    },
+    "dark-matter-residue": {
+      "fluid": true,
+      "raw": false,
+      "producers": [
+        {
+          "item": "dark-matter-residue",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            22,
+            23
+          ],
+          "rate": 450,
+          "byproduct": false
+        },
+        {
+          "item": "ficsonium-fuel-rod",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            24,
+            25
+          ],
+          "rate": 150,
+          "byproduct": true
+        }
+      ],
+      "consumers": [
+        {
+          "item": "dark-matter-crystal",
+          "layer": 2,
+          "runGroup": 0,
+          "groups": [
+            134
+          ],
+          "rate": 150
+        },
+        {
+          "item": "ficsonium",
+          "layer": 2,
+          "runGroup": 0,
+          "groups": [
+            139
+          ],
+          "rate": 300
+        }
+      ],
+      "request": {
+        "fromGroup": 22,
+        "toGroup": 134,
+        "pump": false
+      }
+    },
+    "ficsonium": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "ficsonium",
+          "layer": 2,
+          "runGroup": 0,
+          "groups": [
+            139
+          ],
+          "rate": 15,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "ficsonium-fuel-rod",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            24,
+            25
+          ],
+          "rate": 15
+        }
+      ],
+      "request": {
+        "fromGroup": 139,
+        "toGroup": 24,
+        "pump": false
+      }
+    },
+    "electromagnetic-control-rod": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "electromagnetic-control-rod",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            105,
+            106
+          ],
+          "rate": 54,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "ficsonium-fuel-rod",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            24,
+            25
+          ],
+          "rate": 15
+        },
+        {
+          "item": "uranium-fuel-rod",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            117,
+            118,
+            119,
+            120,
+            121,
+            122
+          ],
+          "rate": 30
+        },
+        {
+          "item": "plutonium-fuel-rod",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            129,
+            130,
+            131
+          ],
+          "rate": 9
+        }
+      ],
+      "request": {
+        "fromGroup": 105,
+        "toGroup": 24,
+        "pump": false
+      }
+    },
+    "ficsite-trigon": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "ficsite-trigon",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            112,
+            113
+          ],
+          "rate": 300,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "ficsonium-fuel-rod",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            24,
+            25
+          ],
+          "rate": 300
+        }
+      ],
+      "request": {
+        "fromGroup": 112,
+        "toGroup": 24,
+        "pump": false
+      }
+    },
+    "excited-photonic-matter": {
+      "fluid": true,
+      "raw": true,
+      "producers": [],
+      "consumers": [
+        {
+          "item": "ficsonium-fuel-rod",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            24,
+            25
+          ],
+          "rate": 150
+        }
+      ],
+      "skip": "原料"
+    },
+    "ficsonium-fuel-rod": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "ficsonium-fuel-rod",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            24,
+            25
+          ],
+          "rate": 7.5,
+          "byproduct": false
+        }
+      ],
+      "consumers": [],
+      "skip": "无消费组"
+    },
+    "caterium-ore": {
+      "fluid": false,
+      "raw": true,
+      "producers": [],
+      "consumers": [
+        {
+          "item": "caterium-ingot",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            26,
+            27
+          ],
+          "rate": 647.9999989271164
+        }
+      ],
+      "skip": "原料"
+    },
+    "caterium-ingot": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "caterium-ingot",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            26,
+            27
+          ],
+          "rate": 215.99999964237213,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "quickwire",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            76,
+            77,
+            78,
+            79
+          ],
+          "rate": 216
+        }
+      ],
+      "request": {
+        "fromGroup": 26,
+        "toGroup": 76,
+        "pump": false
+      }
+    },
+    "limestone": {
+      "fluid": false,
+      "raw": true,
+      "producers": [],
+      "consumers": [
+        {
+          "item": "concrete",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            28,
+            29,
+            30,
+            31
+          ],
+          "rate": 1125
+        },
+        {
+          "item": "concrete",
+          "layer": 0,
+          "runGroup": 1,
+          "groups": [
+            32,
+            33,
+            34,
+            35
+          ],
+          "rate": 1125
+        },
+        {
+          "item": "concrete",
+          "layer": 0,
+          "runGroup": 2,
+          "groups": [
+            36,
+            37
+          ],
+          "rate": 189.0000021457672
+        },
+        {
+          "item": "silica",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            55,
+            56,
+            57,
+            58
+          ],
+          "rate": 695.9812492132187
+        }
+      ],
+      "skip": "原料"
+    },
+    "copper-ore": {
+      "fluid": false,
+      "raw": true,
+      "producers": [],
+      "consumers": [
+        {
+          "item": "copper-ingot",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            38,
+            39,
+            40,
+            41
+          ],
+          "rate": 1200
+        },
+        {
+          "item": "copper-ingot",
+          "layer": 0,
+          "runGroup": 1,
+          "groups": [
+            42,
+            43,
+            44,
+            45
+          ],
+          "rate": 1200
+        },
+        {
+          "item": "copper-ingot",
+          "layer": 0,
+          "runGroup": 2,
+          "groups": [
+            46,
+            47,
+            48
+          ],
+          "rate": 471.99899911880493
+        }
+      ],
+      "skip": "原料"
+    },
+    "copper-ingot": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "copper-ingot",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            38,
+            39,
+            40,
+            41
+          ],
+          "rate": 1200,
+          "byproduct": false
+        },
+        {
+          "item": "copper-ingot",
+          "layer": 0,
+          "runGroup": 1,
+          "groups": [
+            42,
+            43,
+            44,
+            45
+          ],
+          "rate": 1200,
+          "byproduct": false
+        },
+        {
+          "item": "copper-ingot",
+          "layer": 0,
+          "runGroup": 2,
+          "groups": [
+            46,
+            47,
+            48
+          ],
+          "rate": 471.99899911880493,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "copper-powder",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            63
+          ],
+          "rate": 750
+        },
+        {
+          "item": "copper-powder",
+          "layer": 0,
+          "runGroup": 1,
+          "groups": [
+            64,
+            65
+          ],
+          "rate": 1050
+        },
+        {
+          "item": "copper-sheet",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            66,
+            67,
+            68,
+            69,
+            70,
+            71
+          ],
+          "rate": 677.9999995231628
+        },
+        {
+          "item": "wire",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            83,
+            84,
+            85,
+            86
+          ],
+          "rate": 368.9999985694885
+        },
+        {
+          "item": "alclad-aluminum-sheet",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            102
+          ],
+          "rate": 25
+        }
+      ],
+      "request": {
+        "fromGroup": 38,
+        "toGroup": 63,
+        "pump": false
+      }
+    },
+    "iron-ore": {
+      "fluid": false,
+      "raw": true,
+      "producers": [],
+      "consumers": [
+        {
+          "item": "iron-ingot",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            49,
+            50
+          ],
+          "rate": 540
+        },
+        {
+          "item": "steel-ingot",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            59,
+            60,
+            61,
+            62
+          ],
+          "rate": 823.5000005364418
+        }
+      ],
+      "skip": "原料"
+    },
+    "iron-ingot": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "iron-ingot",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            49,
+            50
+          ],
+          "rate": 540,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "iron-plate",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            72,
+            73
+          ],
+          "rate": 405
+        },
+        {
+          "item": "iron-rod",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            74,
+            75
+          ],
+          "rate": 135
+        }
+      ],
+      "request": {
+        "fromGroup": 49,
+        "toGroup": 72,
+        "pump": false
+      }
+    },
+    "raw-quartz": {
+      "fluid": false,
+      "raw": true,
+      "producers": [],
+      "consumers": [
+        {
+          "item": "quartz-crystal",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            51
+          ],
+          "rate": 45.00000178813934
+        },
+        {
+          "item": "silica",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            55,
+            56,
+            57,
+            58
+          ],
+          "rate": 417.5887495279312
+        }
+      ],
+      "skip": "原料"
+    },
+    "quartz-crystal": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "quartz-crystal",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            51
+          ],
+          "rate": 27.000001072883606,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "crystal-oscillator",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            111
+          ],
+          "rate": 27
+        }
+      ],
+      "request": {
+        "fromGroup": 51,
+        "toGroup": 111,
+        "pump": false
+      }
+    },
+    "sam-ore": {
+      "fluid": false,
+      "raw": true,
+      "producers": [],
+      "consumers": [
+        {
+          "item": "reanimated-sam",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            52,
+            53
+          ],
+          "rate": 1200
+        },
+        {
+          "item": "reanimated-sam",
+          "layer": 0,
+          "runGroup": 1,
+          "groups": [
+            54
+          ],
+          "rate": 200.00400066375732
+        }
+      ],
+      "skip": "原料"
+    },
+    "steel-ingot": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "steel-ingot",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            59,
+            60,
+            61,
+            62
+          ],
+          "rate": 823.5000005364418,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "steel-beam",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            80
+          ],
+          "rate": 413.9999985694885
+        },
+        {
+          "item": "steel-pipe",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            81,
+            82
+          ],
+          "rate": 409.49999928474426
+        }
+      ],
+      "request": {
+        "fromGroup": 59,
+        "toGroup": 80,
+        "pump": false
+      }
+    },
+    "copper-powder": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "copper-powder",
+          "layer": 0,
+          "runGroup": 0,
+          "groups": [
+            63
+          ],
+          "rate": 125,
+          "byproduct": false
+        },
+        {
+          "item": "copper-powder",
+          "layer": 0,
+          "runGroup": 1,
+          "groups": [
+            64,
+            65
+          ],
+          "rate": 175,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "nuclear-pasta",
+          "layer": 2,
+          "runGroup": 0,
+          "groups": [
+            137,
+            138
+          ],
+          "rate": 300
+        }
+      ],
+      "request": {
+        "fromGroup": 63,
+        "toGroup": 137,
+        "pump": false
+      }
+    },
+    "copper-sheet": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "copper-sheet",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            66,
+            67,
+            68,
+            69,
+            70,
+            71
+          ],
+          "rate": 338.9999997615814,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "ai-limiter",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            87,
+            88,
+            89
+          ],
+          "rate": 270.0000002980232
+        },
+        {
+          "item": "circuit-board",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            94
+          ],
+          "rate": 24.00000035762787
+        },
+        {
+          "item": "heat-sink",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            114
+          ],
+          "rate": 45
+        }
+      ],
+      "request": {
+        "fromGroup": 66,
+        "toGroup": 87,
+        "pump": false
+      }
+    },
+    "iron-rod": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "iron-rod",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            74,
+            75
+          ],
+          "rate": 135,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "screw",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            97,
+            98
+          ],
+          "rate": 90
+        },
+        {
+          "item": "modular-frame",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            115,
+            116
+          ],
+          "rate": 45
+        }
+      ],
+      "request": {
+        "fromGroup": 74,
+        "toGroup": 97,
+        "pump": false
+      }
+    },
+    "quickwire": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "quickwire",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            76,
+            77,
+            78,
+            79
+          ],
+          "rate": 1080,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "ai-limiter",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            87,
+            88,
+            89
+          ],
+          "rate": 1080.000001192093
+        }
+      ],
+      "request": {
+        "fromGroup": 76,
+        "toGroup": 87,
+        "pump": false
+      }
+    },
+    "steel-beam": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "steel-beam",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            80
+          ],
+          "rate": 103.49999964237213,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "encased-industrial-beam",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            95,
+            96
+          ],
+          "rate": 76.5
+        },
+        {
+          "item": "plutonium-fuel-rod",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            129,
+            130,
+            131
+          ],
+          "rate": 27
+        }
+      ],
+      "request": {
+        "fromGroup": 80,
+        "toGroup": 95,
+        "pump": false
+      }
+    },
+    "steel-pipe": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "steel-pipe",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            81,
+            82
+          ],
+          "rate": 272.99999952316284,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "stator",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            99,
+            100,
+            101
+          ],
+          "rate": 243.00000071525574
+        },
+        {
+          "item": "heavy-modular-frame",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            123
+          ],
+          "rate": 30
+        }
+      ],
+      "request": {
+        "fromGroup": 81,
+        "toGroup": 99,
+        "pump": false
+      }
+    },
+    "wire": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "wire",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            83,
+            84,
+            85,
+            86
+          ],
+          "rate": 737.999997138977,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "cable",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            93
+          ],
+          "rate": 90
+        },
+        {
+          "item": "stator",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            99,
+            100,
+            101
+          ],
+          "rate": 648.0000019073486
+        }
+      ],
+      "request": {
+        "fromGroup": 83,
+        "toGroup": 93,
+        "pump": false
+      }
+    },
+    "ai-limiter": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "ai-limiter",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            87,
+            88,
+            89
+          ],
+          "rate": 54.000000059604645,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "electromagnetic-control-rod",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            105,
+            106
+          ],
+          "rate": 54
+        }
+      ],
+      "request": {
+        "fromGroup": 87,
+        "toGroup": 105,
+        "pump": false
+      }
+    },
+    "aluminum-ingot": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "aluminum-ingot",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            90,
+            91,
+            92
+          ],
+          "rate": 659.5019996166229,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "alclad-aluminum-sheet",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            102
+          ],
+          "rate": 75
+        },
+        {
+          "item": "aluminum-casing",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            103
+          ],
+          "rate": 184.49999570846558
+        },
+        {
+          "item": "ficsite-ingot",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            107,
+            108
+          ],
+          "rate": 399.9959993362427
+        }
+      ],
+      "request": {
+        "fromGroup": 90,
+        "toGroup": 102,
+        "pump": false
+      }
+    },
+    "cable": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "cable",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            93
+          ],
+          "rate": 45,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "computer",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            104
+          ],
+          "rate": 24.000000953674316
+        },
+        {
+          "item": "crystal-oscillator",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            111
+          ],
+          "rate": 21
+        }
+      ],
+      "request": {
+        "fromGroup": 93,
+        "toGroup": 104,
+        "pump": false
+      }
+    },
+    "circuit-board": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "circuit-board",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            94
+          ],
+          "rate": 12.000000178813934,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "computer",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            104
+          ],
+          "rate": 12.000000476837158
+        }
+      ],
+      "request": {
+        "fromGroup": 94,
+        "toGroup": 104,
+        "pump": false
+      }
+    },
+    "encased-industrial-beam": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "encased-industrial-beam",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            95,
+            96
+          ],
+          "rate": 25.5,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "uranium-fuel-rod",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            117,
+            118,
+            119,
+            120,
+            121,
+            122
+          ],
+          "rate": 18
+        },
+        {
+          "item": "heavy-modular-frame",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            123
+          ],
+          "rate": 7.5
+        }
+      ],
+      "request": {
+        "fromGroup": 95,
+        "toGroup": 117,
+        "pump": false
+      }
+    },
+    "screw": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "screw",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            97,
+            98
+          ],
+          "rate": 360,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "reinforced-iron-plate",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            109,
+            110
+          ],
+          "rate": 180
+        },
+        {
+          "item": "heavy-modular-frame",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            123
+          ],
+          "rate": 180
+        }
+      ],
+      "request": {
+        "fromGroup": 97,
+        "toGroup": 109,
+        "pump": false
+      }
+    },
+    "stator": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "stator",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            99,
+            100,
+            101
+          ],
+          "rate": 81.00000023841858,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "electromagnetic-control-rod",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            105,
+            106
+          ],
+          "rate": 81
+        }
+      ],
+      "request": {
+        "fromGroup": 99,
+        "toGroup": 105,
+        "pump": false
+      }
+    },
+    "alclad-aluminum-sheet": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "alclad-aluminum-sheet",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            102
+          ],
+          "rate": 75,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "heat-sink",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            114
+          ],
+          "rate": 75
+        }
+      ],
+      "request": {
+        "fromGroup": 102,
+        "toGroup": 114,
+        "pump": false
+      }
+    },
+    "aluminum-casing": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "aluminum-casing",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            103
+          ],
+          "rate": 122.99999713897705,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "radio-control-unit",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            124
+          ],
+          "rate": 48.00000190734863
+        },
+        {
+          "item": "fused-modular-frame",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            125
+          ],
+          "rate": 75
+        }
+      ],
+      "request": {
+        "fromGroup": 103,
+        "toGroup": 124,
+        "pump": false
+      }
+    },
+    "computer": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "computer",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            104
+          ],
+          "rate": 3.0000001192092896,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "radio-control-unit",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            124
+          ],
+          "rate": 3.0000001192092896
+        }
+      ],
+      "request": {
+        "fromGroup": 104,
+        "toGroup": 124,
+        "pump": false
+      }
+    },
+    "ficsite-ingot": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "ficsite-ingot",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            107,
+            108
+          ],
+          "rate": 99.99899983406067,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "ficsite-trigon",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            112,
+            113
+          ],
+          "rate": 100
+        }
+      ],
+      "request": {
+        "fromGroup": 107,
+        "toGroup": 112,
+        "pump": false
+      }
+    },
+    "reinforced-iron-plate": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "reinforced-iron-plate",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            109,
+            110
+          ],
+          "rate": 15,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "crystal-oscillator",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            111
+          ],
+          "rate": 3.75
+        },
+        {
+          "item": "modular-frame",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            115,
+            116
+          ],
+          "rate": 11.25
+        }
+      ],
+      "request": {
+        "fromGroup": 109,
+        "toGroup": 111,
+        "pump": false
+      }
+    },
+    "crystal-oscillator": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "crystal-oscillator",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            111
+          ],
+          "rate": 1.5,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "radio-control-unit",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            124
+          ],
+          "rate": 1.5000000596046448
+        }
+      ],
+      "request": {
+        "fromGroup": 111,
+        "toGroup": 124,
+        "pump": false
+      }
+    },
+    "heat-sink": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "heat-sink",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            114
+          ],
+          "rate": 15,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "plutonium-fuel-rod",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            129,
+            130,
+            131
+          ],
+          "rate": 15
+        }
+      ],
+      "request": {
+        "fromGroup": 114,
+        "toGroup": 129,
+        "pump": false
+      }
+    },
+    "modular-frame": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "modular-frame",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            115,
+            116
+          ],
+          "rate": 7.5,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "heavy-modular-frame",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            123
+          ],
+          "rate": 7.5
+        }
+      ],
+      "request": {
+        "fromGroup": 115,
+        "toGroup": 123,
+        "pump": false
+      }
+    },
+    "uranium-fuel-rod": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "uranium-fuel-rod",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            117,
+            118,
+            119,
+            120,
+            121,
+            122
+          ],
+          "rate": 6,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 0,
+          "groups": [
+            140
+          ],
+          "rate": 0.5
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 1,
+          "groups": [
+            141
+          ],
+          "rate": 0.5
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 2,
+          "groups": [
+            142
+          ],
+          "rate": 0.5
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 3,
+          "groups": [
+            143
+          ],
+          "rate": 0.5
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 4,
+          "groups": [
+            144
+          ],
+          "rate": 0.5
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 5,
+          "groups": [
+            145
+          ],
+          "rate": 0.5
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 6,
+          "groups": [
+            146
+          ],
+          "rate": 0.5
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 7,
+          "groups": [
+            147
+          ],
+          "rate": 0.5
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 8,
+          "groups": [
+            148
+          ],
+          "rate": 0.5
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 9,
+          "groups": [
+            149
+          ],
+          "rate": 0.5
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 10,
+          "groups": [
+            150
+          ],
+          "rate": 0.5
+        },
+        {
+          "item": "uranium-waste",
+          "layer": 2,
+          "runGroup": 11,
+          "groups": [
+            151
+          ],
+          "rate": 0.5
+        }
+      ],
+      "skip": "核电裸机"
+    },
+    "heavy-modular-frame": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "heavy-modular-frame",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            123
+          ],
+          "rate": 1.5,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "fused-modular-frame",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            125
+          ],
+          "rate": 1.5
+        }
+      ],
+      "request": {
+        "fromGroup": 123,
+        "toGroup": 125,
+        "pump": false
+      }
+    },
+    "radio-control-unit": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "radio-control-unit",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            124
+          ],
+          "rate": 3.0000001192092896,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "pressure-conversion-cube",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            126
+          ],
+          "rate": 3
+        }
+      ],
+      "request": {
+        "fromGroup": 124,
+        "toGroup": 126,
+        "pump": false
+      }
+    },
+    "fused-modular-frame": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "fused-modular-frame",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            125
+          ],
+          "rate": 1.5,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "pressure-conversion-cube",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            126
+          ],
+          "rate": 1.5
+        }
+      ],
+      "request": {
+        "fromGroup": 125,
+        "toGroup": 126,
+        "pump": false
+      }
+    },
+    "pressure-conversion-cube": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "pressure-conversion-cube",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            126
+          ],
+          "rate": 1.5,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "nuclear-pasta",
+          "layer": 2,
+          "runGroup": 0,
+          "groups": [
+            137,
+            138
+          ],
+          "rate": 1.5
+        }
+      ],
+      "request": {
+        "fromGroup": 126,
+        "toGroup": 137,
+        "pump": false
+      }
+    },
+    "plutonium-pellet": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "plutonium-pellet",
+          "layer": 2,
+          "runGroup": 0,
+          "groups": [
+            135,
+            136
+          ],
+          "rate": 90,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "encased-plutonium-cell",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            127,
+            128
+          ],
+          "rate": 90
+        }
+      ],
+      "request": {
+        "fromGroup": 135,
+        "toGroup": 127,
+        "pump": false
+      }
+    },
+    "encased-plutonium-cell": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "encased-plutonium-cell",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            127,
+            128
+          ],
+          "rate": 45,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "plutonium-fuel-rod",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            129,
+            130,
+            131
+          ],
+          "rate": 45
+        }
+      ],
+      "request": {
+        "fromGroup": 127,
+        "toGroup": 129,
+        "pump": false
+      }
+    },
+    "plutonium-fuel-rod": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "plutonium-fuel-rod",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            129,
+            130,
+            131
+          ],
+          "rate": 1.5,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "plutonium-waste",
+          "layer": 2,
+          "runGroup": 0,
+          "groups": [
+            152
+          ],
+          "rate": 0.25
+        },
+        {
+          "item": "plutonium-waste",
+          "layer": 2,
+          "runGroup": 1,
+          "groups": [
+            153
+          ],
+          "rate": 0.25
+        },
+        {
+          "item": "plutonium-waste",
+          "layer": 2,
+          "runGroup": 2,
+          "groups": [
+            154
+          ],
+          "rate": 0.25
+        },
+        {
+          "item": "plutonium-waste",
+          "layer": 2,
+          "runGroup": 3,
+          "groups": [
+            155
+          ],
+          "rate": 0.25
+        },
+        {
+          "item": "plutonium-waste",
+          "layer": 2,
+          "runGroup": 4,
+          "groups": [
+            156
+          ],
+          "rate": 0.25
+        },
+        {
+          "item": "plutonium-waste",
+          "layer": 2,
+          "runGroup": 5,
+          "groups": [
+            157
+          ],
+          "rate": 0.25
+        }
+      ],
+      "skip": "核电裸机"
+    },
+    "nuclear-pasta": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "nuclear-pasta",
+          "layer": 2,
+          "runGroup": 0,
+          "groups": [
+            137,
+            138
+          ],
+          "rate": 1.5,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "singularity-cell",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            132
+          ],
+          "rate": 1.5
+        }
+      ],
+      "request": {
+        "fromGroup": 137,
+        "toGroup": 132,
+        "pump": false
+      }
+    },
+    "dark-matter-crystal": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "dark-matter-crystal",
+          "layer": 2,
+          "runGroup": 0,
+          "groups": [
+            134
+          ],
+          "rate": 30,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "singularity-cell",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            132
+          ],
+          "rate": 30
+        }
+      ],
+      "request": {
+        "fromGroup": 134,
+        "toGroup": 132,
+        "pump": false
+      }
+    },
+    "singularity-cell": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "singularity-cell",
+          "layer": 1,
+          "runGroup": 0,
+          "groups": [
+            132
+          ],
+          "rate": 15,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "ficsonium",
+          "layer": 2,
+          "runGroup": 0,
+          "groups": [
+            139
+          ],
+          "rate": 15
+        }
+      ],
+      "request": {
+        "fromGroup": 132,
+        "toGroup": 139,
+        "pump": false
+      }
+    },
+    "diamonds": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "diamonds",
+          "layer": 2,
+          "runGroup": 0,
+          "groups": [
+            133
+          ],
+          "rate": 30,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "dark-matter-crystal",
+          "layer": 2,
+          "runGroup": 0,
+          "groups": [
+            134
+          ],
+          "rate": 30
+        }
+      ],
+      "request": {
+        "fromGroup": 133,
+        "toGroup": 134,
+        "pump": false
+      }
+    },
+    "plutonium-waste": {
+      "fluid": false,
+      "raw": false,
+      "producers": [
+        {
+          "item": "plutonium-waste",
+          "layer": 2,
+          "runGroup": 0,
+          "groups": [
+            152
+          ],
+          "rate": 2.5,
+          "byproduct": false
+        },
+        {
+          "item": "plutonium-waste",
+          "layer": 2,
+          "runGroup": 1,
+          "groups": [
+            153
+          ],
+          "rate": 2.5,
+          "byproduct": false
+        },
+        {
+          "item": "plutonium-waste",
+          "layer": 2,
+          "runGroup": 2,
+          "groups": [
+            154
+          ],
+          "rate": 2.5,
+          "byproduct": false
+        },
+        {
+          "item": "plutonium-waste",
+          "layer": 2,
+          "runGroup": 3,
+          "groups": [
+            155
+          ],
+          "rate": 2.5,
+          "byproduct": false
+        },
+        {
+          "item": "plutonium-waste",
+          "layer": 2,
+          "runGroup": 4,
+          "groups": [
+            156
+          ],
+          "rate": 2.5,
+          "byproduct": false
+        },
+        {
+          "item": "plutonium-waste",
+          "layer": 2,
+          "runGroup": 5,
+          "groups": [
+            157
+          ],
+          "rate": 2.5,
+          "byproduct": false
+        }
+      ],
+      "consumers": [
+        {
+          "item": "ficsonium",
+          "layer": 2,
+          "runGroup": 0,
+          "groups": [
+            139
+          ],
+          "rate": 15
+        }
+      ],
+      "skip": "核电裸机"
+    }
+  }
+}
