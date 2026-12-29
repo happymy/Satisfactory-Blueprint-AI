@@ -44,6 +44,8 @@ export function runGenerator(kind, generate) {
       if (typeof value === 'string' && !value.trim()) throw new Error(`--${key} 缺值`);
     }
     const dump = values.dump ?? false, tplDir = values['tpl-dir'] ?? 'blueprints/satble test2';
+    if (group && !dump && fs.existsSync(layoutPath))
+      throw new Error(`已有 ${layoutPath}，请加 --dump 同步更新布局映射，或改用新的 --name`);
     const files = group ? [input] : [...pair(input),layoutPath];
     if (kind === 'cross') files.push(csv);
     const extraOutputs = dump ? [layoutPath] : kind === 'cross' ? [`${out}-links.json`,`${out}-flow.json`] : [];
