@@ -167,6 +167,7 @@ export function auditProduct(requests, intents, wired, finished) {
     if ((target || !ports.has(name)) && target !== current.properties?.mConnectedComponent?.value.pathName)
       throw new Error(`组内端口连接改变：${name}`);
     if (old.typePath !== current.typePath || old.parentEntityName !== current.parentEntityName ||
+        JSON.stringify(old.components) !== JSON.stringify(current.components) ||
         JSON.stringify(old.transform) !== JSON.stringify(current.transform) ||
         JSON.stringify(old.specialProperties) !== JSON.stringify(current.specialProperties))
       throw new Error(`原对象改变：${name}`);
@@ -183,7 +184,9 @@ export function auditRoutes(requests, intents, objects, added) {
   if (intents.length !== requests.length) throw new Error(`链路数量缺失：${intents.length}/${requests.length}`);
   const all = [...objects, ...added];
   const byName = new Map(all.map(o => [o.instanceName,o]));
-  const unused = new Set(added.filter(o=>o.transform && !/Build_PowerLine/.test(o.typePath)));
+  // 额外的互指端口也能串联两张网，所有新增物流连接都必须被主干追踪到。
+  const unused = new Set(added.filter(o=>o.properties?.mConnectedComponent?.value?.pathName ||
+    (o.transform && !/Build_PowerLine/.test(o.typePath))));
   const matched = [];
   const usedRequests = new Set();
   const usedPorts = new Set();
@@ -208,18 +211,28 @@ export function auditRoutes(requests, intents, objects, added) {
   const routes=[];
   for (const route of matched) {
     const {intent}=route, actors=[];
+    const componentType=intent.fluid ? '/Script/FactoryGame.FGPipeConnectionComponent' : '/Script/FactoryGame.FGFactoryConnectionComponent';
     const next = name=>byName.get(name)?.properties?.mConnectedComponent?.value.pathName;
     let current = next(intent.fromPort);
     while (current && current!==intent.toPort) {
-      const actor=byName.get(byName.get(current)?.parentEntityName);
+      const actor=byName.get(current.slice(0,current.lastIndexOf('.')));
       if (!unused.delete(actor)) break;
       const type=actor.typePath;
       const prefix=intent.fluid ? (/Build_PipelinePump/.test(type) ? 'Connection' :
         /Build_Pipeline(?:MK2)?_C/.test(type) ? 'PipelineConnection' : null) :
         /Build_Conveyor(Belt|Lift)Mk\d+_C/.test(type) ? 'ConveyorAny' : null;
       if (!prefix || current!==`${actor.instanceName}.${prefix}0`) break;
+      const outlet=`${actor.instanceName}.${prefix}1`;
+      for (const name of [current,outlet]) {
+        const component=byName.get(name);
+        if (component?.parentEntityName!==actor.instanceName ||
+            !actor.components?.some(c=>c.pathName===name && c.levelName==='Persistent_Level'))
+          throw new Error(`${intent.item}：物流组件归属不符：${name}`);
+        if (component.typePath!==componentType) throw new Error(`${intent.item}：物流组件类型不符：${name}`);
+        unused.delete(component);
+      }
       actors.push(actor);
-      current=next(`${actor.instanceName}.${prefix}1`);
+      current=next(outlet);
     }
     if (!actors.length || current!==intent.toPort) throw new Error(`实际链路断开或方向不符：${intent.item}`);
     const holes=checkHoles(intent,actors,byName,unused);
@@ -246,21 +259,29 @@ export function auditSpace(routes,space) {
     const fail=reason=>{throw new Error(`${intent.item}：${reason}`);};
     for (const h of holes) if (!fitsHole(space,h.position,intent.fluid)) fail('穿孔未对准可用地基');
     const legs=points.slice(1).map((p,i)=>segment(points[i],p));
+    const pieces=actors.flatMap(transportSpans);
+    if (!pieces.length) fail('缺少物流几何');
     // 孔把一根直通竖管分成多段；两端弯头和所有孔同轴时，没有水平主干占用航道。
-    const axes=legs.filter(s=>s.maxZ-s.minZ>0.1);
+    const changesHeight=s=>s.maxZ-s.minZ>0.1;
+    const axes=legs.filter(changesHeight);
     const directPipe=intent.fluid && holes.length>0 && points.slice(1,-1).every(p=>
       Math.hypot(p.x-holes[0].position.x,p.y-holes[0].position.y)<0.1);
     if (space.lanes?.length && from && to && axes.length>=2 && !directPipe) {
-      for (const [port,axis] of [[from,axes[0]],[to,axes.at(-1)]]) {
-        if (!space.lanes[port.entry.layer]?.some(z=>Math.abs(z-axis.maxZ)<0.1))
-          fail(`第 ${port.entry.layer} 层主干高度 ${axis.maxZ} cm 不在合法航道上`);
+      const checkLane=(layer,height)=>{
+        if (!space.lanes[layer]?.some(z=>Math.abs(z-height)<0.1))
+          fail(`第 ${layer} 层主干高度 ${height} cm 不在合法航道上`);
+      };
+      checkLane(from.entry.layer,axes[0].maxZ);
+      checkLane(to.entry.layer,axes.at(-1).maxZ);
+      if (from.entry.layer===to.entry.layer) {
+        // 长直段的切件接缝没有折点，按实物检查首尾竖轴之间的水平段。
+        const first=pieces.findIndex(changesHeight), last=pieces.findLastIndex(changesHeight);
+        for (let i=first+1;i<last;i++) if (!changesHeight(pieces[i])) checkLane(from.entry.layer,pieces[i].maxZ);
       }
     }
     for (let i=2;i<legs.length;i++) for (let j=0;j<i-1;j++) {
       if (intersects(legs[i],legs[j],0.01)) fail('路径折返或自身交叉');
     }
-    const pieces=actors.flatMap(transportSpans);
-    if (!pieces.length) fail('缺少物流几何');
     const first=actors[0], last=actors.at(-1);
     const startBox=terminalBox(from,first,space,false), endBox=terminalBox(to,last,space,true);
     for (const [i,s] of pieces.entries()) {

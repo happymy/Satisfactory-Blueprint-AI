@@ -350,10 +350,10 @@ function* wells(start,end,space,planes,fluid) {
 export function planRoutes(requests, layout, game, objects) {
   const space = routeSpace(layout,game,objects);
   const occupied = [...space.occupied], used = new Set();
-  function* leads(req,side) {
+  function* leads(req,side,ports=req[side]) {
     let heightBlocked=false;
     const minRise=req.pump && side==='from' ? PUMP_RISE : PIPE_BRIDGE;
-    for (const p of req[side]) {
+    for (const p of ports) {
       if (used.has(p)) continue;
       const heights = space.lanes[p.entry.layer].filter(z=>req.fluid ? z-p.pos.z>=minRise :
         z>p.pos.z && validLiftHeight(z-p.pos.z));
@@ -418,18 +418,45 @@ export function planRoutes(requests, layout, game, objects) {
   function reserve(lead) {
     used.add(lead.port);
     occupied.push(...lead.reserved);
-    return lead;
   }
-  function lead(req,side) {
+  function release(lead) {
+    used.delete(lead.port);
+    occupied.splice(occupied.indexOf(lead.reserved[0]),lead.reserved.length);
+  }
+  function first(req,side) {
     const {done,value}=leads(req,side).next();
     if (done) throw new Error(`${req.item}: ${side} ${value}`);
-    return reserve(value);
+    return value;
   }
-  const jobs = requests.map(req => ({req,a:lead(req,'from'),b:lead(req,'to')}));
+  const jobs = requests.map(req => {
+    let a=first(req,'from');
+    reserve(a);
+    const target=leads(req,'to').next();
+    let b=target.value;
+    if (!target.done) reserve(b);
+    else {
+      release(a);
+      b=first(req,'to');
+      const pair=retry(req,a,b,true);
+      if (!pair) throw new Error(`${req.item}: to ${target.value}`);
+      ({a,b}=pair);
+    }
+    if (req.fluid && a.port.entry.layer===b.port.entry.layer) {
+      const low=a.lanes.find(z=>b.lanes.includes(z));
+      if (low!==undefined) a.shaft.maxZ=b.shaft.maxZ=low;
+    }
+    return {req,a,b};
+  });
   function deck(start,end,fluid) {
     const reach=fluid ? PIPE_RADIUS : 0;
     for (const z of start.lanes) {
       if (end.lanes && !end.lanes.includes(z)) continue;
+      // 同层管道只预占到首选低航道，改走高处时须复核整段新增竖轴。
+      if (fluid && [start,end].some(lead=>{
+        if (!lead.shaft || z<=lead.shaft.maxZ) return false;
+        const extra={...lead.shaft,minZ:lead.shaft.maxZ,maxZ:z};
+        return occupied.some(s=>!lead.reserved.includes(s) && clash(extra,s));
+      })) continue;
       const a = atZ(start.q,z), b = atZ(end.q,z);
       const blocked = occupied.filter(s => s !== start.shaft && s !== end.shaft && s.maxZ+250>z-reach && s.minZ-250<z+reach &&
         !start.curve?.includes(s) && !end.curve?.includes(s));
@@ -475,27 +502,62 @@ export function planRoutes(requests, layout, game, objects) {
       }
     }
   }
+  function* alternatives(req,a,b) {
+    const same=a.port.entry.layer===b.port.entry.layer;
+    const budget=16;
+    const choices={from:[],to:[]};
+    for (const side of ['to','from']) {
+      const old=side==='to'?b:a;
+      const pair=choice=>side==='to' ? [a,choice] : [choice,b];
+      function* changed(ports) {
+        for (const choice of leads(req,side,ports)) {
+          if (choice.port!==old.port || distance(choice.q,old.q)>=EPS) yield choice;
+        }
+      }
+      if (!same) {
+        for (const choice of changed(req[side])) yield pair(choice);
+        continue;
+      }
+      // 轮流取有效引线分配双端名额，单端重试仍按原端口顺序。双端最多 16×16 次。
+      const ports=req[side], queue=ports.map(port=>changed([port])), picked=choices[side];
+      let i=0;
+      for (;i<queue.length && picked.length<budget;i++) {
+        const step=queue[i].next();
+        if (step.done) continue;
+        picked.push(step.value);
+        queue.push(queue[i]);
+      }
+      picked.sort((x,y)=>ports.indexOf(x.port)-ports.indexOf(y.port));
+      for (const choice of picked) yield pair(choice);
+      // 候选口多于预算时，剩余端口仍各有一次单端机会。
+      for (;i<ports.length;i++) {
+        const step=queue[i].next();
+        if (!step.done) yield pair(step.value);
+      }
+    }
+    for (const x of choices.from) for (const y of choices.to) yield [x,y];
+  }
+  function retry(req,a,b,reserveOnly=false) {
+    for (const [x,y] of alternatives(req,a,b)) {
+      if (x.port===y.port || x.reserved.some(s=>y.reserved.some(t=>clash(s,t)))) continue;
+      reserve(x);
+      reserve(y);
+      if (reserveOnly) return {a:x,b:y};
+      const route=bridge(x,y,req.fluid);
+      if (route) return {a:x,b:y,route};
+      release(y);
+      release(x);
+    }
+  }
   return jobs.map(({req,a,b}) => {
     let route = bridge(a,b,req.fluid);
-    for (const side of ['to','from']) {
-      if (route) break;
-      const old=side==='to'?b:a;
-      used.delete(old.port);
-      occupied.splice(occupied.indexOf(old.reserved[0]),old.reserved.length);
-      for (const choice of leads(req,side)) {
-        if (choice.port===old.port && distance(choice.q,old.q)<EPS) continue;
-        reserve(choice);
-        route=side==='to'?bridge(a,choice,req.fluid):bridge(choice,b,req.fluid);
-        if (route) {
-          if (side==='to') b=choice; else a=choice;
-          break;
-        }
-        occupied.splice(-choice.reserved.length);
-        used.delete(choice.port);
-      }
-      if (!route) reserve(old);
+    if (!route) {
+      release(b);
+      release(a);
+      const pair=retry(req,a,b);
+      if (!pair) throw new Error(`${req.item}: 无安全航道或外围竖井 (${a.port.entry.layer}→${b.port.entry.layer})`);
+      ({a,b,route}=pair);
     }
-    if (!route) throw new Error(`${req.item}: 无安全航道或外围竖井 (${a.port.entry.layer}→${b.port.entry.layer})`);
     const {path,pieces}=route;
     a.shaft.maxZ = path[0].z;
     b.shaft.maxZ = path.at(-1).z;
