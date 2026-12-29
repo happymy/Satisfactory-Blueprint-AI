@@ -152,6 +152,32 @@ test('成品实际链路必须到达目标，拒绝假清单和管段错位', ()
   assert.throws(()=>audit([intent]),/断开|互指/);
 });
 
+test('test-p 小弯只能由审计调用方指定，清单无法放宽默认半径或篡改切线', () => {
+  const a=entity('a'), b=entity('b');
+  const from={host:a,name:'p',pos:p(0,0),facing:p(1,0),entry:{group:1,layer:0,objects:[]}};
+  const to={host:b,name:'p',pos:p(600,800,1800),facing:p(0,-1),entry:{group:2,layer:1,objects:[]}};
+  const points=[from.pos,p(600,0),p(600,0,1800),to.pos];
+  const sampleBend={horizontal:98.418096,vertical:99.987483,tangent:163.835037,minRadius:96};
+  const req={item:'water',fluid:true,from:[from],to:[to]};
+  const intent={item:'water',fluid:true,fromPort:'a.p',toPort:'b.p',fromGroup:1,toGroup:2,points,sampleBend};
+  const {pipes}=addPipes(schema,{serial:()=>1,links:[{from:{entity:a,port:'p'},to:{entity:b,port:'p'},points,item:'water'}]});
+  const added=pipes[0].objects;
+  const audit=options=>cross.auditRoutes([req],[intent],[...a.objects,...b.objects],added,options);
+  const [,h1,v1,v2,h2]=added[0].properties.mSplineData.values.map(n=>n.properties);
+  h1.Location.value.x=501.581904;
+  v1.Location.value.z=99.987483;
+  v2.Location.value.z=1700.012517;
+  h2.Location.value.y=98.418096;
+  h1.LeaveTangent.value.x=v1.ArriveTangent.value.z=v2.LeaveTangent.value.z=h2.ArriveTangent.value.y=163.835037;
+  assert.throws(()=>audit(),/半径/);
+  assert.equal(audit({sampleBend}).checked,1);
+  h1.Location.value.x-=0.15;
+  assert.throws(()=>audit({sampleBend}),/跨度|半径/);
+  h1.Location.value.x+=0.15;
+  h1.LeaveTangent.value.x=164;
+  assert.throws(()=>audit({sampleBend}),/切线|半径/);
+});
+
 test('经过泵切成多段的管道仍必须实际到达目标', () => {
   let n = 0;
   const a = entity('pipe-a'), b = entity('pipe-b');

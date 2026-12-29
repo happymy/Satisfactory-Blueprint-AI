@@ -50,15 +50,24 @@ test('v46 弯管和弯带回读：样条字节数随点数变化，穿孔槽只�
   assert.deepEqual(pipe.mSnappedPassthroughs.values,ref.properties.mSnappedPassthroughs.values);
 });
 
-test('三张游戏验证小样回读：水平转竖直、两层铁锭中继与带泵直通水管', () => {
+function withRoutingSamples(args, check) {
   fs.mkdirSync('tmp',{recursive:true});
   const dir=fs.mkdtempSync('tmp/sample-test-'), name=dir.slice(4);
   const base=`tmp/gen/${name}`;
   const read=(kind,ext)=>new Uint8Array(fs.readFileSync(`${base}-${kind}.${ext}`)).buffer;
   const load=kind=>Parser.ParseBlueprintFiles(kind,read(kind,'sbp'),read(kind,'sbpcfg'),{throwErrors:true}).objects;
   try {
-    const run=spawnSync(process.execPath,['scripts/gen-routing-samples.mjs',name],{encoding:'utf8'});
+    const run=spawnSync(process.execPath,['scripts/gen-routing-samples.mjs',name,...args],{encoding:'utf8'});
     assert.equal(run.status,0,run.stdout+run.stderr);
+    check(load,base);
+  } finally {
+    for (const kind of ['bend','solid','water']) for (const ext of ['.sbp','.sbpcfg','-meta.json']) fs.rmSync(`${base}-${kind}${ext}`,{force:true});
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+}
+
+test('三张游戏验证小样回读：水平转竖直、两层铁锭中继与带泵直通水管', () => {
+  withRoutingSamples([], (load,base)=>{
     const bend=load('bend').filter(o=>o.properties?.mSplineData);
     assert.equal(bend.length,1);
     const elbow=worldNodes(bend[0]);
@@ -100,10 +109,44 @@ test('三张游戏验证小样回读：水平转竖直、两层铁锭中继与�
       assert.ok(record.audits.includes('check-blueprint'));
       assert.ok(record.audits.includes(kind==='bend'?'splineMinRadius':'auditSpace'));
     }
-  } finally {
-    for (const kind of ['bend','solid','water']) for (const ext of ['.sbp','.sbpcfg','-meta.json']) fs.rmSync(`${base}-${kind}${ext}`,{force:true});
-    fs.rmSync(dir,{recursive:true,force:true});
-  }
+  });
+});
+
+test('test-p 并排保留原管并复现实测上弯，跨层水管只换两个弯头', () => {
+  withRoutingSamples(['--test-p'], (load,base)=>{
+    const pipes=objects=>objects.filter(o=>o.properties?.mSplineData).map(worldNodes).sort((a,b)=>a[0].p.y-b[0].p.y || a[0].p.z-b[0].p.z);
+    const bend=load('bend'), pair=pipes(bend);
+    assert.deepEqual(pair.map(n=>n.length),[4,6]);
+    const [control,hand]=pair;
+    const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<0.001,`${actual} ≠ ${expected}`);
+    const coords=nodes=>nodes.map(({p})=>[p.x,p.y,p.z].map(v=>+v.toFixed(3)));
+    assert.deepEqual(coords(control),[[200,400,200],[900,400,200],[1200,400,500],[1200,400,1200]]);
+    close(splineMinRadius(control),296.523);
+    assert.deepEqual(coords(hand),[[900,1200,175],[800,1200,175],[278.418,1200,175],
+      [180,1200,274.987],[180,1200,1050],[180,1200,1150]]);
+    close(hand[2].leave.x,-163.835);
+    close(hand[3].arrive.z,163.835);
+    close(hand[1].leave.x,-260.779);
+    close(hand[4].arrive.z,387.500);
+    assert.equal(bend.filter(o=>o.properties?.mConnectedComponent?.value.pathName).length,0);
+    const water=load('water'),runs=pipes(water);
+    assert.deepEqual(runs.map(n=>n.length),[4,2,4]);
+    const [lower,straight,upper]=runs;
+    assert.deepEqual(coords(lower),[[400,750,375],[400,1101.582,375],[400,1200,474.987],[400,1200,1362.5]]);
+    assert.deepEqual(coords(straight),[[400,1200,1362.5],[400,1200,2325]]);
+    assert.deepEqual(coords(upper),[[400,1200,2375],[400,1200,2675.013],[400,1298.418,2775],[400,1620,2775]]);
+    for (const nodes of [hand,lower,upper]) close(splineMinRadius(nodes),96.029);
+    const pump=water.find(o=>o.transform && /Build_PipelinePump/.test(o.typePath));
+    assert.deepEqual(pump.transform.translation,{x:400,y:1200,z:1362.5});
+    assert.equal(water.find(o=>o.instanceName===`${pump.instanceName}.PowerInput`).properties.mWires.values.length,1);
+    const hole=water.find(o=>o.typePath.endsWith('.Build_FoundationPassthrough_Pipe_C'));
+    assert.deepEqual(hole.transform.translation,{x:400,y:1200,z:2350});
+    for (const kind of ['bend','water']) {
+      const record=metadata(`${base}-${kind}`,'sample');
+      assert.equal(record.parameters.testP,true);
+      assert.ok(record.audits.includes('auditSpace'));
+    }
+  });
 });
 
 const csv = `export

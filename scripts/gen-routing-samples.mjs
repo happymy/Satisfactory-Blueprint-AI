@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { parseArgs } from 'node:util';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { assemble, buildMachine, verify, write } from '../src/lib/blueprint.js';
 import { addFloor } from '../src/lib/foundation.js';
@@ -9,15 +10,46 @@ import { collectPorts } from '../src/lib/ports.js';
 import { portId } from '../src/lib/routing-ports.js';
 import { planRoutes, routeSpace, worldNodes } from '../src/lib/layer-assign.js';
 import { auditRoutes, auditSpace } from '../src/lib/cross-audit.js';
-import { v46SplineIssue } from '../src/lib/version-normalize.js';
+import { setV46Spline, v46SplineIssue } from '../src/lib/version-normalize.js';
 import { publish, outputName } from './blueprint-output.mjs';
 
 const schema=JSON.parse(fs.readFileSync('src/data/schema.json','utf8'));
 const game=JSON.parse(fs.readFileSync('src/data/game.json','utf8'));
-const prefix=outputName(process.argv[2] ?? 'routing-sample');
+const {values,positionals}=parseArgs({options:{'test-p':{type:'boolean'}},allowPositionals:true});
+if (positionals.length>1) throw new Error('用法：gen-routing-samples.mjs [前缀] [--test-p]');
+const testP=values['test-p'];
+const prefix=outputName(positionals[0] ?? (testP?'routing-sample-hv-min':'routing-sample'));
+const sampleBend={horizontal:98.418096,vertical:99.987483,tangent:163.835037,minRadius:96};
 let id=0;
 const serial=()=>++id;
 const check=issues=>{ if (issues.length) throw new Error(issues.join('；')); };
+
+function fitTestPBend(actor,stubs=false) {
+  const [a,b,c,d]=worldNodes(actor);
+  const horizontal=a.p.x===d.p.x?'y':'x';
+  const [i,j]=a.leave.z ? ['z',horizontal] : [horizontal,'z'];
+  const sign=k=>Math.sign(d.p[k]-a.p[k]);
+  const tangent=(k,n)=>({x:0,y:0,z:0,[k]:sign(k)*n});
+  const span=k=>k==='z'?sampleBend.vertical:sampleBend.horizontal;
+  b.p[i]=d.p[i]-sign(i)*span(i);
+  c.p[j]=a.p[j]+sign(j)*span(j);
+  b.leave=tangent(i,sampleBend.tangent);
+  c.arrive=tangent(j,sampleBend.tangent);
+  if (stubs) {
+    // 实物两端各保留 100 cm，竖段的重合点合并为一个。
+    a.leave=tangent(i,10);
+    d.arrive=tangent(j,50);
+    b.arrive=tangent(i,260.778534);
+    c.leave=tangent(j,387.500244);
+    const before={p:{...a.p,[i]:a.p[i]+sign(i)*100},arrive:a.leave,leave:b.arrive};
+    const after={p:{...d.p,[j]:d.p[j]-sign(j)*100},arrive:c.leave,leave:d.arrive};
+    setV46Spline(actor,[a,before,b,c,after,d]);
+  } else {
+    a.leave=b.arrive=tangent(i,Math.abs(b.p[i]-a.p[i])/2);
+    c.leave=d.arrive=tangent(j,Math.abs(d.p[j]-c.p[j])/2);
+    setV46Spline(actor,[a,b,c,d]);
+  }
+}
 
 function waterRoute(from,to,h) {
   const hole={x:from.pos.x,y:1200,z:h-50};
@@ -39,9 +71,13 @@ function sample(kind) {
   const machines=[], layout={layers,machines:[]};
   let request,intent;
   if (bend) {
-    const points=[{x:200,y:400,z:200},{x:1200,y:400,z:200},{x:1200,y:400,z:1200}];
-    const result=addPipes(schema,{serial,links:[{item:'water',points}]});
+    const links=[{item:'water',points:[{x:200,y:400,z:200},{x:1200,y:400,z:200},{x:1200,y:400,z:1200}]}];
+    if (testP) links.push({item:'water',points:[{x:900,y:1200,z:175},{x:180,y:1200,z:175},{x:180,y:1200,z:1150}]});
+    // 加对照管不改变后续铁锭、水样的对象编号。
+    let localId=serial();
+    const result=addPipes(schema,{serial:()=>localId++,links});
     check(result.problems);
+    if (testP) fitTestPBend(result.pipes[1].objects[0],true);
     extras.push(...result.pipes);
   } else {
     const recipes=fluid ? [['packager','unpackage-water'],['packager','packaged-water']]
@@ -73,6 +109,10 @@ function sample(kind) {
     check(result.problems);
     extras.push(...result.passthroughs);
     if (fluid) {
+      if (testP) {
+        fitTestPBend(result.pipes[0].objects[0]);
+        fitTestPBend(result.pipes.at(-1).objects[0]);
+      }
       const wires=powerPumps(schema,result.pumps,power.poles.flatMap(e=>e.objects),layers,serial);
       extras.push(...result.pipes,...result.pumps,{objects:wires});
     } else extras.push(...result.belts,...result.lifts);
@@ -83,21 +123,29 @@ function sample(kind) {
   const {objects}=blueprint;
   auditPower(objects,layers);
   if (bend) {
-    const pipe=objects.find(o=>o.properties?.mSplineData);
-    const nodes=worldNodes(pipe);
-    if (v46SplineIssue(pipe) || nodes.length!==4 || splineMinRadius(nodes)<PIPE_MIN_R) throw new Error('弯管回读异常');
+    const pipes=objects.filter(o=>o.properties?.mSplineData);
+    if (pipes.length!==(testP?2:1)) throw new Error('弯管数量异常');
+    const routes=pipes.map(pipe=>{
+      const nodes=worldNodes(pipe), start=nodes[0].p, end=nodes.at(-1).p;
+      const hand=testP && start.y===1200;
+      const radius=splineMinRadius(nodes);
+      if (v46SplineIssue(pipe) || nodes.length!==(hand?6:4) ||
+          (hand ? Math.abs(radius-96.03)>0.01 : radius<PIPE_MIN_R)) throw new Error('弯管回读异常');
+      return {intent:{item:'water',fluid:true},actors:[pipe],points:[start,{...end,z:start.z},end]};
+    });
+    auditSpace(routes,routeSpace(layout,game,objects.filter(o=>o.typePath.includes('/Foundation/'))));
   } else {
     const names=new Set(machines.flatMap(m=>m.objects.map(o=>o.instanceName)));
     const base=objects.filter(o=>names.has(o.instanceName)||/\/Foundation\/|Build_Power/.test(o.typePath));
     const added=objects.filter(o=>!base.includes(o));
-    const {routes}=auditRoutes([request],[intent],base,added);
+    const {routes}=auditRoutes([request],[intent],base,added,testP && fluid ? {sampleBend} : undefined);
     auditSpace(routes,routeSpace(layout,game,base));
   }
   fs.mkdirSync('tmp/gen',{recursive:true});
   fs.writeFileSync(`${path}.sbp`,sbp);
   fs.writeFileSync(`${path}.sbpcfg`,cfg);
-  const audits=['verify','auditPower',...(bend?['v46SplineIssue','splineMinRadius']:['auditRoutes','auditSpace'])];
-  publish(path,{kind:'sample',parameters:{prefix,kind},blueprint,gameVersion:game.version,audits,
+  const audits=['verify','auditPower',...(bend?['v46SplineIssue','splineMinRadius']:['auditRoutes']),'auditSpace'];
+  publish(path,{kind:'sample',parameters:{prefix,kind,testP:fluid?testP:undefined},blueprint,gameVersion:game.version,audits,
     checks:[['check-blueprint',`${path}.sbp`]]});
 }
 
