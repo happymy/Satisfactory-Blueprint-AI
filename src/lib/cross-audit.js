@@ -4,7 +4,7 @@ import { clash, fitsHole, intersects, portBypasses, portContact, portExit, segme
 import { splinePath } from './belt.js';
 import { v46SplineIssue } from './version-normalize.js';
 import { LIFT_RELAY, PASSTHROUGH_PATH, PIPE_HOLE_PATH, PIPE_HOLE_OFFSET, validLiftHeight, yawFacing } from './lift.js';
-import { FLUID_RGB, PIPE_MIN_R, PIPE_RADIUS, splineMinRadius } from './pipe.js';
+import { FLUID_RGB, PIPE_MIN_R, pipeBend, splineMinRadius } from './pipe.js';
 
 const endpoint = (intent, side) => side === 'from' ? intent.fromPort : intent.toPort;
 const near = (a,b) => Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z) <= 5;
@@ -63,7 +63,7 @@ function checkHoles(intent,actors,byName,unused) {
   return holes;
 }
 
-function checkGeometry({intent,from,to,want},actors,holes,sampleBend) {
+function checkGeometry({intent,from,to,want},actors,holes) {
   const {points,item,fluid}=intent;
   const fail = reason=>{ throw new Error(`${item}：${reason}`); };
   if (!points?.length || !near(points[0],from.pos) || !near(points.at(-1),to.pos)) fail('样条端点错位');
@@ -105,7 +105,7 @@ function checkGeometry({intent,from,to,want},actors,holes,sampleBend) {
     if (fluid) {
       const rgb=o.properties.mCustomizationData?.value.properties.OverrideColorData?.value.properties.PrimaryColor?.value;
       if (FLUID_RGB[item]?.some((v,i)=>!(Math.abs(rgb?.['rgb'[i]]-v)<0.001))) fail('管道物料染色不符');
-      if (splineMinRadius(nodes)<(sampleBend?.minRadius ?? PIPE_MIN_R)) fail('管道半径不足');
+      if (splineMinRadius(nodes)<PIPE_MIN_R) fail('管道半径不足');
     }
     for (const n of nodes) {
       if (!axial(n.leave) || !aligned(n.arrive,n.leave) || (!fluid && Math.abs(n.leave.z)>0.01)) fail('样条切线不连续或非正交');
@@ -114,19 +114,19 @@ function checkGeometry({intent,from,to,want},actors,holes,sampleBend) {
       const a=nodes[i-1], b=nodes[i], d=delta(a.p,b.p);
       if (aligned(a.leave,b.arrive)) {
         if (!aligned(d,a.leave) || Math.max(length(a.leave),length(b.arrive))>1.501*length(d)) fail('直段切线异常');
-      } else if (fluid && sampleBend) {
-        const {horizontal,vertical,tangent}=sampleBend;
-        if (Math.abs(Math.hypot(d.x,d.y)-horizontal)>0.01 || Math.abs(Math.abs(d.z)-vertical)>0.01)
+      } else if (fluid) {
+        const {before,after,tangent}=pipeBend(a.leave);
+        const axis=['x','y','z'].find(k=>Math.abs(a.leave[k])>0.99999*length(a.leave));
+        const turn={...a.p,[axis]:b.p[axis]};
+        if (Math.abs(length(delta(a.p,turn))-before)>0.01 || Math.abs(length(delta(turn,b.p))-after)>0.01)
           fail('实测弯头跨度异常');
-        const turn=Math.abs(a.leave.z)>0.01 ? {...a.p,z:b.p.z} : {...b.p,z:a.p.z};
         if (!aligned(delta(a.p,turn),a.leave) || !aligned(delta(turn,b.p),b.arrive) ||
             Math.abs(length(a.leave)-tangent)>0.01 || Math.abs(length(b.arrive)-tangent)>0.01) fail('实测弯头切线异常');
         corners.push(turn);
       } else {
         const r=length(d)/Math.SQRT2, k=r/length(a.leave);
         const turn={x:a.p.x+k*a.leave.x,y:a.p.y+k*a.leave.y,z:a.p.z+k*a.leave.z};
-        if (!aligned(delta(turn,b.p),b.arrive) || Math.abs(length(delta(turn,b.p))-r)>0.1 ||
-            (fluid && Math.abs(r-PIPE_RADIUS)>0.1)) fail('弯头切线或半径异常');
+        if (!aligned(delta(turn,b.p),b.arrive) || Math.abs(length(delta(turn,b.p))-r)>0.1) fail('弯头切线或半径异常');
         corners.push(turn);
       }
     }
@@ -179,7 +179,7 @@ export function auditProduct(requests, intents, wired, finished) {
   return auditRoutes(requests,intents,finished.filter(o=>base.has(o.instanceName)),finished.filter(o=>!base.has(o.instanceName)));
 }
 
-export function auditRoutes(requests, intents, objects, added, {sampleBend}={}) {
+export function auditRoutes(requests, intents, objects, added) {
   if (intents.length !== requests.length) throw new Error(`链路数量缺失：${intents.length}/${requests.length}`);
   const all = [...objects, ...added];
   const byName = new Map(all.map(o => [o.instanceName,o]));
@@ -223,7 +223,7 @@ export function auditRoutes(requests, intents, objects, added, {sampleBend}={}) 
     }
     if (!actors.length || current!==intent.toPort) throw new Error(`实际链路断开或方向不符：${intent.item}`);
     const holes=checkHoles(intent,actors,byName,unused);
-    const points=checkGeometry(route,actors,holes,sampleBend);
+    const points=checkGeometry(route,actors,holes);
     routes.push({...route,actors,points,holes});
   }
   if (unused.size) throw new Error(`清单外物流：${unused.values().next().value.instanceName}`);

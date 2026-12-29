@@ -321,7 +321,7 @@ const unit3 = (a, b) => {
  */
 const ARC_HANDLE = 1.65; // = 3 × 0.55
 
-export function splinePath(points, { radius = 300, fixedRadius = false } = {}) {
+export function splinePath(points, { radius = 300, fixedRadius = false, bend } = {}) {
   const n = points.length;
   const dirs = [];
   for (let i = 0; i < n - 1; i++) dirs.push(unit3(points[i], points[i + 1]));
@@ -372,10 +372,13 @@ export function splinePath(points, { radius = 300, fixedRadius = false } = {}) {
     }
     // 切点必须落在**各自那段的三维直线**上（z 也跟着退），
     // 否则把整段的爬升压到退后的那一小截里，坡度直接爆表（实测 326 根带子报"太陡"）。
-    const a = { x: points[i].x - uIn.x * r, y: points[i].y - uIn.y * r, z: points[i].z - uIn.z * r };
-    const b = { x: points[i].x + uOut.x * r, y: points[i].y + uOut.y * r, z: points[i].z + uOut.z * r };
-    nodes.push({ p: a, arrive: scale(uIn, dist(nodes.at(-1).p, a) / 2), leave: scale(uIn, r * ARC_HANDLE) });
-    nodes.push({ p: b, arrive: scale(uOut, ARC_HANDLE * r), leave: scale(uOut, dist(b, points[i + 1]) / 2) });
+    const {before,after,tangent} = bend ? bend(uIn) : {before:r,after:r,tangent:r*ARC_HANDLE};
+    const a = { x: points[i].x - uIn.x * before, y: points[i].y - uIn.y * before, z: points[i].z - uIn.z * before };
+    const b = { x: points[i].x + uOut.x * after, y: points[i].y + uOut.y * after, z: points[i].z + uOut.z * after };
+    const arrive = scale(uIn, dist(nodes.at(-1).p, a) / 2);
+    if (bend) nodes.at(-1).leave = arrive;
+    nodes.push({ p: a, arrive, leave: scale(uIn, tangent) });
+    nodes.push({ p: b, arrive: scale(uOut, tangent), leave: scale(uOut, dist(b, points[i + 1]) / 2) });
   }
   const last = n - 1;
   if (last >= 1) {

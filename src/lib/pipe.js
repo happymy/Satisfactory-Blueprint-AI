@@ -27,9 +27,14 @@ const SAMPLE = (() => {
   return s;
 })();
 const MAX_PIPE = 5000;
-// 1.65 倍切线的 Hermite 圆角最小曲率半径约为标称值的 98.84%。
-export const PIPE_RADIUS = 300;
-export const PIPE_MIN_R = 280;
+// test-p 仅取玩家手建的 7 点管第 2→3 点。规划按较长一侧向上取整留位。
+const horizontal=98.418096, vertical=99.987483, tangent=163.835037;
+export const PIPE_RADIUS = Math.ceil(Math.max(horizontal,vertical));
+export const PIPE_MIN_R = 96;
+export function pipeBend(incoming) {
+  return Math.abs(incoming.z)>0.01 ? {before:vertical,after:horizontal,tangent}
+    : {before:horizontal,after:vertical,tangent};
+}
 export const PIPE_LEAD = PIPE_RADIUS+60;
 export const PIPE_BRIDGE = PIPE_RADIUS+PIPE_LEAD;
 export const PUMP_RISE = 2*PIPE_LEAD;
@@ -134,7 +139,7 @@ export function pipePath(points) {
     if (dist(pts[i-1],pts[i]) < [60,PIPE_LEAD,PIPE_BRIDGE][bends] - 0.01)
       throw new Error(`第 ${i} 段不足以容纳半径 ${PIPE_RADIUS} cm 的弯管`);
   }
-  return splinePath(pts, { radius:PIPE_RADIUS, fixedRadius:true });
+  return splinePath(pts, { radius:PIPE_RADIUS, fixedRadius:true, bend:pipeBend });
 }
 
 export function addPipes(schema, { links, serial }) {

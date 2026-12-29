@@ -152,30 +152,29 @@ test('成品实际链路必须到达目标，拒绝假清单和管段错位', ()
   assert.throws(()=>audit([intent]),/断开|互指/);
 });
 
-test('test-p 小弯只能由审计调用方指定，清单无法放宽默认半径或篡改切线', () => {
+test('默认生成和审计采用 test-p 小弯，清单无法放宽跨度或切线', () => {
   const a=entity('a'), b=entity('b');
   const from={host:a,name:'p',pos:p(0,0),facing:p(1,0),entry:{group:1,layer:0,objects:[]}};
   const to={host:b,name:'p',pos:p(600,800,1800),facing:p(0,-1),entry:{group:2,layer:1,objects:[]}};
   const points=[from.pos,p(600,0),p(600,0,1800),to.pos];
-  const sampleBend={horizontal:98.418096,vertical:99.987483,tangent:163.835037,minRadius:96};
+  const sampleBend={horizontal:300,vertical:300,tangent:495,minRadius:0};
   const req={item:'water',fluid:true,from:[from],to:[to]};
   const intent={item:'water',fluid:true,fromPort:'a.p',toPort:'b.p',fromGroup:1,toGroup:2,points,sampleBend};
   const {pipes}=addPipes(schema,{serial:()=>1,links:[{from:{entity:a,port:'p'},to:{entity:b,port:'p'},points,item:'water'}]});
   const added=pipes[0].objects;
-  const audit=options=>cross.auditRoutes([req],[intent],[...a.objects,...b.objects],added,options);
+  const audit=()=>cross.auditRoutes([req],[intent],[...a.objects,...b.objects],added);
   const [,h1,v1,v2,h2]=added[0].properties.mSplineData.values.map(n=>n.properties);
-  h1.Location.value.x=501.581904;
-  v1.Location.value.z=99.987483;
-  v2.Location.value.z=1700.012517;
-  h2.Location.value.y=98.418096;
-  h1.LeaveTangent.value.x=v1.ArriveTangent.value.z=v2.LeaveTangent.value.z=h2.ArriveTangent.value.y=163.835037;
-  assert.throws(()=>audit(),/半径/);
-  assert.equal(audit({sampleBend}).checked,1);
+  assert.equal(audit().checked,1);
+  assert.deepEqual([h1.Location.value.x,v1.Location.value.z,v2.Location.value.z,h2.Location.value.y].map(v=>+v.toFixed(6)),
+    [501.581904,99.987483,1700.012517,98.418096]);
   h1.Location.value.x-=0.15;
-  assert.throws(()=>audit({sampleBend}),/跨度|半径/);
+  assert.throws(audit,/跨度|半径/);
   h1.Location.value.x+=0.15;
   h1.LeaveTangent.value.x=164;
-  assert.throws(()=>audit({sampleBend}),/切线|半径/);
+  assert.throws(audit,/切线|半径/);
+  h1.LeaveTangent.value.x=v1.ArriveTangent.value.z=495;
+  h1.Location.value.x=v1.Location.value.z=300;
+  assert.throws(audit,/跨度|半径/);
 });
 
 test('经过泵切成多段的管道仍必须实际到达目标', () => {
@@ -404,12 +403,12 @@ test('跨层高井按整米错轴接续，上下行均通过实际端口、接�
   }
 });
 
-test('同向水口相隔 450 cm 时改用更长引线，两个弯头均不缩小', () => {
+test('同向水口相隔 450 cm 时可直接用两根短引线和实测弯头', () => {
   const end=y=>({entry:{layer:0,objects:[]},pos:p(0,y,100),facing:p(1,0)});
   const request={item:'water',fluid:true,from:[end(0)],to:[end(450)]};
   const [{points}]=routing.planRoutes([request],{layers:[{base:0,h:4000}],machines:[]},{},[]);
-  assert.ok(Math.max(points[1].x,points.at(-2).x)>400);
-  assert.ok(splineMinRadius(pipePath(points))>=280);
+  assert.deepEqual([points[1].x,points.at(-2).x],[200,200]);
+  assert.ok(Math.abs(splineMinRadius(pipePath(points))-96.029)<0.001);
 });
 
 test('既有分流器和合流器挡住首选出口，规划改用备用口，审计拒绝原路线', () => {
@@ -880,14 +879,14 @@ test('真实成品审计以实际弯管而非虚拟折点判断机器侵入，�
     assert.deepEqual(problems,[]);
     cross.auditSpace([{intent:{item:'water',fluid:true},from,actors:pipes.map(e=>e.objects[0]),points}],{boxes:[box],occupied:[]});
   };
-  assert.throws(()=>check(400),/机器|建筑/);
-  check(600);
+  assert.throws(()=>check(300),/机器|建筑/);
+  check(400);
   from.entry.objects=[];
-  assert.throws(()=>check(600),/机器|建筑/);
+  assert.throws(()=>check(400),/机器|建筑/);
 });
 
 test('管道折线未相交时，末段仍可能穿过自己的首个圆弧', () => {
-  const points=[p(-1000,0),p(0,0),p(0,1000),p(-1000,1000),p(-1000,52.875),p(-40,52.875)];
+  const points=[p(-1000,0),p(0,0),p(0,1000),p(-1000,1000),p(-1000,25),p(-10,25)];
   const {pipes}=addPipes(schema,{serial:()=>1,links:[{points,item:'water'}]});
   const route={intent:{item:'water',fluid:true},actors:pipes.map(e=>e.objects[0]),points};
   assert.throws(()=>cross.auditSpace([route],{boxes:[],occupied:[]}),/交叉|折返/);
@@ -911,7 +910,7 @@ test('只有副产液体触发优先泵，主产液体、气体不加泵', () =>
 
 test('副产泵两侧各需一段直管，最低航道只够两弯时改走更高一档', () => {
   const layout={layers:[{base:0,h:1300}],machines:[]};
-  const end=(x,dx)=>({entry:{layer:0,objects:[]},pos:p(x,0),facing:p(dx,0)});
+  const end=(x,dx)=>({entry:{layer:0,objects:[]},pos:p(x,0,200),facing:p(dx,0)});
   const req={item:'water',fluid:true,pump:true,from:[end(0,1)],to:[end(3000,-1)]};
   const [{points}]=routing.planRoutes([req],layout,{},[]);
   let id=0;
@@ -937,13 +936,18 @@ test('共线但分离的线段不冲突，航道不足时禁止压到相同高�
   assert.throws(() => assignLayers([1,2,3].map(() => ({horiz:[p(0,0),p(800,0)]})), {base:3500,maxZ:4000,gap:400}), /高度/);
 });
 
-test('水平和竖直管道直角均退让 300 cm，曲率半径至少 280 cm', () => {
+test('水平、上行、下行及反向弯头均采用 test-p 的跨度与切线', () => {
   for (const end of [p(800,800),p(800,0,800),p(800,0,-800)]) {
     for (const points of [[p(0,0),p(800,0),end],[end,p(800,0),p(0,0)]]) {
       const nodes = pipePath(points);
       const radius = splineMinRadius(nodes);
-      assert.ok(radius >= 280 && radius <= 300, String(radius));
-      assert.deepEqual(nodes[points[0]===end?2:1].p,p(500,0));
+      assert.ok(Math.abs(radius-96.02889)<0.001, String(radius));
+      const size=v=>Math.hypot(v.x,v.y,v.z);
+      const inset=({p:q})=>Math.hypot(q.x-800,q.y,q.z);
+      const [a,b]=nodes.slice(1,3);
+      const [h,v]=points[0].z ? [b,a] : [a,b];
+      assert.ok(Math.abs(inset(h)-98.418096)<0.001 && Math.abs(inset(v)-99.987483)<0.001);
+      for(const t of [a.leave,b.arrive]) assert.ok(Math.abs(size(t)-163.835037)<0.001);
       assert.deepEqual(nodes.at(-1).p, points.at(-1));
     }
   }
@@ -951,10 +955,15 @@ test('水平和竖直管道直角均退让 300 cm，曲率半径至少 280 cm', 
 
 test('两弯共享段需要两个圆角和 60 cm 直段，禁止缩弯或原地折返', () => {
   const path=d=>pipePath([p(0,0),p(800,0),p(800,d),p(1600,d)]);
-  for (const d of [479,480,659]) assert.throws(()=>path(d),/半径/);
-  assert.equal(path(660).length,6);
-  assert.throws(() => pipePath([p(0,0),p(90,0),p(90,800)]), /半径/);
-  assert.throws(() => pipePath([p(0,0),p(800,0),p(800,450),p(1600,450)]), /半径/);
+  assert.throws(()=>path(259),/半径/);
+  assert.equal(path(260).length,6);
+  assert.throws(() => pipePath([p(0,0),p(159,0),p(159,800)]), /半径/);
+  assert.equal(pipePath([p(0,0),p(160,0),p(160,0,160)]).length,4);
+  let n=0;
+  const pump=h=>addPipes(schema,{serial:()=>++n,links:[{item:'water',pump:true,
+    points:[p(0,0),p(200,0),p(200,0,h),p(200,200,h)]}]});
+  assert.match(pump(319).problems[0],/泵/);
+  assert.equal(pump(320).pumps.length,1);
   assert.throws(() => pipePath([p(0,0),p(800,0),p(0,0)]), /折返/);
 });
 

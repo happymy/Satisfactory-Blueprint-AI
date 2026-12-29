@@ -72,7 +72,7 @@ test('三张游戏验证小样回读：水平转竖直、两层铁锭中继与�
     assert.equal(bend.length,1);
     const elbow=worldNodes(bend[0]);
     assert.deepEqual(elbow.map(n=>n.p),[
-      {x:200,y:400,z:200},{x:900,y:400,z:200},{x:1200,y:400,z:500},{x:1200,y:400,z:1200},
+      {x:200,y:400,z:200},{x:1101.581904,y:400,z:200},{x:1200,y:400,z:299.987483},{x:1200,y:400,z:1200},
     ]);
     assert.ok(elbow[0].leave.x>0 && elbow.at(-1).arrive.z>0);
     const solid=load('solid'),water=load('water');
@@ -91,7 +91,10 @@ test('三张游戏验证小样回读：水平转竖直、两层铁锭中继与�
         assert.equal(actor.properties.mSnappedPassthroughs.values[Number(port.instanceName.at(-1))].pathName,hole.instanceName);
       }
     }
-    for (const pipe of [...bend,...water.filter(o=>o.properties?.mSplineData)]) assert.ok(splineMinRadius(worldNodes(pipe))>=280);
+    for (const pipe of [...bend,...water.filter(o=>o.properties?.mSplineData)]) {
+      const path=worldNodes(pipe);
+      if (path.length>2) assert.ok(Math.abs(splineMinRadius(path)-96.029)<0.001);
+    }
     const pumps=water.filter(o=>o.transform&&/Build_PipelinePump/.test(o.typePath));
     assert.equal(pumps.length,1);
     const hole=water.find(o=>o.typePath.endsWith('.Build_FoundationPassthrough_Pipe_C')).transform.translation;
@@ -119,6 +122,14 @@ test('test-p 并排保留原管并复现实测上弯，跨层水管只换两个�
     assert.deepEqual(pair.map(n=>n.length),[4,6]);
     const [control,hand]=pair;
     const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<0.001,`${actual} ≠ ${expected}`);
+    const read=ext=>new Uint8Array(fs.readFileSync(`blueprints/satble test2/test-p.${ext}`)).buffer;
+    const sample=Parser.ParseBlueprintFiles('test-p',read('sbp'),read('sbpcfg'),{throwErrors:true});
+    const [manual]=pipes(sample.objects).filter(nodes=>nodes.length===7);
+    const [, ,a,b]=manual;
+    close(hand[2].p.x-hand[3].p.x,a.p.x-b.p.x);
+    close(hand[3].p.z-hand[2].p.z,b.p.z-a.p.z);
+    close(hand[2].leave.x,a.leave.x);
+    close(hand[3].arrive.z,b.arrive.z);
     const coords=nodes=>nodes.map(({p})=>[p.x,p.y,p.z].map(v=>+v.toFixed(3)));
     assert.deepEqual(coords(control),[[200,400,200],[900,400,200],[1200,400,500],[1200,400,1200]]);
     close(splineMinRadius(control),296.523);
