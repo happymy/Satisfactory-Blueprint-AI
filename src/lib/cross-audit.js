@@ -1,20 +1,69 @@
 import { connectionIssues, rotQ } from './ports.js';
 import { portId } from './routing-ports.js';
-import { clash, intersects, portBypasses, portContact, portExit, segment, transportSpans, worldNodes, worldPoint } from './layer-assign.js';
+import { clash, fitsHole, intersects, portBypasses, portContact, portExit, segment, transportSpans, worldNodes, worldPoint } from './layer-assign.js';
 import { splinePath } from './belt.js';
 import { v46SplineIssue } from './version-normalize.js';
-import { validLiftHeight } from './lift.js';
+import { LIFT_RELAY, PASSTHROUGH_PATH, PIPE_HOLE_PATH, PIPE_HOLE_OFFSET, validLiftHeight, yawFacing } from './lift.js';
 import { FLUID_RGB, PIPE_MIN_R, PIPE_RADIUS, splineMinRadius } from './pipe.js';
 
 const endpoint = (intent, side) => side === 'from' ? intent.fromPort : intent.toPort;
 const near = (a,b) => Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z) <= 5;
 const X = {x:1,y:0,z:0};
+const Z = {x:0,y:0,z:1};
 const delta = (a,b) => ({x:b.x-a.x,y:b.y-a.y,z:b.z-a.z});
 const length = v => Math.hypot(v.x,v.y,v.z??0);
 const aligned = (a,b) => (a.x*b.x+a.y*b.y+(a.z??0)*(b.z??0)) > 0.99999*length(a)*length(b);
 const axial = v => Math.max(Math.abs(v.x),Math.abs(v.y),Math.abs(v.z)) > 0.99999*length(v);
 
-function checkGeometry({intent,from,to,want},actors) {
+function checkHoles(intent,actors,byName,unused) {
+  const holes=[];
+  const {fluid}=intent;
+  const fail=()=>{throw new Error(`${intent.item}：穿孔槽、位置或双向引用异常`);};
+  for (const [i,a] of actors.entries()) {
+    const slots=a.properties.mSnappedPassthroughs?.values;
+    if (!slots && !a.properties.mSnappedPassthroughs) continue;
+    if (!Array.isArray(slots) || slots.length!==2) fail();
+    for (const [j,s] of slots.entries()) {
+      if (s?.pathName==='' && s.levelName==='') continue;
+      const peer=actors[i+(j?1:-1)];
+      if (!s?.pathName || s.levelName!=='Persistent_Level' || peer?.properties.mSnappedPassthroughs?.values?.[1-j]?.pathName!==s.pathName) fail();
+      if (!j) continue;
+      const hole=byName.get(s.pathName), spec=intent.passthroughs?.[holes.length];
+      if (!unused.delete(hole) || hole.typePath!==(fluid?PIPE_HOLE_PATH:PASSTHROUGH_PATH) || !spec?.position ||
+          hole.properties.mSnappedBuildingThickness?.value!==100 || ![0,90,180,270].includes(spec.yaw) ||
+          !aligned(rotQ(hole.transform.rotation,X),yawFacing(spec.yaw)) || !aligned(rotQ(hole.transform.rotation,Z),Z)) fail();
+      const position=hole.transform.translation;
+      if (spec.floorZ!==position.z || !(length(delta(position,spec.position))<0.1)) fail();
+      let ascending;
+      if (fluid) {
+        if (v46SplineIssue(a,true) || v46SplineIssue(peer,true)) fail();
+        const end=worldNodes(a).at(-1), start=worldNodes(peer)[0];
+        const sign=Math.sign(end.arrive.z);
+        const side=d=>({...position,z:position.z+d*PIPE_HOLE_OFFSET});
+        if (!sign || !aligned(end.arrive,{x:0,y:0,z:sign}) || !aligned(start.leave,end.arrive) ||
+            length(delta(end.p,side(-sign)))>0.1 || length(delta(start.p,side(sign)))>0.1) fail();
+        ascending=sign>0;
+      } else {
+        const dz=o=>o.properties.mTopTransform?.value.properties.Translation.value.z;
+        if (!(dz(a)*dz(peer)>0) || length(delta(position,worldPoint(a.transform,{x:0,y:0,z:dz(a)})))>0.1 ||
+            length(delta(position,peer.transform.translation))>0.1) fail();
+        ascending=dz(a)>0;
+      }
+      const prefix=fluid?'PipelineConnection':'ConveyorAny';
+      const refs=[`${a.instanceName}.${prefix}1`,`${peer.instanceName}.${prefix}0`];
+      if (!ascending) refs.reverse();
+      for (const [k,key] of ['mBottomSnappedConnection','mTopSnappedConnection'].entries()) {
+        const ref=hole.properties[key]?.value;
+        if (ref?.pathName!==refs[k] || ref.levelName!=='Persistent_Level') fail();
+      }
+      holes.push({position,before:a.instanceName,after:peer.instanceName});
+    }
+  }
+  if (holes.length!==(intent.passthroughs?.length??0)) fail();
+  return holes;
+}
+
+function checkGeometry({intent,from,to,want},actors,holes) {
   const {points,item,fluid}=intent;
   const fail = reason=>{ throw new Error(`${item}：${reason}`); };
   if (!points?.length || !near(points[0],from.pos) || !near(points.at(-1),to.pos)) fail('样条端点错位');
@@ -24,14 +73,16 @@ function checkGeometry({intent,from,to,want},actors) {
     const t=o.transform;
     if (/ConveyorLift/.test(o.typePath)) {
       const top=o.properties.mTopTransform.value.properties;
-      if (!validLiftHeight(top.Translation.value.z)) fail(`升降机高度异常：${top.Translation.value.z} cm`);
+      const slots=o.properties.mSnappedPassthroughs?.values;
+      if (!validLiftHeight(top.Translation.value.z,slots?.filter(s=>s.pathName).length)) fail(`升降机高度异常：${top.Translation.value.z} cm`);
       const out=worldPoint(t,top.Translation.value);
       const mouth=rotQ(t.rotation,X);
       if (!near(cursor,t.translation) || Math.hypot(out.x-cursor.x,out.y-cursor.y)>0.1 || Math.abs(out.z-cursor.z)<1)
         fail('升降机接缝错位');
       if (!aligned(direction,{x:-mouth.x,y:-mouth.y,z:-mouth.z}) || o.properties.mIsReversed?.value) fail('升降机入口朝向异常');
       direction=rotQ(t.rotation,rotQ(top.Rotation?.value,X));
-      corners.push(t.translation,out);
+      if (!slots?.[0].pathName) corners.push(t.translation);
+      corners.push(out);
       cursor=out;
       continue;
     }
@@ -41,9 +92,14 @@ function checkGeometry({intent,from,to,want},actors) {
       pumps++;
       continue;
     }
-    const issue=v46SplineIssue(o);
+    const issue=v46SplineIssue(o,true);
     if (issue) fail(`${issue}：${o.instanceName}`);
     const nodes=worldNodes(o);
+    const hole=holes.find(h=>h.after===o.instanceName);
+    if (hole) {
+      corners.push(hole.position);
+      cursor=nodes[0].p;
+    }
     if (nodes.length<2 || !near(cursor,nodes[0].p)) fail('样条端点或接缝错位');
     if (!aligned(direction,nodes[0].leave)) fail('接缝切线或端口朝向不符');
     if (fluid) {
@@ -72,6 +128,21 @@ function checkGeometry({intent,from,to,want},actors) {
   if (!near(cursor,to.pos)) fail('样条端点错位');
   if (!aligned(direction,{x:-to.facing.x,y:-to.facing.y,z:0})) fail('目标口朝向不符');
   if (pumps!==Number(!!want.pump)) fail('副产泵数量不符');
+  if (!fluid && from.entry.layer!==to.entry.layer) {
+    const shaft=actors.filter(o=>/Build_ConveyorLift/.test(o.typePath)).slice(1,-1);
+    for (let i=1;i<shaft.length;i++) {
+      const prev=shaft[i-1], next=shaft[i];
+      if (prev.properties.mSnappedPassthroughs?.values[1].pathName) continue;
+      const a=worldPoint(prev.transform,prev.properties.mTopTransform.value.properties.Translation.value);
+      const b=next.transform.translation;
+      const j=actors.indexOf(prev)+1, belt=actors[j];
+      if (actors[j+1]!==next || belt.properties.mSplineData?.values.length!==2) fail('跨层中继必须为单根直带');
+      const [start,end]=worldNodes(belt);
+      if (length(delta(start.p,a))>0.1 || length(delta(end.p,b))>0.1 || Math.abs(a.z-b.z)>0.1 ||
+          Math.min(Math.abs(b.x-a.x),Math.abs(b.y-a.y))>0.1 || Math.abs(length(delta(a,b))-LIFT_RELAY)>0.1)
+        fail(`跨层中继必须水平错轴 ${LIFT_RELAY} cm`);
+    }
+  }
   corners.push(cursor);
   if (points.length!==corners.length || points.some((v,i)=>!near(v,corners[i]))) fail('实际路径与清单不符');
   return corners;
@@ -143,8 +214,9 @@ export function auditRoutes(requests, intents, objects, added) {
       current=next(`${actor.instanceName}.${prefix}1`);
     }
     if (!actors.length || current!==intent.toPort) throw new Error(`实际链路断开或方向不符：${intent.item}`);
-    const points=checkGeometry(route,actors);
-    routes.push({...route,actors,points});
+    const holes=checkHoles(intent,actors,byName,unused);
+    const points=checkGeometry(route,actors,holes);
+    routes.push({...route,actors,points,holes});
   }
   if (unused.size) throw new Error(`清单外物流：${unused.values().next().value.instanceName}`);
   return {checked:intents.length,routes};
@@ -162,9 +234,18 @@ function terminalBox(port,actor,space,reverse) {
 
 export function auditSpace(routes,space) {
   const previous=[];
-  for (const {intent,from,to,actors,points} of routes) {
+  for (const {intent,from,to,actors,points,holes=[]} of routes) {
     const fail=reason=>{throw new Error(`${intent.item}：${reason}`);};
+    for (const h of holes) if (!fitsHole(space,h.position,intent.fluid)) fail('穿孔未对准可用地基');
     const legs=points.slice(1).map((p,i)=>segment(points[i],p));
+    // 首尾竖轴的高端是主干航道；端口引线和井内中继不占航道层。
+    const axes=legs.filter(s=>s.maxZ-s.minZ>0.1);
+    if (space.lanes?.length && from && to && axes.length>=2) {
+      for (const [port,axis] of [[from,axes[0]],[to,axes.at(-1)]]) {
+        if (!space.lanes[port.entry.layer]?.some(z=>Math.abs(z-axis.maxZ)<0.1))
+          fail(`第 ${port.entry.layer} 层主干高度 ${axis.maxZ} cm 不在合法航道上`);
+      }
+    }
     for (let i=2;i<legs.length;i++) for (let j=0;j<i-1;j++) {
       if (intersects(legs[i],legs[j],0.01)) fail('路径折返或自身交叉');
     }
@@ -182,6 +263,10 @@ export function auditSpace(routes,space) {
         if (i===pieces.length-1 && to) ends.push(to);
       }
       const box=space.boxes.find(b=>intersects(s,b,50) && !ends.some(p=>portExit(p,b)) &&
+        !(b.tiles && holes.some(h=>(h.before===s.actor || h.after===s.actor) &&
+          b===space.floors.get(h.position.z) && s.minZ<s.maxZ &&
+          Math.max(Math.abs(s.minX-h.position.x),Math.abs(s.maxX-h.position.x),
+            Math.abs(s.minY-h.position.y),Math.abs(s.maxY-h.position.y))<0.1)) &&
         !(s.actor===first.instanceName && b===startBox) && !(s.actor===last.instanceName && b===endBox));
       if (box) fail(`侵入${box.instance ? '机器 '+box.instance : '楼板'}：${s.actor}`);
       const old=space.occupied.find(b=>clash(s,b) && !ends.some(p=>portContact(p,b,space)));

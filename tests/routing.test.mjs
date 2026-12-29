@@ -401,6 +401,24 @@ test('既有分流器和合流器挡住首选出口，规划改用备用口，�
   }
 });
 
+test('清单和实物同时改写仍拦截非法中继长度和绕行，普通航道不受限', () => {
+  const game=JSON.parse(fs.readFileSync('src/data/game.json','utf8'));
+  for (const [d,detour] of [[600,false],[100,false],[1000,false],[600,true]]) {
+    const end=(name,x,layer,dx)=>({host:entity(name),name:'p',entry:{group:layer,layer,objects:[]},pos:p(x,0,layer*6400),facing:p(dx,0)});
+    const a=end('a',0,0,1),b=end('b',4000,1,-1);
+    const points=[a.pos,p(400,0),p(400,0,800),p(1400,0,800),p(1400,0,4000),p(1400+d,0,4000),
+      p(1400+d,0,7200),p(3600,0,7200),p(3600,0,6400),b.pos];
+    if (detour) points.splice(5,0,p(1400,400,4000),p(2000,400,4000));
+    const request={item:'iron',fluid:false,from:[a],to:[b]};
+    const intent={item:'iron',fluid:false,fromPort:'a.p',toPort:'b.p',fromGroup:0,toGroup:1,points};
+    let id=0;
+    const {belts,lifts}=addBelts(schema,game,{serial:()=>++id,links:[{from:{entity:a.host,port:'p'},to:{entity:b.host,port:'p'},points,flow:1200}]});
+    const audit=()=>cross.auditRoutes([request],[intent],[...a.host.objects,...b.host.objects],[...belts,...lifts].flatMap(e=>e.objects));
+    if (d===600 && !detour) assert.equal(audit().checked,1);
+    else assert.throws(audit,/中继/);
+  }
+});
+
 test('v46 点数和声明字节未变时仍拒绝缺失或不可写的样条属性', () => {
   const {pipes}=addPipes(schema,{serial:()=>1,links:[{points:[p(0,0),p(800,0)],item:'water'}]});
   for (const key of ['ArriveTangent','LeaveTangent','Location']) {
@@ -414,6 +432,39 @@ test('v46 点数和声明字节未变时仍拒绝缺失或不可写的样条属�
     fields[key]={...saved,type:'FloatProperty'};
     assert.match(v46SplineIssue(actor)??'',/样条/);
   }
+});
+
+test('穿板审计只放行实物双向登记且对准真实砖的升降机，不能靠清单豁免', () => {
+  const game=JSON.parse(fs.readFileSync('src/data/game.json','utf8'));
+  const end=(name,x,z,layer,dx)=>({host:entity(name),name:'p',entry:{layer,group:layer,objects:[]},pos:p(x,0,z),facing:p(dx,0)});
+  const a=end('a',0,1000,0,1),b=end('b',2400,5000,1,-1),position=p(1200,0,2950);
+  const request={item:'iron',fluid:false,from:[a],to:[b]};
+  const points=[a.pos,p(1200,0,1000),position,p(1200,0,5000),b.pos];
+  const intent={item:'iron',fluid:false,fromPort:'a.p',toPort:'b.p',fromGroup:0,toGroup:1,points,passthroughs:[{position,floorZ:2950,yaw:0}]};
+  const slab={typePath:'Build_Foundation_8x1_01_C',transform:{translation:position}};
+  const space=routing.routeSpace({layers:[],machines:[]},{},[slab]);
+  let id=0;
+  const belt=(start,stop)=>addBelts(schema,game,{serial:()=>++id,links:[{points:[start,stop],flow:1200}]}).belts[0];
+  const lo=buildLift(schema,{level:6,serial:3,bottom:points[1],top:position,snaps:1,yaw:180,topYaw:0});
+  const hi=buildLift(schema,{level:6,serial:4,bottom:position,top:points[3],snaps:1,yaw:180,topYaw:0});
+  const hole=lifts.attachPassthrough(schema,{position,serial:5,ascending:true,before:lo,after:hi});
+  const first=belt(points[0],points[1]),last=belt(points[3],points[4]);
+  const chain=[a.host,first,lo,hi,last,b.host];
+  for (let i=1;i<chain.length;i++) connect(schema,chain[i-1],i===1?'p':'ConveyorAny1',chain[i],i===5?'p':'ConveyorAny0');
+  const audit=(holes=[hole])=>cross.auditRoutes([request],[intent],[...a.host.objects,...b.host.objects],
+    [...chain.slice(1,-1),...holes].flatMap(e=>e.objects)).routes;
+  assert.equal(cross.auditSpace(audit(),space),1);
+  assert.throws(()=>audit([]),/穿孔/);
+  assert.throws(()=>cross.auditSpace(audit(),routing.routeSpace({layers:[],machines:[]},{},[])),/穿孔/);
+  const transform=hole.objects[0].transform, upright=transform.rotation;
+  transform.rotation={x:Math.SQRT1_2,y:0,z:0,w:Math.SQRT1_2};
+  assert.throws(()=>audit(),/穿孔/);
+  transform.rotation=upright;
+  hole.objects[0].transform.translation.x+=100;
+  assert.throws(()=>audit(),/穿孔/);
+  hole.objects[0].transform.translation.x-=100;
+  hole.objects[0].properties.mTopSnappedConnection.value.pathName='missing';
+  assert.throws(()=>audit(),/穿孔/);
 });
 
 test('跨两层走外围竖井；中间层更宽也不能穿板，反向下行同样有效', () => {
@@ -588,6 +639,24 @@ test('散热器两端均被错开的带子阻挡时，单层航道能连续转�
   assert.deepEqual(problems,[]);
   const actors=[belts[0],lifts[0],belts[1],lifts[1],belts[2]].map(e=>e.objects[0]);
   assert.equal(cross.auditSpace([{intent,from,to,points,actors}],routing.routeSpace(layout,game,old)),1);
+});
+
+test('真实交叉主干相隔 300 cm 时拒绝，400 cm 时通过，端口引线不套用航道高度', () => {
+  const game=JSON.parse(fs.readFileSync('src/data/game.json','utf8'));
+  const space=routing.routeSpace({layers:[{base:0,h:2400}],machines:[]},game,[]);
+  let id=0;
+  const route=(item,z,dx,dy)=>{
+    const end=(d,group)=>({host:entity(item+group),name:'p',entry:{group,layer:0,objects:[]},pos:p(dx*d,dy*d,100),facing:p(-dx*Math.sign(d),-dy*Math.sign(d))});
+    const from=end(-2000,0),to=end(2000,1);
+    const points=[from.pos,p(-1600*dx,-1600*dy,100),p(-1600*dx,-1600*dy,z),p(1600*dx,1600*dy,z),p(1600*dx,1600*dy,100),to.pos];
+    const {belts,lifts}=addBelts(schema,game,{serial:()=>++id,links:[{points,flow:1200,from:{entity:from.host,port:'p'},to:{entity:to.host,port:'p'}}]});
+    const req={item,fluid:false,from:[from],to:[to]};
+    const intent={item,fluid:false,fromGroup:0,toGroup:1,fromPort:item+'0.p',toPort:item+'1.p',points};
+    return cross.auditRoutes([req],[intent],[...from.host.objects,...to.host.objects],[...belts,...lifts].flatMap(e=>e.objects)).routes[0];
+  };
+  const x=route('iron',900,1,0);
+  assert.equal(cross.auditSpace([x,route('coal',1300,0,1)],space),2);
+  assert.throws(()=>cross.auditSpace([x,route('coal',1200,0,1)],space),/航道/);
 });
 
 test('真实成品审计检查长段中间、旧物流和楼板，不依赖清单航道字段', () => {

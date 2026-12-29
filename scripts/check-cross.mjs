@@ -66,7 +66,8 @@ try {
   const result = auditProduct(requests, intent, wired.objects, cross.objects);
   console.log(`  核对真实链路 ${result.checked} 条`);
   const checkedSpace=auditSpace(result.routes,routeSpace(layout,game,wired.objects));
-  console.log(`4 实际空间：${checkedSpace} 条，物流交叉、管带重叠、穿机器及楼板均为 0`);
+  const holes=result.routes.reduce((n,r)=>n+r.holes.length,0);
+  console.log(`4 实际空间：${checkedSpace} 条，穿孔 ${holes} 个，物流交叉、管带重叠、穿机器及无孔穿板均为 0`);
 } catch (error) {
   console.error(`  真实链路审计失败: ${error.message}`);
   problems.push(`3 真实链路审计=${error.message}`);
