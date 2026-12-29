@@ -9,13 +9,14 @@ import { FLUIDS } from './layout-redo.js';
  * @param {object} game game.json
  * @param {object[]} entries layout.json 的 entries（item/layer/group/runGroup）
  * @param {object[]} [objects] 蓝图对象；提供时核对每个工段的实际配方，空数组也表示应核对
- * @returns {{flow: Map<string, {producers: object[], consumers: object[], fluid: boolean}>, specs: object[], problems: string[]}}
+ * @returns {{flow: Map, specs: object[], problems: string[], byItem: Map, clocks: Map}}
  */
 export function buildMaterialFlow(csvText, game, entries, objects) {
   const csv = parseFactoriolabCsv(csvText);
   const { steps, problems } = buildSpec(csv, game);
   const byItem = new Map(steps.map((s) => [s.item, s]));
   const byName = objects === undefined ? null : new Map(objects.map(o => [o.instanceName, o]));
+  const clocks = new Map();
   const flow = new Map();
   const put = (item, key, entry) => {
     if (!flow.has(item)) flow.set(item, { producers: [], consumers: [], fluid: FLUIDS.has(item) });
@@ -44,6 +45,7 @@ export function buildMaterialFlow(csvText, game, entries, objects) {
         problems.push(`${item}: g${e.group} 缺少 ${s.machine} 机器或布局对象`);
         continue;
       }
+      clocks.set(e, machines.reduce((sum,m) => sum + (m.properties?.mPendingPotential?.value ?? 1), 0));
       for (const machine of machines) {
         const recipe = machine.properties?.mCurrentRecipe?.value?.pathName;
         if (!recipe && s.machine === 'nuclear-power-plant') continue;
@@ -61,21 +63,19 @@ export function buildMaterialFlow(csvText, game, entries, objects) {
   // 原料（矿/油/水，无 producer 的 step）：标记，跨组布线跳过（玩家接）
   const raws = steps.filter((s) => s.raw).map((s) => s.item);
   for (const item of raws) if (flow.has(item)) flow.get(item).raw = true;
-  return { flow, specs: steps, problems, byItem };
+  return { flow, specs: steps, problems, byItem, clocks };
 }
 
 /** 选主产→主消：每种物料取第一个 producer 组和第一个 consumer 组（用户定的"各一条总线"）。 */
-export function primaryLinks(flow, { includeByproducts = true } = {}) {
+export function primaryLinks(flow, { includeByproducts = true, skipped } = {}) {
   const links = [];
   for (const [item, f] of flow) {
-    if (f.raw) continue;
-    // 副产物（被别的配方当原料的产出）也连；纯终端产品无 consumer 跳过
-    if (!f.consumers.length) continue;
     const prod = f.producers[0];
     const cons = f.consumers[0];
-    if (!prod || !cons || prod.group === cons.group) continue; // 同组已布线
+    const reason = f.raw ? '原料' : !cons ? '无消费组' : !prod ? '无生产组' : prod.group === cons.group ? '同组' : null;
+    if (reason) { skipped?.set(item, reason); continue; }
     const secondary = prod.item !== item;
-    if (secondary && !includeByproducts) continue;
+    if (secondary && !includeByproducts) { skipped?.set(item, '副产物未启用'); continue; }
     const byproduct = secondary && f.fluid && !['nitrogen-gas','excited-photonic-matter','dark-matter-residue'].includes(item);
     links.push({ item, fluid: f.fluid, byproduct, from: prod, to: cons, sameLayer: prod.layer === cons.layer });
   }

@@ -172,6 +172,19 @@ test('真实布局：五联接三联冶炼器，铀和钚共用核电机型', as
       const result=run('gen-cross',...args,input);
       assert.equal(result.status,0,result.stdout+result.stderr);
       assert.ok(fs.existsSync(`${base}-cross-links.json`));
+      const report=JSON.parse(fs.readFileSync(`${base}-cross-flow.json`,'utf8'));
+      assert.equal(report.allLayers,false);
+      const aluminum=report.materials['aluminum-ingot'];
+      assert.equal(aluminum.skip,'无消费组');
+      assert.equal(aluminum.producers.length,1);
+      assert.equal(aluminum.producers[0].groups.length,2);
+      assert.equal(aluminum.producers[0].rate,600);
+      assert.equal(report.materials['aluminum-scrap'].consumers[0].rate,1200);
+      assert.ok(!JSON.stringify(report).includes('Persistent_Level:'));
+      const all=run('gen-cross',...args,input,'--all-layers');
+      assert.equal(all.status,0,all.stderr);
+      assert.equal(JSON.parse(fs.readFileSync(`${base}-all-cross-flow.json`)).allLayers,true);
+      assert.deepEqual(JSON.parse(fs.readFileSync(`${base}-cross-flow.json`)),report);
       assert.equal(fs.existsSync(`${dir}/FactoryGame`),false);
       const failed=run('gen-cross',...args,'doc/factoriolab_list.csv','--dir',dir);
       assert.notEqual(failed.status,0);
@@ -198,7 +211,8 @@ test('真实布局：五联接三联冶炼器，铀和钚共用核电机型', as
   } finally {
     fs.rmSync(dir,{recursive:true,force:true});
     fs.rmSync(`tmp/${name}-layout.json`,{force:true});
-    fs.rmSync(`${base}-cross-links.json`,{force:true});
-    for (const suffix of ['','-wired','-cross']) for (const ext of ['sbp','sbpcfg']) fs.rmSync(`${base}${suffix}.${ext}`,{force:true});
+    for (const suffix of ['','-wired','-cross','-all-cross']) {
+      for (const ext of ['.sbp','.sbpcfg','-links.json','-flow.json']) fs.rmSync(`${base}${suffix}${ext}`,{force:true});
+    }
   }
 });

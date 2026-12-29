@@ -60,13 +60,45 @@ export function wiredPorts(entries, objects, game) {
   return {ports,fluids};
 }
 
+function crossLinks(flow, allLayers, skipped) {
+  return primaryLinks(flow,{skipped}).filter(l => {
+    if ([l.from,l.to].some(e => e.slug === 'nuclear-power-plant')) skipped?.set(l.item,'核电裸机');
+    else if (!allLayers && !l.sameLayer) skipped?.set(l.item,'跨层未启用');
+    else return true;
+    return false;
+  });
+}
+
+export function flowReport({flow,byItem,clocks}, game, allLayers) {
+  const skipped = new Map(), materials = {};
+  const links = crossLinks(flow,allLayers,skipped);
+  function summarize(entries, item, side) {
+    const buses = new Map();
+    for (const e of entries) {
+      const key = busKey(e);
+      if (!buses.has(key)) buses.set(key, {item:e.item,layer:e.layer,runGroup:e.runGroup ?? 0,groups:[],rate:0});
+      const bus = buses.get(key), recipe = game.recipes[byItem.get(e.item).recipe];
+      bus.groups.push(e.group);
+      if (side === 'out') bus.byproduct = e.item !== item;
+      if (!clocks.has(e)) bus.rate = null;
+      else if (bus.rate !== null) bus.rate += clocks.get(e) * 60 * recipe[side][item] / recipe.time;
+    }
+    return [...buses.values()];
+  }
+  for (const [item,f] of flow) {
+    materials[item] = {fluid:f.fluid,raw:!!f.raw,producers:summarize(f.producers,item,'out'),
+      consumers:summarize(f.consumers,item,'in'),skip:skipped.get(item)};
+  }
+  for (const l of links) materials[l.item].request = {fromGroup:l.from.group,toGroup:l.to.group,pump:l.byproduct};
+  return {allLayers,materials};
+}
+
 export function crossRequests(flow, entries, objects, game, allLayers) {
   const {ports} = wiredPorts(entries,objects,game);
   const select = (entry,bus,link) => ports.filter(p => busKey(p.entry) === busKey(entry) &&
     p.material === link.item && p.bus === bus && p.fluid === link.fluid && (p.fluid || p.dir === bus))
     .sort((a,b) => bus === 'out' ? b.pos.x-a.pos.x : a.pos.x-b.pos.x);
-  return primaryLinks(flow).filter(l => (allLayers || l.sameLayer) &&
-    ![l.from,l.to].some(e => e.slug === 'nuclear-power-plant'))
+  return crossLinks(flow,allLayers)
     .sort((a,b) => {
       const [ay,ax] = nwSeKey(a.from), [by,bx] = nwSeKey(b.from);
       return ay-by || ax-bx;

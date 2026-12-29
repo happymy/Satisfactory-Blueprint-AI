@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { auditAndCopy, outputName } from './blueprint-output.mjs';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { buildMaterialFlow } from '../src/lib/material-flow.js';
-import { checkLayoutMap, crossRequests, portId } from '../src/lib/routing-ports.js';
+import { checkLayoutMap, crossRequests, flowReport, portId } from '../src/lib/routing-ports.js';
 import { connectionIssues } from '../src/lib/ports.js';
 import { planRoutes } from '../src/lib/layer-assign.js';
 import { addBelts } from '../src/lib/belt.js';
@@ -30,7 +30,8 @@ function generate() {
   const layout = json(layoutPath), game = json('src/data/game.json'), schema = json('src/data/schema.json');
   const {objects} = Parser.ParseBlueprintFiles('v',ab(input),ab(input.replace(/\.sbp$/i,'.sbpcfg')),{throwErrors:true});
   checkLayoutMap(layout,objects,game);
-  const {flow,problems} = buildMaterialFlow(fs.readFileSync(csv,'utf8'),game,layout.entries,objects);
+  const model = buildMaterialFlow(fs.readFileSync(csv,'utf8'),game,layout.entries,objects);
+  const {flow,problems} = model;
   problems.push(...connectionIssues(objects));
   if (problems.length) throw new Error(problems.slice(0,5).join('；'));
   const requests = crossRequests(flow,layout.entries,objects,game,all);
@@ -66,6 +67,7 @@ function generate() {
   fs.writeFileSync(`${out}.sbp`,sbp);
   fs.writeFileSync(`${out}.sbpcfg`,cfg);
   fs.writeFileSync(`${out}-links.json`,JSON.stringify(intent,null,1));
+  fs.writeFileSync(`${out}-flow.json`,JSON.stringify(flowReport(model,game,all),null,2));
   const same = intent.filter(r=>r.sameLayer).length;
   console.log(`同层 ${same}，跨层 ${routes.length-same}，管线 ${intent.filter(r=>r.fluid).length}，补接泵电线 ${wires.length}`);
   auditAndCopy(`${out}.sbp`, [

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { parseFactoriolabCsv } from '../../src/lib/csv.js';
 import { buildMaterialFlow, primaryLinks } from '../../src/lib/material-flow.js';
 import { buildSpec } from '../../src/lib/spec.js';
+import * as routing from '../../src/lib/routing-ports.js';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const game = JSON.parse(read('../../src/data/game.json'));
@@ -50,12 +51,13 @@ test('按布局顺序只连首产首消，不按组号、CSV 顺序或同层优�
 });
 
 test('首产首消同组时跳过，不改连后续消费组', () => {
-  const { flow } = materialFlow([
+  const model = materialFlow([
     { item: 'iron-ingot', group: 0, layer: 0 },
     { item: 'iron-rod', group: 0, layer: 0 },
     { item: 'iron-plate', group: 1, layer: 0 },
   ]);
-  assert.deepEqual(primaryLinks(flow), []);
+  assert.deepEqual(primaryLinks(model.flow), []);
+  assert.equal(routing.flowReport(model,game,true).materials['iron-ingot'].skip,'同组');
 });
 
 test('铝渣副产水默认回流，禁用副产或声明原水时只保留主产溶液', () => {
@@ -70,6 +72,35 @@ test('铝渣副产水默认回流，禁用副产或声明原水时只保留主�
   const raw = materialFlow(entries, 'water').flow;
   assert.equal(raw.get('water').raw, true);
   assert.deepEqual(primaryLinks(raw), [main]);
+});
+
+test('流量报告按回读时钟核算副产水，区分跨层跳过、加泵请求和原水', () => {
+  const entries = ['alumina-solution','aluminum-scrap'].map((item, group) => ({
+    item, group, layer:group, slug:'refinery', objects:[`m${group}`],
+  }));
+  const objects = entries.map(({item,group}) => ({instanceName:`m${group}`, typePath:game.machines.refinery.buildPath,
+    properties:{mCurrentRecipe:{value:{pathName:game.recipes[item].path}}, mPendingPotential:{value:group ? 0.5 : 1}},
+  }));
+  const report = (all, raw='') => {
+    const csv = `export\nItem,Items,Recipe,Machine\nalumina-solution,120,alumina-solution,refinery\naluminum-scrap,180,aluminum-scrap,refinery${raw}`;
+    const model = buildMaterialFlow(csv,game,entries,objects);
+    assert.deepEqual(model.problems,[]);
+    return routing.flowReport(model,game,all).materials;
+  };
+  const local = report(false);
+  assert.equal(local.water.skip,'跨层未启用');
+  assert.equal(local.water.producers[0].rate,60);
+  assert.equal(local.water.producers[0].byproduct,true);
+  assert.equal(local.water.consumers[0].rate,180);
+  assert.deepEqual(report(true).water.request,{fromGroup:1,toGroup:0,pump:true});
+  assert.equal(report(true,'\nwater,120,water,water-extractor').water.skip,'原料');
+});
+
+test('报告标明核电裸机不接主干', () => {
+  const csv='export\nItem,Items,Recipe,Machine\nuranium-fuel-rod,1,uranium-fuel-rod,manufacturer\nuranium-waste,25,uranium-waste,nuclear-power-plant';
+  const model=buildMaterialFlow(csv,game,[{item:'uranium-fuel-rod',group:1},{item:'uranium-waste',group:2,slug:'nuclear-power-plant'}]);
+  assert.deepEqual(model.problems,[]);
+  assert.equal(routing.flowReport(model,game,true).materials['uranium-fuel-rod'].skip,'核电裸机');
 });
 
 for (const [source, item, target, fluid] of [
