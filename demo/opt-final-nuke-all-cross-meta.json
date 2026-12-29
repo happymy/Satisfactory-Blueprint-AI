@@ -1,0 +1,57 @@
+{
+  "stage": "cross",
+  "parameters": {
+    "name": "opt-final-nuke",
+    "copy": false,
+    "allLayers": true
+  },
+  "gameVersion": "1.2",
+  "blueprint": {
+    "saveVersion": 46,
+    "buildVersion": 368883
+  },
+  "objectCount": 9873,
+  "inputs": [
+    {
+      "name": "opt-final-nuke-wired.sbp",
+      "sha256": "1c72320111058bbb9d59d1d6ae7b0ff07e6cef4bddf11fc4c65f8d5b1d331451"
+    },
+    {
+      "name": "opt-final-nuke-wired.sbpcfg",
+      "sha256": "ae7a563eb2fd2002bce7a0f3689b99935bea4a53b48c291f9f903a1470f1540e"
+    },
+    {
+      "name": "opt-final-nuke-layout.json",
+      "sha256": "8d0c1e9ba717236f5f19d59e34d46d6c68d96f2a3602fbe345d1b089a476ca1b"
+    },
+    {
+      "name": "factoriolab_list 核电优化配方.csv",
+      "sha256": "53aaa04485ac28139e33b9364aa7e3afc5446e322c34644b2e6957136b7e33de"
+    }
+  ],
+  "templates": [],
+  "outputs": [
+    {
+      "name": "opt-final-nuke-all-cross.sbp",
+      "sha256": "c9eaf9032baad6f1484ac4148d80d217ff13ccc983770d607d437dcb22d6e327"
+    },
+    {
+      "name": "opt-final-nuke-all-cross.sbpcfg",
+      "sha256": "ae7a563eb2fd2002bce7a0f3689b99935bea4a53b48c291f9f903a1470f1540e"
+    },
+    {
+      "name": "opt-final-nuke-all-cross-links.json",
+      "sha256": "cbd60cd91b36c5c83661fd4b94dff3bbf71276946394e0984b9c17718b31ce91"
+    },
+    {
+      "name": "opt-final-nuke-all-cross-flow.json",
+      "sha256": "5dcc1eab7f8a31a1f7b6415d61d62066e288bac9722541dc34975fc5fdd4a56c"
+    }
+  ],
+  "audits": [
+    "check-blueprint",
+    "check-cross"
+  ],
+  "gameVerified": false,
+  "experimental": true
+}

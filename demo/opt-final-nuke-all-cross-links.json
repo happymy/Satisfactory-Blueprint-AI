@@ -1,0 +1,2733 @@
+[
+ {
+  "item": "alumina-solution",
+  "fluid": true,
+  "fromGroup": 0,
+  "toGroup": 7,
+  "fromItem": "alumina-solution",
+  "toItem": "aluminum-scrap",
+  "sameLayer": true,
+  "fromLayer": 0,
+  "toLayer": 0,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_PipelineJunction_Cross_C_600013.Connection0",
+  "toPort": "Persistent_Level:PersistentLevel.Build_PipelineJunction_Cross_C_600161.Connection1",
+  "points": [
+   {
+    "x": 1604.55859375,
+    "y": 399.99994252672195,
+    "z": 2375
+   },
+   {
+    "x": 2004.55859375,
+    "y": 399.99994252672195,
+    "z": 2375
+   },
+   {
+    "x": 2004.55859375,
+    "y": 399.99994252672195,
+    "z": 3500
+   },
+   {
+    "x": 4703.22265625,
+    "y": 399.99994252672195,
+    "z": 3500
+   },
+   {
+    "x": 4703.22265625,
+    "y": 3800.000057473278,
+    "z": 3500
+   },
+   {
+    "x": 4703.22265625,
+    "y": 3800.000057473278,
+    "z": 2375
+   },
+   {
+    "x": 5503.22265625,
+    "y": 3800.000057473278,
+    "z": 2375
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "silica",
+  "fluid": false,
+  "fromGroup": 0,
+  "toGroup": 49,
+  "fromItem": "alumina-solution",
+  "toItem": "circuit-board",
+  "sameLayer": false,
+  "fromLayer": 0,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_600017.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_600999.Input1",
+  "points": [
+   {
+    "x": 1000,
+    "y": 600.000057473278,
+    "z": 2100
+   },
+   {
+    "x": 700,
+    "y": 600.000057473278,
+    "z": 2100
+   },
+   {
+    "x": 700,
+    "y": 600.000057473278,
+    "z": 5100
+   },
+   {
+    "x": 1200,
+    "y": 600.000057473278,
+    "z": 5100
+   },
+   {
+    "x": 1200,
+    "y": -400,
+    "z": 5100
+   },
+   {
+    "x": 1200,
+    "y": -400,
+    "z": 5550
+   },
+   {
+    "x": 1200,
+    "y": -400,
+    "z": 8400
+   },
+   {
+    "x": 1200,
+    "y": -100.00003371747823,
+    "z": 8400
+   },
+   {
+    "x": 7150,
+    "y": -100.00003371747823,
+    "z": 8400
+   },
+   {
+    "x": 7150,
+    "y": -100.00003371747823,
+    "z": 6300
+   },
+   {
+    "x": 6450,
+    "y": -100.00003371747823,
+    "z": 6300
+   }
+  ],
+  "passthroughs": [
+   {
+    "position": {
+     "x": 1200,
+     "y": -400,
+     "z": 5550
+    },
+    "floorZ": 5550,
+    "yaw": 0
+   }
+  ]
+ },
+ {
+  "item": "wire",
+  "fluid": false,
+  "fromGroup": 45,
+  "toGroup": 57,
+  "fromItem": "wire",
+  "toItem": "stator",
+  "sameLayer": true,
+  "fromLayer": 1,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_600961.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_601114.Input1",
+  "points": [
+   {
+    "x": 700.0000610351562,
+    "y": 400.0000505762159,
+    "z": 6300
+   },
+   {
+    "x": 300.00006103515625,
+    "y": 400.0000505762159,
+    "z": 6300
+   },
+   {
+    "x": 300.00006103515625,
+    "y": 400.0000505762159,
+    "z": 9200
+   },
+   {
+    "x": 300.00006103515625,
+    "y": 1900,
+    "z": 9200
+   },
+   {
+    "x": 11118.234375,
+    "y": 1900,
+    "z": 9200
+   },
+   {
+    "x": 11118.234375,
+    "y": 3299.9999662825217,
+    "z": 9200
+   },
+   {
+    "x": 11118.234375,
+    "y": 3299.9999662825217,
+    "z": 6300
+   },
+   {
+    "x": 10418.234375,
+    "y": 3299.9999662825217,
+    "z": 6300
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "encased-plutonium-cell",
+  "fluid": false,
+  "fromGroup": 85,
+  "toGroup": 84,
+  "fromItem": "encased-plutonium-cell",
+  "toItem": "plutonium-fuel-rod",
+  "sameLayer": false,
+  "fromLayer": 2,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_601578.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_601566.Input1",
+  "points": [
+   {
+    "x": 799.9999389648438,
+    "y": -1109.9997384874591,
+    "z": 11700
+   },
+   {
+    "x": 599.9999389648438,
+    "y": -1109.9997384874591,
+    "z": 11700
+   },
+   {
+    "x": 599.9999389648438,
+    "y": -1109.9997384874591,
+    "z": 15600
+   },
+   {
+    "x": 200,
+    "y": -1109.9997384874591,
+    "z": 15600
+   },
+   {
+    "x": 200,
+    "y": 2800,
+    "z": 15600
+   },
+   {
+    "x": 600,
+    "y": 2800,
+    "z": 15600
+   },
+   {
+    "x": 600,
+    "y": 2800,
+    "z": 12600
+   },
+   {
+    "x": 1200,
+    "y": 2800,
+    "z": 12600
+   },
+   {
+    "x": 1200,
+    "y": 2800,
+    "z": 9550
+   },
+   {
+    "x": 1200,
+    "y": 2800,
+    "z": 9200
+   },
+   {
+    "x": 0,
+    "y": 2800,
+    "z": 9200
+   },
+   {
+    "x": 0,
+    "y": 20699.99996628252,
+    "z": 9200
+   },
+   {
+    "x": 4350,
+    "y": 20699.99996628252,
+    "z": 9200
+   },
+   {
+    "x": 4350,
+    "y": 20699.99996628252,
+    "z": 6100
+   },
+   {
+    "x": 4050,
+    "y": 20699.99996628252,
+    "z": 6100
+   }
+  ],
+  "passthroughs": [
+   {
+    "position": {
+     "x": 1200,
+     "y": 2800,
+     "z": 9550
+    },
+    "floorZ": 9550,
+    "yaw": 0
+   }
+  ]
+ },
+ {
+  "item": "heavy-oil-residue",
+  "fluid": true,
+  "fromGroup": 4,
+  "toGroup": 5,
+  "fromItem": "heavy-oil-residue",
+  "toItem": "fuel",
+  "sameLayer": true,
+  "fromLayer": 0,
+  "toLayer": 0,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_PipelineJunction_Cross_C_600097.Connection0",
+  "toPort": "Persistent_Level:PersistentLevel.Build_PipelineMK2_C_600118.PipelineConnection1",
+  "points": [
+   {
+    "x": 7204.55859375,
+    "y": 399.99994252672195,
+    "z": 2375
+   },
+   {
+    "x": 7604.55859375,
+    "y": 399.99994252672195,
+    "z": 2375
+   },
+   {
+    "x": 7604.55859375,
+    "y": 399.99994252672195,
+    "z": 3500
+   },
+   {
+    "x": 7604.55859375,
+    "y": -100,
+    "z": 3500
+   },
+   {
+    "x": 200.00020908719387,
+    "y": -100,
+    "z": 3500
+   },
+   {
+    "x": 200.00020908719387,
+    "y": 2699.999911702379,
+    "z": 3500
+   },
+   {
+    "x": 200.00020908719387,
+    "y": 2699.999911702379,
+    "z": 775
+   },
+   {
+    "x": 500.00020908719387,
+    "y": 2699.999911702379,
+    "z": 775
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "circuit-board",
+  "fluid": false,
+  "fromGroup": 48,
+  "toGroup": 61,
+  "fromItem": "circuit-board",
+  "toItem": "computer",
+  "sameLayer": true,
+  "fromLayer": 1,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_600987.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk6_C_601177.ConveyorAny0",
+  "points": [
+   {
+    "x": 5550,
+    "y": 700.0000337174782,
+    "z": 6100
+   },
+   {
+    "x": 5050,
+    "y": 700.0000337174782,
+    "z": 6100
+   },
+   {
+    "x": 5050,
+    "y": 700.0000337174782,
+    "z": 8400
+   },
+   {
+    "x": 5050,
+    "y": 6500,
+    "z": 8400
+   },
+   {
+    "x": 7230,
+    "y": 6500,
+    "z": 8400
+   },
+   {
+    "x": 7230,
+    "y": 6500,
+    "z": 6500
+   },
+   {
+    "x": 7030,
+    "y": 6500,
+    "z": 6500
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "encased-industrial-beam",
+  "fluid": false,
+  "fromGroup": 50,
+  "toGroup": 80,
+  "fromItem": "encased-industrial-beam",
+  "toItem": "heavy-modular-frame",
+  "sameLayer": true,
+  "fromLayer": 1,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_601003.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk6_C_601490.ConveyorAny0",
+  "points": [
+   {
+    "x": 8150,
+    "y": 700.0000337174782,
+    "z": 6100
+   },
+   {
+    "x": 7650,
+    "y": 700.0000337174782,
+    "z": 6100
+   },
+   {
+    "x": 7650,
+    "y": 700.0000337174782,
+    "z": 8400
+   },
+   {
+    "x": 8700,
+    "y": 700.0000337174782,
+    "z": 8400
+   },
+   {
+    "x": 8700,
+    "y": 17600,
+    "z": 8400
+   },
+   {
+    "x": 9668.234375,
+    "y": 17600,
+    "z": 8400
+   },
+   {
+    "x": 9668.234375,
+    "y": 17600,
+    "z": 6700
+   },
+   {
+    "x": 9468.234375,
+    "y": 17600,
+    "z": 6700
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "encased-uranium-cell",
+  "fluid": false,
+  "fromGroup": 52,
+  "toGroup": 79,
+  "fromItem": "encased-uranium-cell",
+  "toItem": "uranium-fuel-rod",
+  "sameLayer": true,
+  "fromLayer": 1,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_601035.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk6_C_601469.ConveyorAny0",
+  "points": [
+   {
+    "x": 2165.26171875,
+    "y": 4100.000012311964,
+    "z": 7100
+   },
+   {
+    "x": 1265.26171875,
+    "y": 4100.000012311964,
+    "z": 7100
+   },
+   {
+    "x": 1265.26171875,
+    "y": 4100.000012311964,
+    "z": 8400
+   },
+   {
+    "x": 1265.26171875,
+    "y": 17300,
+    "z": 8400
+   },
+   {
+    "x": 7068.234375,
+    "y": 17300,
+    "z": 8400
+   },
+   {
+    "x": 7068.234375,
+    "y": 17300,
+    "z": 6500
+   },
+   {
+    "x": 6868.234375,
+    "y": 17300,
+    "z": 6500
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "iron-rod",
+  "fluid": false,
+  "fromGroup": 55,
+  "toGroup": 63,
+  "fromItem": "iron-rod",
+  "toItem": "screw",
+  "sameLayer": true,
+  "fromLayer": 1,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_601096.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_601202.Input1",
+  "points": [
+   {
+    "x": 7868.234375,
+    "y": 3800.000050576216,
+    "z": 6300
+   },
+   {
+    "x": 7468.234375,
+    "y": 3800.000050576216,
+    "z": 6300
+   },
+   {
+    "x": 7468.234375,
+    "y": 3800.000050576216,
+    "z": 8000
+   },
+   {
+    "x": 9430,
+    "y": 3800.000050576216,
+    "z": 8000
+   },
+   {
+    "x": 9430,
+    "y": 6999.999924135671,
+    "z": 8000
+   },
+   {
+    "x": 9430,
+    "y": 6999.999924135671,
+    "z": 6300
+   },
+   {
+    "x": 9030,
+    "y": 6999.999924135671,
+    "z": 6300
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "stator",
+  "fluid": false,
+  "fromGroup": 56,
+  "toGroup": 71,
+  "fromItem": "stator",
+  "toItem": "electromagnetic-control-rod",
+  "sameLayer": true,
+  "fromLayer": 1,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_601102.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_601298.Input1",
+  "points": [
+   {
+    "x": 9518.234375,
+    "y": 4100.000033717478,
+    "z": 6100
+   },
+   {
+    "x": 9018.234375,
+    "y": 4100.000033717478,
+    "z": 6100
+   },
+   {
+    "x": 9018.234375,
+    "y": 4100.000033717478,
+    "z": 8400
+   },
+   {
+    "x": 11850,
+    "y": 4100.000033717478,
+    "z": 8400
+   },
+   {
+    "x": 11850,
+    "y": 10199.999966282521,
+    "z": 8400
+   },
+   {
+    "x": 11850,
+    "y": 10199.999966282521,
+    "z": 6100
+   },
+   {
+    "x": 11550,
+    "y": 10199.999966282521,
+    "z": 6100
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "fuel",
+  "fluid": true,
+  "fromGroup": 5,
+  "toGroup": 9,
+  "fromItem": "fuel",
+  "toItem": "plastic",
+  "sameLayer": true,
+  "fromLayer": 0,
+  "toLayer": 0,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_PipelineJunction_Cross_C_600125.Connection0",
+  "toPort": "Persistent_Level:PersistentLevel.Build_PipelineJunction_Cross_C_600203.Connection1",
+  "points": [
+   {
+    "x": 895.1757812500256,
+    "y": 5199.9999569293095,
+    "z": 374.999999999998
+   },
+   {
+    "x": 1095.1757812500255,
+    "y": 5199.9999569293095,
+    "z": 374.999999999998
+   },
+   {
+    "x": 1095.1757812500255,
+    "y": 5199.9999569293095,
+    "z": 3500
+   },
+   {
+    "x": 1095.1757812500255,
+    "y": 4100,
+    "z": 3500
+   },
+   {
+    "x": 8303.22265625,
+    "y": 4100,
+    "z": 3500
+   },
+   {
+    "x": 8303.22265625,
+    "y": 3800.000057473278,
+    "z": 3500
+   },
+   {
+    "x": 8303.22265625,
+    "y": 3800.000057473278,
+    "z": 2375
+   },
+   {
+    "x": 9103.22265625,
+    "y": 3800.000057473278,
+    "z": 2375
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "petroleum-coke",
+  "fluid": false,
+  "fromGroup": 6,
+  "toGroup": 7,
+  "fromItem": "petroleum-coke",
+  "toItem": "aluminum-scrap",
+  "sameLayer": true,
+  "fromLayer": 0,
+  "toLayer": 0,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_600147.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_600159.Input1",
+  "points": [
+   {
+    "x": 3298.664306640625,
+    "y": 4400.0000574732785,
+    "z": 2100
+   },
+   {
+    "x": 2998.664306640625,
+    "y": 4400.0000574732785,
+    "z": 2100
+   },
+   {
+    "x": 2998.664306640625,
+    "y": 4400.0000574732785,
+    "z": 5100
+   },
+   {
+    "x": 2998.664306640625,
+    "y": 3599.9999593854595,
+    "z": 5100
+   },
+   {
+    "x": 5998.6640625,
+    "y": 3599.9999593854595,
+    "z": 5100
+   },
+   {
+    "x": 5998.6640625,
+    "y": 3599.9999593854595,
+    "z": 2100
+   },
+   {
+    "x": 5298.6640625,
+    "y": 3599.9999593854595,
+    "z": 2100
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "aluminum-scrap",
+  "fluid": false,
+  "fromGroup": 7,
+  "toGroup": 60,
+  "fromItem": "aluminum-scrap",
+  "toItem": "aluminum-ingot",
+  "sameLayer": false,
+  "fromLayer": 0,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_600168.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_601165.Input1",
+  "points": [
+   {
+    "x": 5098.6640625,
+    "y": 4400.0000574732785,
+    "z": 2100
+   },
+   {
+    "x": 4798.6640625,
+    "y": 4400.0000574732785,
+    "z": 2100
+   },
+   {
+    "x": 4798.6640625,
+    "y": 4400.0000574732785,
+    "z": 5100
+   },
+   {
+    "x": 4400,
+    "y": 4400.0000574732785,
+    "z": 5100
+   },
+   {
+    "x": 4400,
+    "y": 5200,
+    "z": 5100
+   },
+   {
+    "x": 4400,
+    "y": 5200,
+    "z": 5550
+   },
+   {
+    "x": 4400,
+    "y": 5200,
+    "z": 8400
+   },
+   {
+    "x": 4000,
+    "y": 5200,
+    "z": 8400
+   },
+   {
+    "x": 4000,
+    "y": 6999.999966282522,
+    "z": 8400
+   },
+   {
+    "x": 4472.73828125,
+    "y": 6999.999966282522,
+    "z": 8400
+   },
+   {
+    "x": 4472.73828125,
+    "y": 6999.999966282522,
+    "z": 6500
+   },
+   {
+    "x": 4172.73828125,
+    "y": 6999.999966282522,
+    "z": 6500
+   }
+  ],
+  "passthroughs": [
+   {
+    "position": {
+     "x": 4400,
+     "y": 5200,
+     "z": 5550
+    },
+    "floorZ": 5550,
+    "yaw": 0
+   }
+  ]
+ },
+ {
+  "item": "plastic",
+  "fluid": false,
+  "fromGroup": 9,
+  "toGroup": 11,
+  "fromItem": "plastic",
+  "toItem": "rubber",
+  "sameLayer": true,
+  "fromLayer": 0,
+  "toLayer": 0,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_600210.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_600243.Input1",
+  "points": [
+   {
+    "x": 8698.6640625,
+    "y": 4400.0000574732785,
+    "z": 2100
+   },
+   {
+    "x": 8398.6640625,
+    "y": 4400.0000574732785,
+    "z": 2100
+   },
+   {
+    "x": 8398.6640625,
+    "y": 4400.0000574732785,
+    "z": 5100
+   },
+   {
+    "x": 8398.6640625,
+    "y": 7399.99995938546,
+    "z": 5100
+   },
+   {
+    "x": 2900,
+    "y": 7399.99995938546,
+    "z": 5100
+   },
+   {
+    "x": 2900,
+    "y": 7399.99995938546,
+    "z": 2100
+   },
+   {
+    "x": 2200,
+    "y": 7399.99995938546,
+    "z": 2100
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "aluminum-ingot",
+  "fluid": false,
+  "fromGroup": 58,
+  "toGroup": 14,
+  "fromItem": "aluminum-ingot",
+  "toItem": "fused-modular-frame",
+  "sameLayer": false,
+  "fromLayer": 1,
+  "toLayer": 0,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_601144.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_600320.Input1",
+  "points": [
+   {
+    "x": 552.7383422851562,
+    "y": 7400.000033717478,
+    "z": 6500
+   },
+   {
+    "x": 252.73834228515625,
+    "y": 7400.000033717478,
+    "z": 6500
+   },
+   {
+    "x": 252.73834228515625,
+    "y": 7400.000033717478,
+    "z": 9200
+   },
+   {
+    "x": 4400,
+    "y": 7400.000033717478,
+    "z": 9200
+   },
+   {
+    "x": 4400,
+    "y": 6800,
+    "z": 9200
+   },
+   {
+    "x": 4400,
+    "y": 6800,
+    "z": 5550
+   },
+   {
+    "x": 4400,
+    "y": 6800,
+    "z": 4700
+   },
+   {
+    "x": 9801.3359375,
+    "y": 6800,
+    "z": 4700
+   },
+   {
+    "x": 9801.3359375,
+    "y": 6500.000024364274,
+    "z": 4700
+   },
+   {
+    "x": 9801.3359375,
+    "y": 6500.000024364274,
+    "z": 100
+   },
+   {
+    "x": 9601.3359375,
+    "y": 6500.000024364274,
+    "z": 100
+   }
+  ],
+  "passthroughs": [
+   {
+    "position": {
+     "x": 4400,
+     "y": 6800,
+     "z": 5550
+    },
+    "floorZ": 5550,
+    "yaw": 0
+   }
+  ]
+ },
+ {
+  "item": "computer",
+  "fluid": false,
+  "fromGroup": 61,
+  "toGroup": 76,
+  "fromItem": "computer",
+  "toItem": "radio-control-unit",
+  "sameLayer": true,
+  "fromLayer": 1,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_601187.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk6_C_601387.ConveyorAny0",
+  "points": [
+   {
+    "x": 5927.02734375,
+    "y": 7700.000012311964,
+    "z": 7100
+   },
+   {
+    "x": 5027.02734375,
+    "y": 7700.000012311964,
+    "z": 7100
+   },
+   {
+    "x": 5027.02734375,
+    "y": 7700.000012311964,
+    "z": 9200
+   },
+   {
+    "x": 7800,
+    "y": 7700.000012311964,
+    "z": 9200
+   },
+   {
+    "x": 7800,
+    "y": 14300,
+    "z": 9200
+   },
+   {
+    "x": 10600,
+    "y": 14300,
+    "z": 9200
+   },
+   {
+    "x": 10600,
+    "y": 14300,
+    "z": 6900
+   },
+   {
+    "x": 10400,
+    "y": 14300,
+    "z": 6900
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "screw",
+  "fluid": false,
+  "fromGroup": 62,
+  "toGroup": 67,
+  "fromItem": "screw",
+  "toItem": "rotor",
+  "sameLayer": true,
+  "fromLayer": 1,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_601196.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_601235.Input1",
+  "points": [
+   {
+    "x": 8030,
+    "y": 7400.000050576216,
+    "z": 6300
+   },
+   {
+    "x": 7630,
+    "y": 7400.000050576216,
+    "z": 6300
+   },
+   {
+    "x": 7630,
+    "y": 7400.000050576216,
+    "z": 9200
+   },
+   {
+    "x": 4600,
+    "y": 7400.000050576216,
+    "z": 9200
+   },
+   {
+    "x": 4600,
+    "y": 10499.999966282521,
+    "z": 9200
+   },
+   {
+    "x": 4850,
+    "y": 10499.999966282521,
+    "z": 9200
+   },
+   {
+    "x": 4850,
+    "y": 10499.999966282521,
+    "z": 6300
+   },
+   {
+    "x": 4150,
+    "y": 10499.999966282521,
+    "z": 6300
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "ai-limiter",
+  "fluid": false,
+  "fromGroup": 64,
+  "toGroup": 69,
+  "fromItem": "ai-limiter",
+  "toItem": "crystal-oscillator",
+  "sameLayer": true,
+  "fromLayer": 1,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_601207.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk6_C_601267.ConveyorAny0",
+  "points": [
+   {
+    "x": 10480,
+    "y": 7700.000033717478,
+    "z": 6100
+   },
+   {
+    "x": 9980,
+    "y": 7700.000033717478,
+    "z": 6100
+   },
+   {
+    "x": 9980,
+    "y": 7700.000033717478,
+    "z": 9200
+   },
+   {
+    "x": 9980,
+    "y": 10700,
+    "z": 9200
+   },
+   {
+    "x": 9400,
+    "y": 10700,
+    "z": 9200
+   },
+   {
+    "x": 9400,
+    "y": 10700,
+    "z": 6900
+   },
+   {
+    "x": 9200,
+    "y": 10700,
+    "z": 6900
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "rubber",
+  "fluid": false,
+  "fromGroup": 10,
+  "toGroup": 9,
+  "fromItem": "rubber",
+  "toItem": "plastic",
+  "sameLayer": true,
+  "fromLayer": 0,
+  "toLayer": 0,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_600231.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_600201.Input1",
+  "points": [
+   {
+    "x": 1000,
+    "y": 8200.000057473279,
+    "z": 2100
+   },
+   {
+    "x": 700,
+    "y": 8200.000057473279,
+    "z": 2100
+   },
+   {
+    "x": 700,
+    "y": 8200.000057473279,
+    "z": 5100
+   },
+   {
+    "x": 700,
+    "y": 3100,
+    "z": 5100
+   },
+   {
+    "x": 9598.6640625,
+    "y": 3100,
+    "z": 5100
+   },
+   {
+    "x": 9598.6640625,
+    "y": 3599.9999593854595,
+    "z": 5100
+   },
+   {
+    "x": 9598.6640625,
+    "y": 3599.9999593854595,
+    "z": 2100
+   },
+   {
+    "x": 8898.6640625,
+    "y": 3599.9999593854595,
+    "z": 2100
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "nitric-acid",
+  "fluid": true,
+  "fromGroup": 13,
+  "toGroup": 14,
+  "fromItem": "nitric-acid",
+  "toItem": "fused-modular-frame",
+  "sameLayer": true,
+  "fromLayer": 0,
+  "toLayer": 0,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_PipelineJunction_Cross_C_600301.Connection0",
+  "toPort": "Persistent_Level:PersistentLevel.Build_PipelineMK2_C_600319.PipelineConnection1",
+  "points": [
+   {
+    "x": 5796.5117187500255,
+    "y": 8999.999956929309,
+    "z": 374.999999999998
+   },
+   {
+    "x": 5996.5117187500255,
+    "y": 8999.999956929309,
+    "z": 374.999999999998
+   },
+   {
+    "x": 5996.5117187500255,
+    "y": 8999.999956929309,
+    "z": 3500
+   },
+   {
+    "x": 7701.335902446569,
+    "y": 8999.999956929309,
+    "z": 3500
+   },
+   {
+    "x": 7701.335902446569,
+    "y": 6499.999911702379,
+    "z": 3500
+   },
+   {
+    "x": 7701.335902446569,
+    "y": 6499.999911702379,
+    "z": 775
+   },
+   {
+    "x": 8001.335902446569,
+    "y": 6499.999911702379,
+    "z": 775
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "fused-modular-frame",
+  "fluid": false,
+  "fromGroup": 14,
+  "toGroup": 82,
+  "fromItem": "fused-modular-frame",
+  "toItem": "pressure-conversion-cube",
+  "sameLayer": false,
+  "fromLayer": 0,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_600329.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_601522.Input1",
+  "points": [
+   {
+    "x": 8601.3359375,
+    "y": 8999.999975635725,
+    "z": 100
+   },
+   {
+    "x": 8401.3359375,
+    "y": 8999.999975635725,
+    "z": 100
+   },
+   {
+    "x": 8401.3359375,
+    "y": 8999.999975635725,
+    "z": 4700
+   },
+   {
+    "x": 9200,
+    "y": 8999.999975635725,
+    "z": 4700
+   },
+   {
+    "x": 9200,
+    "y": 9200,
+    "z": 4700
+   },
+   {
+    "x": 9200,
+    "y": 9200,
+    "z": 5550
+   },
+   {
+    "x": 9200,
+    "y": 9200,
+    "z": 9200
+   },
+   {
+    "x": 9200,
+    "y": 13300,
+    "z": 9200
+   },
+   {
+    "x": 12118.234375,
+    "y": 13300,
+    "z": 9200
+   },
+   {
+    "x": 12118.234375,
+    "y": 17399.99996628252,
+    "z": 9200
+   },
+   {
+    "x": 12118.234375,
+    "y": 17399.99996628252,
+    "z": 6100
+   },
+   {
+    "x": 11818.234375,
+    "y": 17399.99996628252,
+    "z": 6100
+   }
+  ],
+  "passthroughs": [
+   {
+    "position": {
+     "x": 9200,
+     "y": 9200,
+     "z": 5550
+    },
+    "floorZ": 5550,
+    "yaw": 0
+   }
+  ]
+ },
+ {
+  "item": "aluminum-casing",
+  "fluid": false,
+  "fromGroup": 65,
+  "toGroup": 76,
+  "fromItem": "aluminum-casing",
+  "toItem": "radio-control-unit",
+  "sameLayer": true,
+  "fromLayer": 1,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_601215.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk6_C_601391.ConveyorAny0",
+  "points": [
+   {
+    "x": 750,
+    "y": 11300.000033717479,
+    "z": 6100
+   },
+   {
+    "x": 250,
+    "y": 11300.000033717479,
+    "z": 6100
+   },
+   {
+    "x": 250,
+    "y": 11300.000033717479,
+    "z": 8800
+   },
+   {
+    "x": 250,
+    "y": 12500,
+    "z": 8800
+   },
+   {
+    "x": 10600,
+    "y": 12500,
+    "z": 8800
+   },
+   {
+    "x": 10600,
+    "y": 13700,
+    "z": 8800
+   },
+   {
+    "x": 10600,
+    "y": 13700,
+    "z": 6500
+   },
+   {
+    "x": 10400,
+    "y": 13700,
+    "z": 6500
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "iron-plate",
+  "fluid": false,
+  "fromGroup": 66,
+  "toGroup": 13,
+  "fromItem": "iron-plate",
+  "toItem": "nitric-acid",
+  "sameLayer": false,
+  "fromLayer": 1,
+  "toLayer": 0,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_601223.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_600290.Input1",
+  "points": [
+   {
+    "x": 2450,
+    "y": 11300.000033717479,
+    "z": 6100
+   },
+   {
+    "x": 1950,
+    "y": 11300.000033717479,
+    "z": 6100
+   },
+   {
+    "x": 1950,
+    "y": 11300.000033717479,
+    "z": 9200
+   },
+   {
+    "x": 1600,
+    "y": 11300.000033717479,
+    "z": 9200
+   },
+   {
+    "x": 1600,
+    "y": 8400,
+    "z": 9200
+   },
+   {
+    "x": 2000,
+    "y": 8400,
+    "z": 9200
+   },
+   {
+    "x": 2000,
+    "y": 8400,
+    "z": 5550
+   },
+   {
+    "x": 2000,
+    "y": 8400,
+    "z": 5100
+   },
+   {
+    "x": 2000,
+    "y": 6499.999956929315,
+    "z": 5100
+   },
+   {
+    "x": 6801.3359375,
+    "y": 6499.999956929315,
+    "z": 5100
+   },
+   {
+    "x": 6801.3359375,
+    "y": 6499.999956929315,
+    "z": 300
+   },
+   {
+    "x": 6601.3359375,
+    "y": 6499.999956929315,
+    "z": 300
+   }
+  ],
+  "passthroughs": [
+   {
+    "position": {
+     "x": 2000,
+     "y": 8400,
+     "z": 5550
+    },
+    "floorZ": 5550,
+    "yaw": 0
+   }
+  ]
+ },
+ {
+  "item": "rotor",
+  "fluid": false,
+  "fromGroup": 67,
+  "toGroup": 79,
+  "fromItem": "rotor",
+  "toItem": "uranium-fuel-rod",
+  "sameLayer": true,
+  "fromLayer": 1,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_601231.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk6_C_601466.ConveyorAny0",
+  "points": [
+   {
+    "x": 4150,
+    "y": 11300.000033717479,
+    "z": 6100
+   },
+   {
+    "x": 3650,
+    "y": 11300.000033717479,
+    "z": 6100
+   },
+   {
+    "x": 3650,
+    "y": 11300.000033717479,
+    "z": 9200
+   },
+   {
+    "x": 3650,
+    "y": 18200,
+    "z": 9200
+   },
+   {
+    "x": 7068.234375,
+    "y": 18200,
+    "z": 9200
+   },
+   {
+    "x": 7068.234375,
+    "y": 18200,
+    "z": 7100
+   },
+   {
+    "x": 6868.234375,
+    "y": 18200,
+    "z": 7100
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "crystal-oscillator",
+  "fluid": false,
+  "fromGroup": 68,
+  "toGroup": 76,
+  "fromItem": "crystal-oscillator",
+  "toItem": "radio-control-unit",
+  "sameLayer": true,
+  "fromLayer": 1,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_601255.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk6_C_601386.ConveyorAny0",
+  "points": [
+   {
+    "x": 6297.02734375,
+    "y": 11300.000012311964,
+    "z": 7100
+   },
+   {
+    "x": 5397.02734375,
+    "y": 11300.000012311964,
+    "z": 7100
+   },
+   {
+    "x": 5397.02734375,
+    "y": 11300.000012311964,
+    "z": 8000
+   },
+   {
+    "x": 5397.02734375,
+    "y": 14000,
+    "z": 8000
+   },
+   {
+    "x": 10600,
+    "y": 14000,
+    "z": 8000
+   },
+   {
+    "x": 10600,
+    "y": 14000,
+    "z": 6700
+   },
+   {
+    "x": 10400,
+    "y": 14000,
+    "z": 6700
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "electromagnetic-control-rod",
+  "fluid": false,
+  "fromGroup": 70,
+  "toGroup": 79,
+  "fromItem": "electromagnetic-control-rod",
+  "toItem": "uranium-fuel-rod",
+  "sameLayer": true,
+  "fromLayer": 1,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_601291.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk6_C_601464.ConveyorAny0",
+  "points": [
+   {
+    "x": 10250,
+    "y": 11300.000033717479,
+    "z": 6100
+   },
+   {
+    "x": 9750,
+    "y": 11300.000033717479,
+    "z": 6100
+   },
+   {
+    "x": 9750,
+    "y": 11300.000033717479,
+    "z": 8800
+   },
+   {
+    "x": 10800,
+    "y": 11300.000033717479,
+    "z": 8800
+   },
+   {
+    "x": 10800,
+    "y": 17600,
+    "z": 8800
+   },
+   {
+    "x": 7068.234375,
+    "y": 17600,
+    "z": 8800
+   },
+   {
+    "x": 7068.234375,
+    "y": 17600,
+    "z": 6700
+   },
+   {
+    "x": 6868.234375,
+    "y": 17600,
+    "z": 6700
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "sulfuric-acid",
+  "fluid": true,
+  "fromGroup": 16,
+  "toGroup": 17,
+  "fromItem": "sulfuric-acid",
+  "toItem": "non-fissile-uranium",
+  "sameLayer": true,
+  "fromLayer": 0,
+  "toLayer": 0,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_PipelineJunction_Cross_C_600365.Connection0",
+  "toPort": "Persistent_Level:PersistentLevel.Build_PipelineMK2_C_600391.PipelineConnection1",
+  "points": [
+   {
+    "x": 2604.55859375,
+    "y": 11799.999942526721,
+    "z": 2375
+   },
+   {
+    "x": 3004.55859375,
+    "y": 11799.999942526721,
+    "z": 2375
+   },
+   {
+    "x": 3004.55859375,
+    "y": 11799.999942526721,
+    "z": 3500
+   },
+   {
+    "x": 3301.332748900931,
+    "y": 11799.999942526721,
+    "z": 3500
+   },
+   {
+    "x": 3301.332748900931,
+    "y": 10299.999959686835,
+    "z": 3500
+   },
+   {
+    "x": 3301.332748900931,
+    "y": 10299.999959686835,
+    "z": 575
+   },
+   {
+    "x": 3601.332748900931,
+    "y": 10299.999959686835,
+    "z": 575
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "non-fissile-uranium",
+  "fluid": false,
+  "fromGroup": 17,
+  "toGroup": 85,
+  "fromItem": "non-fissile-uranium",
+  "toItem": "encased-plutonium-cell",
+  "sameLayer": false,
+  "fromLayer": 0,
+  "toLayer": 2,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_600396.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_601579.Input1",
+  "points": [
+   {
+    "x": 4201.3359375,
+    "y": 12799.999975635725,
+    "z": 100
+   },
+   {
+    "x": 3301.3359375,
+    "y": 12799.999975635725,
+    "z": 100
+   },
+   {
+    "x": 3301.3359375,
+    "y": 12799.999975635725,
+    "z": 4700
+   },
+   {
+    "x": 400,
+    "y": 12799.999975635725,
+    "z": 4700
+   },
+   {
+    "x": 400,
+    "y": 6000,
+    "z": 4700
+   },
+   {
+    "x": 400,
+    "y": 6000,
+    "z": 5550
+   },
+   {
+    "x": 400,
+    "y": 6000,
+    "z": 9550
+   },
+   {
+    "x": 400,
+    "y": 6000,
+    "z": 12400
+   },
+   {
+    "x": 1000,
+    "y": 6000,
+    "z": 12400
+   },
+   {
+    "x": 1000,
+    "y": 6000,
+    "z": 15200
+   },
+   {
+    "x": 1000,
+    "y": 1499.9993693536053,
+    "z": 15200
+   },
+   {
+    "x": 299.9983520546075,
+    "y": 1499.9993693536053,
+    "z": 15200
+   },
+   {
+    "x": 299.9983520546075,
+    "y": 1499.9993693536053,
+    "z": 10400
+   },
+   {
+    "x": 599.9983520546075,
+    "y": 1499.9993693536053,
+    "z": 10400
+   }
+  ],
+  "passthroughs": [
+   {
+    "position": {
+     "x": 400,
+     "y": 6000,
+     "z": 5550
+    },
+    "floorZ": 5550,
+    "yaw": 0
+   },
+   {
+    "position": {
+     "x": 400,
+     "y": 6000,
+     "z": 9550
+    },
+    "floorZ": 9550,
+    "yaw": 0
+   }
+  ]
+ },
+ {
+  "item": "reinforced-iron-plate",
+  "fluid": false,
+  "fromGroup": 72,
+  "toGroup": 74,
+  "fromItem": "reinforced-iron-plate",
+  "toItem": "modular-frame",
+  "sameLayer": true,
+  "fromLayer": 1,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_601307.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_601322.Input1",
+  "points": [
+   {
+    "x": 750,
+    "y": 14900.000033717479,
+    "z": 6100
+   },
+   {
+    "x": 250,
+    "y": 14900.000033717479,
+    "z": 6100
+   },
+   {
+    "x": 250,
+    "y": 14900.000033717479,
+    "z": 8800
+   },
+   {
+    "x": 250,
+    "y": 13799.999966282521,
+    "z": 8800
+   },
+   {
+    "x": 6050,
+    "y": 13799.999966282521,
+    "z": 8800
+   },
+   {
+    "x": 6050,
+    "y": 13799.999966282521,
+    "z": 6100
+   },
+   {
+    "x": 5750,
+    "y": 13799.999966282521,
+    "z": 6100
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "modular-frame",
+  "fluid": false,
+  "fromGroup": 74,
+  "toGroup": 80,
+  "fromItem": "modular-frame",
+  "toItem": "heavy-modular-frame",
+  "sameLayer": true,
+  "fromLayer": 1,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_601339.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk6_C_601495.ConveyorAny0",
+  "points": [
+   {
+    "x": 3350,
+    "y": 14900.000033717479,
+    "z": 6100
+   },
+   {
+    "x": 2850,
+    "y": 14900.000033717479,
+    "z": 6100
+   },
+   {
+    "x": 2850,
+    "y": 14900.000033717479,
+    "z": 9200
+   },
+   {
+    "x": 2850,
+    "y": 18900,
+    "z": 9200
+   },
+   {
+    "x": 9668.234375,
+    "y": 18900,
+    "z": 9200
+   },
+   {
+    "x": 9668.234375,
+    "y": 17300,
+    "z": 9200
+   },
+   {
+    "x": 9668.234375,
+    "y": 17300,
+    "z": 6500
+   },
+   {
+    "x": 9468.234375,
+    "y": 17300,
+    "z": 6500
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "radio-control-unit",
+  "fluid": false,
+  "fromGroup": 75,
+  "toGroup": 82,
+  "fromItem": "radio-control-unit",
+  "toItem": "pressure-conversion-cube",
+  "sameLayer": true,
+  "fromLayer": 1,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_601375.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_601527.Input1",
+  "points": [
+   {
+    "x": 7497.02734375,
+    "y": 14900.000012311964,
+    "z": 7100
+   },
+   {
+    "x": 6597.02734375,
+    "y": 14900.000012311964,
+    "z": 7100
+   },
+   {
+    "x": 6597.02734375,
+    "y": 14900.000012311964,
+    "z": 9200
+   },
+   {
+    "x": 10200,
+    "y": 14900.000012311964,
+    "z": 9200
+   },
+   {
+    "x": 10200,
+    "y": 17699.99996628252,
+    "z": 9200
+   },
+   {
+    "x": 12118.234375,
+    "y": 17699.99996628252,
+    "z": 9200
+   },
+   {
+    "x": 12118.234375,
+    "y": 17699.99996628252,
+    "z": 6300
+   },
+   {
+    "x": 11418.234375,
+    "y": 17699.99996628252,
+    "z": 6300
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "caterium-ingot",
+  "fluid": false,
+  "fromGroup": 20,
+  "toGroup": 41,
+  "fromItem": "caterium-ingot",
+  "toItem": "quickwire",
+  "sameLayer": true,
+  "fromLayer": 0,
+  "toLayer": 0,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_600465.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_600905.Input1",
+  "points": [
+   {
+    "x": 1000,
+    "y": 15800.000057473279,
+    "z": 2100
+   },
+   {
+    "x": 700,
+    "y": 15800.000057473279,
+    "z": 2100
+   },
+   {
+    "x": 700,
+    "y": 15800.000057473279,
+    "z": 5100
+   },
+   {
+    "x": 2500,
+    "y": 15800.000057473279,
+    "z": 5100
+   },
+   {
+    "x": 2500,
+    "y": 25899.99996628252,
+    "z": 5100
+   },
+   {
+    "x": 4350,
+    "y": 25899.99996628252,
+    "z": 5100
+   },
+   {
+    "x": 4350,
+    "y": 25899.99996628252,
+    "z": 500
+   },
+   {
+    "x": 4050,
+    "y": 25899.99996628252,
+    "z": 500
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "concrete",
+  "fluid": false,
+  "fromGroup": 23,
+  "toGroup": 51,
+  "fromItem": "concrete",
+  "toItem": "encased-industrial-beam",
+  "sameLayer": false,
+  "fromLayer": 0,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_600528.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_601015.Input1",
+  "points": [
+   {
+    "x": 4800,
+    "y": 15800.000057473279,
+    "z": 2100
+   },
+   {
+    "x": 4500,
+    "y": 15800.000057473279,
+    "z": 2100
+   },
+   {
+    "x": 4500,
+    "y": 15800.000057473279,
+    "z": 5100
+   },
+   {
+    "x": 10100,
+    "y": 15800.000057473279,
+    "z": 5100
+   },
+   {
+    "x": 10100,
+    "y": 1200,
+    "z": 5100
+   },
+   {
+    "x": 5200,
+    "y": 1200,
+    "z": 5100
+   },
+   {
+    "x": 5200,
+    "y": 1200,
+    "z": 5550
+   },
+   {
+    "x": 5200,
+    "y": 1200,
+    "z": 8000
+   },
+   {
+    "x": 9750,
+    "y": 1200,
+    "z": 8000
+   },
+   {
+    "x": 9750,
+    "y": -100.00003371747823,
+    "z": 8000
+   },
+   {
+    "x": 9750,
+    "y": -100.00003371747823,
+    "z": 6300
+   },
+   {
+    "x": 9050,
+    "y": -100.00003371747823,
+    "z": 6300
+   }
+  ],
+  "passthroughs": [
+   {
+    "position": {
+     "x": 5200,
+     "y": 1200,
+     "z": 5550
+    },
+    "floorZ": 5550,
+    "yaw": 0
+   }
+  ]
+ },
+ {
+  "item": "heavy-modular-frame",
+  "fluid": false,
+  "fromGroup": 80,
+  "toGroup": 14,
+  "fromItem": "heavy-modular-frame",
+  "toItem": "fused-modular-frame",
+  "sameLayer": false,
+  "fromLayer": 1,
+  "toLayer": 0,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_601505.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_600315.Input1",
+  "points": [
+   {
+    "x": 8365.26171875,
+    "y": 18500.000012311964,
+    "z": 7100
+   },
+   {
+    "x": 7465.26171875,
+    "y": 18500.000012311964,
+    "z": 7100
+   },
+   {
+    "x": 7465.26171875,
+    "y": 18500.000012311964,
+    "z": 8400
+   },
+   {
+    "x": 7900,
+    "y": 18500.000012311964,
+    "z": 8400
+   },
+   {
+    "x": 7900,
+    "y": 6800,
+    "z": 8400
+   },
+   {
+    "x": 7600,
+    "y": 6800,
+    "z": 8400
+   },
+   {
+    "x": 7600,
+    "y": 6800,
+    "z": 5550
+   },
+   {
+    "x": 7600,
+    "y": 6800,
+    "z": 5100
+   },
+   {
+    "x": 7600,
+    "y": 4200,
+    "z": 5100
+   },
+   {
+    "x": 9401.3359375,
+    "y": 4200,
+    "z": 5100
+   },
+   {
+    "x": 9401.3359375,
+    "y": 6499.999956929315,
+    "z": 5100
+   },
+   {
+    "x": 9401.3359375,
+    "y": 6499.999956929315,
+    "z": 300
+   },
+   {
+    "x": 9201.3359375,
+    "y": 6499.999956929315,
+    "z": 300
+   }
+  ],
+  "passthroughs": [
+   {
+    "position": {
+     "x": 7600,
+     "y": 6800,
+     "z": 5550
+    },
+    "floorZ": 5550,
+    "yaw": 0
+   }
+  ]
+ },
+ {
+  "item": "pressure-conversion-cube",
+  "fluid": false,
+  "fromGroup": 81,
+  "toGroup": 84,
+  "fromItem": "pressure-conversion-cube",
+  "toItem": "plutonium-fuel-rod",
+  "sameLayer": true,
+  "fromLayer": 1,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_601515.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_601571.Input1",
+  "points": [
+   {
+    "x": 10518.234375,
+    "y": 18500.00003371748,
+    "z": 6100
+   },
+   {
+    "x": 10018.234375,
+    "y": 18500.00003371748,
+    "z": 6100
+   },
+   {
+    "x": 10018.234375,
+    "y": 18500.00003371748,
+    "z": 9200
+   },
+   {
+    "x": 10018.234375,
+    "y": 20999.99996628252,
+    "z": 9200
+   },
+   {
+    "x": 4350,
+    "y": 20999.99996628252,
+    "z": 9200
+   },
+   {
+    "x": 4350,
+    "y": 20999.99996628252,
+    "z": 6300
+   },
+   {
+    "x": 3650,
+    "y": 20999.99996628252,
+    "z": 6300
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "copper-ingot",
+  "fluid": false,
+  "fromGroup": 24,
+  "toGroup": 39,
+  "fromItem": "copper-ingot",
+  "toItem": "copper-sheet",
+  "sameLayer": true,
+  "fromLayer": 0,
+  "toLayer": 0,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_600549.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_600855.Input1",
+  "points": [
+   {
+    "x": 1000,
+    "y": 19600.000057473277,
+    "z": 2100
+   },
+   {
+    "x": 700,
+    "y": 19600.000057473277,
+    "z": 2100
+   },
+   {
+    "x": 700,
+    "y": 19600.000057473277,
+    "z": 4700
+   },
+   {
+    "x": 11500,
+    "y": 19600.000057473277,
+    "z": 4700
+   },
+   {
+    "x": 11500,
+    "y": 22599.99995938546,
+    "z": 4700
+   },
+   {
+    "x": 11500,
+    "y": 22599.99995938546,
+    "z": 2100
+   },
+   {
+    "x": 10800,
+    "y": 22599.99995938546,
+    "z": 2100
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "iron-ingot",
+  "fluid": false,
+  "fromGroup": 31,
+  "toGroup": 42,
+  "fromItem": "iron-ingot",
+  "toItem": "steel-ingot",
+  "sameLayer": true,
+  "fromLayer": 0,
+  "toLayer": 0,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_600696.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_600913.Input1",
+  "points": [
+   {
+    "x": 1000,
+    "y": 23400.000057473277,
+    "z": 2100
+   },
+   {
+    "x": 700,
+    "y": 23400.000057473277,
+    "z": 2100
+   },
+   {
+    "x": 700,
+    "y": 23400.000057473277,
+    "z": 5100
+   },
+   {
+    "x": 700,
+    "y": 26299.99996628252,
+    "z": 5100
+   },
+   {
+    "x": 6099.65625,
+    "y": 26299.99996628252,
+    "z": 5100
+   },
+   {
+    "x": 6099.65625,
+    "y": 26299.99996628252,
+    "z": 900
+   },
+   {
+    "x": 5799.65625,
+    "y": 26299.99996628252,
+    "z": 900
+   }
+  ],
+  "passthroughs": []
+ },
+ {
+  "item": "quartz-crystal",
+  "fluid": false,
+  "fromGroup": 37,
+  "toGroup": 69,
+  "fromItem": "quartz-crystal",
+  "toItem": "crystal-oscillator",
+  "sameLayer": false,
+  "fromLayer": 0,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_600822.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk6_C_601271.ConveyorAny0",
+  "points": [
+   {
+    "x": 7800,
+    "y": 23400.000057473277,
+    "z": 2100
+   },
+   {
+    "x": 7500,
+    "y": 23400.000057473277,
+    "z": 2100
+   },
+   {
+    "x": 7500,
+    "y": 23400.000057473277,
+    "z": 5100
+   },
+   {
+    "x": 4000,
+    "y": 23400.000057473277,
+    "z": 5100
+   },
+   {
+    "x": 4000,
+    "y": 12400,
+    "z": 5100
+   },
+   {
+    "x": 7600,
+    "y": 12400,
+    "z": 5100
+   },
+   {
+    "x": 7600,
+    "y": 12400,
+    "z": 5550
+   },
+   {
+    "x": 7600,
+    "y": 12400,
+    "z": 8000
+   },
+   {
+    "x": 7600,
+    "y": 10100,
+    "z": 8000
+   },
+   {
+    "x": 9400,
+    "y": 10100,
+    "z": 8000
+   },
+   {
+    "x": 9400,
+    "y": 10100,
+    "z": 6500
+   },
+   {
+    "x": 9200,
+    "y": 10100,
+    "z": 6500
+   }
+  ],
+  "passthroughs": [
+   {
+    "position": {
+     "x": 7600,
+     "y": 12400,
+     "z": 5550
+    },
+    "floorZ": 5550,
+    "yaw": 0
+   }
+  ]
+ },
+ {
+  "item": "copper-sheet",
+  "fluid": false,
+  "fromGroup": 38,
+  "toGroup": 49,
+  "fromItem": "copper-sheet",
+  "toItem": "circuit-board",
+  "sameLayer": false,
+  "fromLayer": 0,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_600843.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_600994.Input1",
+  "points": [
+   {
+    "x": 9600,
+    "y": 23400.000057473277,
+    "z": 2100
+   },
+   {
+    "x": 9300,
+    "y": 23400.000057473277,
+    "z": 2100
+   },
+   {
+    "x": 9300,
+    "y": 23400.000057473277,
+    "z": 5100
+   },
+   {
+    "x": 10500,
+    "y": 23400.000057473277,
+    "z": 5100
+   },
+   {
+    "x": 10500,
+    "y": -400,
+    "z": 5100
+   },
+   {
+    "x": 7600,
+    "y": -400,
+    "z": 5100
+   },
+   {
+    "x": 7600,
+    "y": -400,
+    "z": 5550
+   },
+   {
+    "x": 7600,
+    "y": -400,
+    "z": 8400
+   },
+   {
+    "x": 7600,
+    "y": -800,
+    "z": 8400
+   },
+   {
+    "x": 7150,
+    "y": -800,
+    "z": 8400
+   },
+   {
+    "x": 7150,
+    "y": -400.00003371747823,
+    "z": 8400
+   },
+   {
+    "x": 7150,
+    "y": -400.00003371747823,
+    "z": 6100
+   },
+   {
+    "x": 6850,
+    "y": -400.00003371747823,
+    "z": 6100
+   }
+  ],
+  "passthroughs": [
+   {
+    "position": {
+     "x": 7600,
+     "y": -400,
+     "z": 5550
+    },
+    "floorZ": 5550,
+    "yaw": 0
+   }
+  ]
+ },
+ {
+  "item": "quickwire",
+  "fluid": false,
+  "fromGroup": 40,
+  "toGroup": 54,
+  "fromItem": "quickwire",
+  "toItem": "encased-uranium-cell",
+  "sameLayer": false,
+  "fromLayer": 0,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_600886.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorBeltMk6_C_601074.ConveyorAny0",
+  "points": [
+   {
+    "x": 750.0001220703125,
+    "y": 27000.00003371748,
+    "z": 500
+   },
+   {
+    "x": 250.0001220703125,
+    "y": 27000.00003371748,
+    "z": 500
+   },
+   {
+    "x": 250.0001220703125,
+    "y": 27000.00003371748,
+    "z": 5100
+   },
+   {
+    "x": -100,
+    "y": 27000.00003371748,
+    "z": 5100
+   },
+   {
+    "x": -100,
+    "y": 4400,
+    "z": 5100
+   },
+   {
+    "x": 400,
+    "y": 4400,
+    "z": 5100
+   },
+   {
+    "x": 400,
+    "y": 4400,
+    "z": 5550
+   },
+   {
+    "x": 400,
+    "y": 4400,
+    "z": 8000
+   },
+   {
+    "x": 400,
+    "y": 3800.000244140625,
+    "z": 8000
+   },
+   {
+    "x": 7068.234375,
+    "y": 3800.000244140625,
+    "z": 8000
+   },
+   {
+    "x": 7068.234375,
+    "y": 3800.000244140625,
+    "z": 7100
+   },
+   {
+    "x": 6868.234375,
+    "y": 3800.000244140625,
+    "z": 7100
+   }
+  ],
+  "passthroughs": [
+   {
+    "position": {
+     "x": 400,
+     "y": 4400,
+     "z": 5550
+    },
+    "floorZ": 5550,
+    "yaw": 0
+   }
+  ]
+ },
+ {
+  "item": "steel-ingot",
+  "fluid": false,
+  "fromGroup": 42,
+  "toGroup": 55,
+  "fromItem": "steel-ingot",
+  "toItem": "iron-rod",
+  "sameLayer": false,
+  "fromLayer": 0,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_600915.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_601097.Input1",
+  "points": [
+   {
+    "x": 5208.73828125,
+    "y": 26700.00003371748,
+    "z": 900
+   },
+   {
+    "x": 4908.73828125,
+    "y": 26700.00003371748,
+    "z": 900
+   },
+   {
+    "x": 4908.73828125,
+    "y": 26700.00003371748,
+    "z": 4700
+   },
+   {
+    "x": -100,
+    "y": 26700.00003371748,
+    "z": 4700
+   },
+   {
+    "x": -100,
+    "y": 5200,
+    "z": 4700
+   },
+   {
+    "x": 5200,
+    "y": 5200,
+    "z": 4700
+   },
+   {
+    "x": 5200,
+    "y": 5200,
+    "z": 5550
+   },
+   {
+    "x": 5200,
+    "y": 5200,
+    "z": 7600
+   },
+   {
+    "x": 5200,
+    "y": 3399.9999241356704,
+    "z": 7600
+   },
+   {
+    "x": 8468.234375,
+    "y": 3399.9999241356704,
+    "z": 7600
+   },
+   {
+    "x": 8468.234375,
+    "y": 3399.9999241356704,
+    "z": 6300
+   },
+   {
+    "x": 8068.234375,
+    "y": 3399.9999241356704,
+    "z": 6300
+   }
+  ],
+  "passthroughs": [
+   {
+    "position": {
+     "x": 5200,
+     "y": 5200,
+     "z": 5550
+    },
+    "floorZ": 5550,
+    "yaw": 0
+   }
+  ]
+ },
+ {
+  "item": "steel-pipe",
+  "fluid": false,
+  "fromGroup": 43,
+  "toGroup": 51,
+  "fromItem": "steel-pipe",
+  "toItem": "encased-industrial-beam",
+  "sameLayer": false,
+  "fromLayer": 0,
+  "toLayer": 1,
+  "fromPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentMerger_C_600931.Output1",
+  "toPort": "Persistent_Level:PersistentLevel.Build_ConveyorAttachmentSplitter_C_601010.Input1",
+  "points": [
+   {
+    "x": 7100,
+    "y": 26700.000050576215,
+    "z": 700
+   },
+   {
+    "x": 6700,
+    "y": 26700.000050576215,
+    "z": 700
+   },
+   {
+    "x": 6700,
+    "y": 26700.000050576215,
+    "z": 4700
+   },
+   {
+    "x": 12000,
+    "y": 26700.000050576215,
+    "z": 4700
+   },
+   {
+    "x": 12000,
+    "y": 2000,
+    "z": 4700
+   },
+   {
+    "x": 6800,
+    "y": 2000,
+    "z": 4700
+   },
+   {
+    "x": 6800,
+    "y": 2000,
+    "z": 5550
+   },
+   {
+    "x": 6800,
+    "y": 2000,
+    "z": 8400
+   },
+   {
+    "x": 6800,
+    "y": 400,
+    "z": 8400
+   },
+   {
+    "x": 9750,
+    "y": 400,
+    "z": 8400
+   },
+   {
+    "x": 9750,
+    "y": -400.00003371747823,
+    "z": 8400
+   },
+   {
+    "x": 9750,
+    "y": -400.00003371747823,
+    "z": 6100
+   },
+   {
+    "x": 9450,
+    "y": -400.00003371747823,
+    "z": 6100
+   }
+  ],
+  "passthroughs": [
+   {
+    "position": {
+     "x": 6800,
+     "y": 2000,
+     "z": 5550
+    },
+    "floorZ": 5550,
+    "yaw": 0
+   }
+  ]
+ }
+]
