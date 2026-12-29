@@ -280,6 +280,29 @@ test('量子编码站从 Input1 起算，镄和另外两种固体各有独立入
     ['dark-matter-residue','excited-photonic-matter']);
 });
 
+function checkMixedInputs(game,objects,from,to) {
+  const audit=()=>crossRequests(new Map(),[from.entry],objects,game,true);
+  assert.deepEqual(audit(),[]);
+  connect(schema,{...from.host,objects},from.name,{...to.host,objects},to.name);
+  assert.deepEqual(ports.connectionIssues(objects),[]);
+  assert.throws(audit,/混接/);
+}
+
+test('同一量子编码站的镄与电磁控制棒共用一条带时，即使互指正确也拒绝', () => {
+  const {game,objects,ps}=encoderTemplate();
+  checkMixedInputs(game,objects,ps.find(p=>p.material==='ficsonium'&&p.dir==='out'),
+    ps.find(p=>p.material==='electromagnetic-control-rod'&&p.dir==='in'));
+});
+
+test('同一搅拌器的水与重油渣共用一张管网时，即使互指正确也拒绝', () => {
+  const game=JSON.parse(fs.readFileSync('src/data/game.json','utf8'));
+  const tpl=loadTemplate('blueprints/satble test2','7 搅拌器 C.sbp','Build_Blender_C',new Map());
+  tpl.objects.find(o=>o.typePath.endsWith('.Build_Blender_C')).properties.mCurrentRecipe={value:{pathName:game.recipes['fuel-diluted'].path}};
+  const byName=new Map(tpl.objects.map(o=>[o.instanceName,o]));
+  const ps=blockPorts({layer:0,objects:[...byName.keys()],bounds:tpl},byName,game);
+  checkMixedInputs(game,tpl.objects,ps.find(p=>p.material==='water'),ps.find(p=>p.material==='heavy-oil-residue'));
+});
+
 test('量子编码站三个入口同时布线：绕过模板竖管，升降机全在机外，成品不碰组内带', () => {
   const {game,objects,layout,ps}=encoderTemplate();
   let id=0;

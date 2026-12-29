@@ -99,12 +99,15 @@ export function blockPorts(entry, byName, game, checkNet) {
   for (const net of belts) {
     const m = net.mports[0];
     if (!m && recipe) continue;
+    if (net.mports.some(p=>ordinal(p)!==ordinal(m) || /^Output/i.test(p.name)!==/^Output/i.test(m.name)))
+      throw new Error(`g${entry.group} 固体机器口混接：${net.mports.map(p=>p.name).join('、')}`);
     const bus = m ? (/^Output/i.test(m.name) ? 'out' : 'in') :
       (net.comps.some(c => /Merger/.test(c.parentEntityName)) ? 'out' : 'in');
     add(net, bus, false, bus === 'in' && m ? inputs.indexOf(ordinal(m)) : 0);
   }
   for (const net of pipeNets(objects)) {
     const mains = net.comps.filter(c => c.typePath.endsWith('FGPipeConnectionFactory'));
+    if (net.mixed) throw new Error(`g${entry.group} 管道机器口混接：${mains.map(c=>c.instanceName).join('、')}`);
     if (!mains.length || net.dir === 'either') continue;
     const ambiguous = mains.every(c => !/\.Pipe(Input|Output)/i.test(c.instanceName));
     const outOnly = ambiguous && !Object.keys(recipe?.in ?? {}).some(k => FLUIDS.has(k));

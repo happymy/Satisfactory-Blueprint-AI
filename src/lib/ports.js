@@ -233,12 +233,13 @@ export function pipeNets(objects) {
     // 机器管口决定这一路是进还是出；退出端口名的序号（PipeInputFactory → 0，PipeInputFactory1 → 1）
     const mains = group.filter((o) => (o.typePath ?? '').endsWith('FGPipeConnectionFactory'));
     const dirs = new Set();
-    let index = 0;
+    const indices = new Set();
     for (const m of mains) {
       dirs.add(side(m));
-      index = Math.max(index,slots.get(`${m.parentEntityName}:${side(m)}`).indexOf(m));
+      indices.add(slots.get(`${m.parentEntityName}:${side(m)}`).indexOf(m));
     }
-    nets.push({ dir: dirs.size === 1 ? [...dirs][0] : 'either', index, comps: group });
+    nets.push({ dir: dirs.size === 1 ? [...dirs][0] : 'either', index: Math.max(0,...indices),
+      mixed: dirs.size>1 || indices.size>1, comps: group });
   }
   return nets;
 }
