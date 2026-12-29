@@ -1,6 +1,6 @@
 # 项目交接单（HANDOFF）
 
-2026-12-29，分支 `feature/project-completion`。生成追溯与旧映射修复已完成本地验证。已获自动本地提交授权；未推送、未投放游戏目录、未操作存档。
+2026-12-29，分支 `feature/project-completion`。生成追溯与旧映射修复已完成本地验证。经授权仅投放三张小样；未推送、未操作存档。
 
 ## 1. 任务目标与验收口径
 
@@ -18,10 +18,11 @@
 - `node --test tests/generation.test.mjs`：错配用例修复前 34/35，修复后 35/35。`node --test`：117/117，失败、取消、跳过均为 0。
 - 两份固定 CSV 已运行 `check-csv`、`gen-group --dump`、`gen-wire`、`gen-cross` 及 `gen-cross --all-layers`，静态审计全部通过。默认模板、120 m，游戏数据 1.2，蓝图头 46 / 368883。
 - `tmp/gen/routing-nuke-mapfix*`（`demo/factoriolab_list 核电优化配方.csv`）：组内 135、同层 29、全层 42（跨层 13）。`routing-multi-mapfix*`（`doc/factoriolab_list.csv`）：227、32、52（跨层 20）。对照 `-hole` 的 22 个文件和对照 `-report` 的 4 份物料流报告逐字节一致，106 项校验值和 155 条主干请求复核通过。详见 `doc/项目完善路线图.md` 第 2 节。外部多轮 CSV 本轮未复跑。
+- `fb75dc2` 已记录上述复验。三张 `tmp/gen/routing-sample-report-{bend,solid,water}` 小样的 `.sbp` 与 `.sbpcfg` 已投放游戏蓝图目录 `satble test2`，6 个文件回读及 SHA-256 一致。无同名文件需要覆盖。未投放完整产线，`gameVerified` 仍为 `false`。
 
 ## 4. 下一步立刻执行
 
-1. 上述本地工作已完成。等用户授权投放或提供游戏反馈。`tmp/gen/routing-sample-report-{bend,solid,water}` 均有 `.sbp`、`.sbpcfg` 和 `-meta.json`。按 `doc/生成指南.md` 第 7 节在独立测试存档依次验证单弯通水、双层铁锭升降机穿孔、副产水穿孔和泵供电。
+1. 等待用户提供游戏实测反馈，无需再次投放。按 `doc/生成指南.md` 第 7 节在独立测试存档依次验证单弯通水、双层铁锭升降机穿孔、副产水穿孔和泵供电。
 2. 另测有竞争水源的最小循环，核对扬程及副产物优先消耗。小样通过后再实测完整 CSV，记录游戏和模组版本、实际输送量及断点。
 
 ## 5. 关键约束与已排雷事项
