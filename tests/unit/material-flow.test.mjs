@@ -103,6 +103,13 @@ test('报告标明核电裸机不接主干', () => {
   assert.equal(routing.flowReport(model,game,true).materials['uranium-fuel-rod'].skip,'核电裸机');
 });
 
+test('原料声明缺少物品名时阻止跨组把水改成副产回流', () => {
+  const entries=['alumina-solution','aluminum-scrap'].map((item,group)=>({item,group,layer:0}));
+  const csv='export\nItem,Items,Recipe,Machine\nalumina-solution,120,alumina-solution,refinery\naluminum-scrap,180,aluminum-scrap,refinery\n,120,water,water-extractor';
+  const result=buildMaterialFlow(csv,game,entries);
+  assert.ok(result.problems.some(s=>s.includes('未解析')));
+});
+
 for (const [source, item, target, fluid] of [
   ['ficsonium-fuel-rod', 'dark-matter-residue', 'dark-matter-crystal', true],
   ['alumina-solution', 'silica', 'aluminum-ingot', false],

@@ -14,6 +14,7 @@ import { FLUIDS } from './layout-redo.js';
 export function buildMaterialFlow(csvText, game, entries, objects) {
   const csv = parseFactoriolabCsv(csvText);
   const { steps, problems } = buildSpec(csv, game);
+  if (!csv.steps.length || csv.skipped.length) problems.push('CSV 工段缺失或存在未解析行');
   const byItem = new Map(steps.map((s) => [s.item, s]));
   const byName = objects === undefined ? null : new Map(objects.map(o => [o.instanceName, o]));
   const clocks = new Map();
