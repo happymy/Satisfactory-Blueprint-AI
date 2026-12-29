@@ -13,7 +13,7 @@ import { paintPipe } from '../src/lib/pipe.js';
 import { paintEntryPipes } from '../src/lib/paint-fluids.js';
 import { findEmptyNetActors } from '../src/lib/prune-empty-nets.js';
 import { addSign, SIGN_SCALE } from '../src/lib/sign.js';
-import { FLUIDS, MAP_FLUIDS, hasFluidOutput, eatsIntermediateFluid } from '../src/lib/layout-redo.js';
+import { FLUIDS, MAP_FLUIDS, fluidsOf, mustBottom } from '../src/lib/layout-redo.js';
 import { loadTemplate, placeTemplate, turner } from '../src/lib/template-block.js';
 import { makeNormalizer } from '../src/lib/version-normalize.js';
 
@@ -97,33 +97,27 @@ const v46bp = Parser.ParseBlueprintFiles('v46', toAB(read(v46SrcFile)), toAB(rea
 const normalize = makeNormalizer(schema, v46bp.objects);
 
 // 3. 每个 step 按运力拆组，每组分配模板块（块内台数 ≤ 剩余需求）
-//    产品总流量超过运力就拆组：固体 Mk6 带 1200 / 液体 Mk2 管 600。
-//    「同产品超运力拆多组」是硬规则——氧化铝溶液 625>600 必须拆 2 组，不能整机紧挨算 1 组。
+//    每条输入和输出分别核算：固体 Mk6 带 1200 / 流体 Mk2 管 600。
 const groups = [];
 const problems = [];
-// 运力按产品（含副产）是否有流体判断
-const capOfStep = (s) => (s.outputs ?? []).some((o) => FLUIDS.has(o.item)) ? CAP_FLUID : CAP_SOLID;
 for (const s of plan) {
+  stage('布局');
   const rec = game.recipes[s.recipe];
-  // 先把 step 的机器按累计流量切成若干运力组：每组总流量 ≤ 运力。
-  // 例：氧化铝溶液 625>600 → clocks[2.5,2.5,0.2] 切成 [2.5,2.5]=600 + [0.2]=25 两组。
-  const totalClock = s.clocks.reduce((a, b) => a + b, 0) || 1;
-  const cap = capOfStep(s);
-  const runOf = []; // 每台机器属于哪个运力组
+  // 同配方各路流量均与时钟和成正比；同名进出料分属两路，不能抵扣。
+  const lanes = [...Object.entries(rec.in), ...Object.entries(rec.out)].map(([item, n]) => ({
+    item, rate: n * 60 / rec.time, cap: FLUIDS.has(item) ? CAP_FLUID : CAP_SOLID,
+  }));
+  const runOf = [];
   let run = 0, acc = 0;
   for (const c of s.clocks) {
-    const flow = s.rate * c / totalClock;
-    if (acc > 0 && acc + flow > cap + 1e-6) { run++; acc = 0; }
-    runOf.push(run); acc += flow;
+    const over = lanes.find(p => p.rate * c > p.cap + 1e-6);
+    if (over) throw new Error(`${s.item}: 单机 ${over.item} 流量 ${over.rate * c}/min 超过运力 ${over.cap}/min`);
+    if (lanes.some(p => p.rate * (acc + c) > p.cap + 1e-6)) { run++; acc = 0; }
+    runOf.push(run); acc += c;
   }
   const runCount = run + 1;
-  const capUse = (clock) => {
-    let f = 0;
-    for (const [item, n] of [...Object.entries(rec.in), ...Object.entries(rec.out)]) {
-      f = Math.max(f, ((n * 60) / rec.time * clock) / (FLUIDS.has(item) ? CAP_FLUID : CAP_SOLID));
-    }
-    return f;
-  };
+  const bottom = mustBottom(s);
+  stage('模板');
   const files = TEMPLATES[s.machine] ?? [];
   // 贪心：每次取能装下且不超过剩余需求的最大块
   const clocks = s.clocks.slice();
@@ -148,7 +142,7 @@ for (const s of plan) {
       // 无模板（含核电站）：造裸机块，每台一个，用净空盒当块尺寸
       const c = game.machines[s.machine].clearance;
       const cw = (c.max.x - c.min.x) * 100, cd = (c.max.y - c.min.y) * 100, h = (c.max.z - c.min.z) * 100;
-      const n = remain;
+      const n = runRemain;
       // 裸机块按每层宽度拆成多行子串：每行最多 k 台，避免整组 252m 塞进 160m 层。
       const perRow = Math.max(1, Math.floor((size - 2 * pad) / (cw + 100)));
       let placedN = 0;
@@ -159,7 +153,7 @@ for (const s of plan) {
         // 净空盒相对机器原点的偏移：yaw=180 时 min=-max、max=-min
         const boxMinX = nukeYaw === 180 ? -c.max.x * 100 : c.min.x * 100;
         const boxMinY = nukeYaw === 180 ? -c.max.y * 100 : c.min.y * 100;
-        groups.push({ step: s, plain: true, count: k, w, d: cd, machineW: cw, machineMinX: boxMinX, machineMaxX: boxMinX + cw, machineMinY: boxMinY, machineMaxY: boxMinY + cd, topZ: h, clocks: clocks.slice(used + placedN, used + placedN + k), yaw: nukeYaw, runGroup: runOf[used + placedN] ?? 0, runCount, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
+        groups.push({ step: s, plain: true, count: k, w, d: cd, machineW: cw, originX: -boxMinX, machineMinX: 0, machineMaxX: w, machineMinY: boxMinY, machineMaxY: boxMinY + cd, topZ: h, clocks: clocks.slice(used + placedN, used + placedN + k), yaw: nukeYaw, runGroup: curRun, runCount, bottom });
         placedN += k;
       }
       used += n;
@@ -201,14 +195,14 @@ for (const s of plan) {
     // 自带砖的机器：砖占地可能超出 game.json 净空盒（量子编码器砖宽2400>净空盒2200、
     // 转化站砖深2500>净空盒1600），按净空盒贴合会让砖互相压住（少一列地基/行间没间隔）。
     // 只对这两个机器用「净空盒 ∪ 砖bbox」修正对应方向；其他模板保持原净空盒逻辑（避免管道外伸导致机器隔多地基）。
-    if (s.machine === 'quantum-encoder' || s.machine === 'converter') {
+    if (chosen.hasFloor && (s.machine === 'quantum-encoder' || s.machine === 'converter')) {
       const bx0 = 0, bx1 = T.w; // 砖 bbox 相对 bbox minX
       const by0 = T.minY - firstRot.y, by1 = T.maxY - firstRot.y; // 砖 bbox 相对机器原点
       machineMinX = Math.min(machineMinX, bx0); machineMaxX = Math.max(machineMaxX, bx1);
       machineMinY = Math.min(machineMinY, by0); machineMaxY = Math.max(machineMaxY, by1);
     }
     const machineW = machineMaxX - machineMinX;
-    groups.push({ step: s, tpl: chosen, w: T.w, d: T.d, machineW, machineMinX, machineMaxX, machineMinY, machineMaxY, topZ: chosen.topZ, clocks: gClocks, yaw, runGroup: runOf[used - gClocks.length] ?? 0, runCount, bottom: hasFluidOutput(s) || eatsIntermediateFluid(s), fluids: [...new Set([...s.inputs, ...s.outputs].filter((i) => FLUIDS.has(i.item)).map((i) => i.item))].sort().join(',') });
+    groups.push({ step: s, tpl: chosen, w: T.w, d: T.d, machineW, machineMinX, machineMaxX, machineMinY, machineMaxY, topZ: chosen.topZ, clocks: gClocks, yaw, runGroup: curRun, runCount, bottom });
   }
 }
 if (problems.length) { console.warn('分组提示:', problems.slice(0, 10)); }
@@ -217,11 +211,7 @@ protectTemplates(templates);
 
 // 4. 布局：液体档在底层（同种相邻），其余按依赖；整组不拆散、下对齐、四周留空间
 stage('布局');
-// gap=组间距基准、aisle=行间距基准。用户要求行/组间距 ≤2 地基、尽量 1 地基。
-// row.d 已含 2*pad(400cm) + 模板 bbox 外伸，aisle 再叠加会让实际 AABB 间距达 2.5~3 地基，
-// 故 aisle 取 0，让 2pad+外伸 自己构成约 1~2 地基的间隙。
-const gap = 800, aisle = 0;
-// 同一产品拆出的多块之间紧贴（间距 0）；不同产品之间留 gap。
+const gap = 800;
 // 「同组机器中间不留空间、只首尾留」——首尾由 pad 提供，块内机器由模板自带紧贴。
 // 块间距按「机器净空盒」算，不是块包围盒（模板管道外伸会让 bbox 紧贴但机器隔一个多地基）。
 // between 返回「b.dx - a.dx」：
@@ -235,43 +225,95 @@ const between = (a, b) => {
 };
 // 最顶层：核电站 + 所有粒子加速器（用户要求两者同层）
 const isTopLayer = (g) => g.step.machine === 'nuclear-power-plant' || g.step.machine === 'particle-accelerator';
-const bottom = groups.filter((g) => g.bottom && !isTopLayer(g)).sort((a, b) => a.fluids.localeCompare(b.fluids) || a.step.item.localeCompare(b.step.item));
+// 延续已开始的中间流体，先补齐目标工段的沉底依赖。先移出待排集合以截断回收环。
+const pending = new Map(), active = new Set(), bottom = [];
+for (const g of groups) if (g.bottom && !isTopLayer(g)) {
+  if (!pending.has(g.step)) pending.set(g.step, []);
+  pending.get(g.step).push(g);
+}
+// 回收工段同时进出同种流体，须先排独立消费端，再排回收端和主产端，避免首产首消自环。
+const intermediate = item => FLUIDS.has(item) && !MAP_FLUIDS.has(item);
+const returns = new Map(), downstream = new Map(), companions = new Map();
+for (const source of pending.keys()) {
+  const { item } = source;
+  if (!intermediate(item)) continue;
+  const consumers = [...pending.keys()].filter(s => s.inputs.some(i => i.item === item));
+  if (consumers.length < 2) continue;
+  const recycle = consumers.find(s => s.outputs.some(o => o.item === item));
+  const sink = consumers.find(s => !s.outputs.some(o => o.item === item));
+  if (recycle && sink) {
+    returns.set(source, { sink, recycle });
+    companions.set(sink, source);
+    continue;
+  }
+  // 分支先延续中间液体，避免固体依赖把石油焦提前到燃料之前。
+  const next = consumers.find(s => intermediate(s.item));
+  if (!next) continue;
+  downstream.set(source, next);
+  if (consumers.length === 2) companions.set(next, consumers.find(s => s !== next));
+}
+const placeBottom = step => {
+  const blocks = pending.get(step);
+  if (!blocks) return;
+  pending.delete(step);
+  for (const input of step.inputs) placeBottom(byItem.get(input.item));
+  const loop = returns.get(step);
+  if (loop) {
+    placeBottom(loop.sink);
+    placeBottom(loop.recycle);
+  }
+  bottom.push(...blocks);
+  for (const item of fluidsOf(step)) if (intermediate(item)) active.add(item);
+  if (downstream.has(step)) placeBottom(downstream.get(step));
+};
+while (pending.size) {
+  const steps = [...pending.keys()];
+  placeBottom(steps.find(s => fluidsOf(s).some(item => active.has(item))) ?? steps.find(s => returns.has(s)) ?? steps[0]);
+}
 const top = groups.filter((g) => !g.bottom && !isTopLayer(g));
 const topGroups = groups.filter(isTopLayer);
+const blockWidth = units => {
+  let x = 0, width = 0;
+  for (const [i, g] of units.entries()) {
+    if (i) x += between(units[i - 1], g);
+    width = Math.max(width, x + g.w);
+  }
+  return width;
+};
 const packRows = (list, { noGroupSameRow = false } = {}) => {
   const rows = [];
-  // 同产品(item)的所有块聚合成一个不可分割的产品块——保证同组机器在同一行。
-  // 例外：核电站(noGroupSameRow)体积大，用户要求豁免同组同行，可多行排布省面积。
-  const productBlocks = [];
-  const byItem = new Map();
+  // 同一运力组整组换行；裸核电块允许逐块换行。
+  const byRun = new Map();
   for (const g of list) {
-    if (noGroupSameRow) { productBlocks.push({ item: g.step.item, units: [g] }); continue; }
-    // 按 (产品, 运力组) 聚合成物理组：组内机器紧邻、组间留 gap（between 已处理）。
-    // 同一产品的多个运力组仍是相邻的产品块 → 会被顺序装进同一行（除非一行装不下才换行）。
-    const key = `${g.step.item}|${g.runGroup ?? 0}`;
-    if (!byItem.has(key)) { const b = { item: g.step.item, units: [] }; byItem.set(key, b); productBlocks.push(b); }
-    byItem.get(key).units.push(g);
+    const key = noGroupSameRow ? g : `${g.step.item}|${g.runGroup}`;
+    if (!byRun.has(key)) byRun.set(key, []);
+    byRun.get(key).push(g);
   }
-  // 产品块宽度（bbox）：首块宽 + 后续每块 between 位移 + 末块宽
-  for (const pb of productBlocks) {
-    pb.w = pb.units[0]?.w ?? 0;
-    for (let i = 1; i < pb.units.length; i++) pb.w += between(pb.units[i - 1], pb.units[i]) + pb.units[i].w;
-    pb.d = Math.max(...pb.units.map((u) => u.d));
-  }
-  // 顺序装箱（保持 list 顺序=生产关系/液体排序）。不用 First-Fit-Decreasing：
-  // 重排会打乱 between 依赖的相邻关系并暴露净空盒精度问题，导致机器压占（实测 Blender 压占 200cm）。
+  // 两个相邻的分支一起换行。回收环按消费→回收→主产折返，首尾同排，中间一组可占邻排。
+  const blocks = [...byRun.values()];
   let cur = [], rightX = pad, d = 0;
   const emit = () => { rows.push({ units: cur, w: rightX, d }); };
-  for (const pb of productBlocks) {
-    const sep = cur.length ? gap + 2 * pad : 0;
-    if (cur.length && rightX + sep + pb.w > size) { emit(); cur = []; rightX = pad; d = 0; }
-    for (let i = 0; i < pb.units.length; i++) {
-      const g = pb.units[i];
-      let dx;
-      if (i === 0) dx = cur.length ? (cur.at(-1).dx + cur.at(-1).w + gap + 2 * pad - pad) : pad;
-      else dx = cur.at(-1).dx + between(cur.at(-1), g);
-      cur.push({ ...g, dx });
-      rightX = Math.max(rightX, dx + g.w);
+  for (const [i, units] of blocks.entries()) {
+    const partner = companions.get(units[0].step);
+    if (partner && units[0].runCount === 1) {
+      const loop = returns.get(partner);
+      const j = i + (loop ? 2 : 1), other = blocks[j];
+      if (other?.[0].step === partner && other[0].runCount === 1 &&
+          (!loop || blocks[i + 1][0].step === loop.recycle) && blockWidth([...units, ...other]) <= size) {
+        units.push(...other);
+        blocks.splice(j, 1);
+      }
+    }
+    const width = blockWidth(units);
+    // 整组可放下时只收窄外沿留白，组间净空仍由 between 保证。
+    const margin = width <= size ? Math.min(pad, size - width) : pad;
+    const last = cur.at(-1);
+    if (last && last.dx + between(last, units[0]) + width + pad > size + 1e-6) { emit(); cur = []; rightX = pad; d = 0; }
+    for (const g of units) {
+      const prev = cur.at(-1);
+      g.dx = prev ? prev.dx + between(prev, g) : margin;
+      cur.push(g);
+      rightX = Math.max(rightX, g.dx + g.w);
       d = Math.max(d, g.d + 2 * pad);
     }
   }
@@ -291,14 +333,13 @@ const cut = Math.max(bottomRows.length, Math.ceil((bottomRows.length + topRows.l
 place([...bottomRows, ...topRows.slice(0, cut - bottomRows.length)], 0);
 place(topRows.slice(cut - bottomRows.length), 1);
 // 注：不用"省层后处理"——它把稀疏尾层的组逐个塞进前面层任意排，会拆散同组机器。
-// 用户硬要求：同组机器必须在同一行。同 item 的块已在 packRows 里聚合成不可分割的产品块。
 
 // 最顶层（核电 + 粒子加速器）：都豁免"同组同行"（占地大），统一按层宽装箱、可拆多行、彼此混排。
 if (topGroups.length) {
   const npp = topGroups.filter((g) => g.step.machine === 'nuclear-power-plant');
   const particles = topGroups.filter((g) => g.step.machine === 'particle-accelerator');
   const rows = [];
-  // 粒子加速器 2×2：每 2 台并排一行（同 item 净空盒紧贴、自带砖拼成一片），共 2 行。
+  // 粒子加速器每排最多 2 台。
   for (let i = 0; i < particles.length; i += 2) {
     const pair = particles.slice(i, i + 2);
     const units = [];
@@ -318,7 +359,8 @@ if (topGroups.length) {
 // 5. 落位 + 搬模板
 let serialNo = 600000;
 const serial = () => serialNo++;
-const placed = [];
+// 底层按产消计划编号，折返时主产端与消费端同行；坐标、行号均由实际装箱决定。
+const placed = [...bottom];
 let pruned = 0;
 const broken = [], settings = [];
 const ownTilesByLayer = layers.map(() => new Set());
@@ -347,7 +389,7 @@ for (const layer of layers) {
         const objs = [], ents = [], shardsN = [];
         for (let i = 0; i < g.clocks.length; i++) {
           // 补偿净空盒负偏移：让机器 AABB minX 落在 pos.x（地基内），不探出左边界。
-          const mx = pos.x - g.machineMinX + i * (g.machineW + 100);
+          const mx = pos.x + g.originX + i * (g.machineW + 100);
           const m = buildMachine(schema, game, { slug: g.step.machine, recipe: NO_RECIPE.has(g.step.machine) ? null : g.step.recipe, clock: g.clocks[i], position: { x: mx, y: pos.y, z: zTop }, yaw: g.yaw, serial: serial() });
           objs.push(...m.objects);
           ents.push({ objects: m.objects, slug: g.step.machine });
@@ -362,7 +404,7 @@ for (const layer of layers) {
         // 量子编码器/转化站 yaw=0，实测全部自带砖相对机器偏移 mod800 固定（600/500），
         // 锚点 y≡600 / y≡700 使砖心 ≡400 (mod800)。
         const brickAnchor = { 'particle-accelerator': 700, 'quantum-encoder': 600, converter: 700 }[g.step.machine];
-        if (brickAnchor !== undefined) {
+        if (g.tpl.hasFloor && brickAnchor !== undefined) {
           fixPos.y = Math.round((pos.y - brickAnchor) / 800) * 800 + brickAnchor;
         }
         g.actualY = fixPos.y;
@@ -400,7 +442,7 @@ for (const layer of layers) {
       maxH = Math.max(maxH, g.topZ);
       minX = Math.min(minX, g.dx); maxX = Math.max(maxX, g.dx + g.w);
       minY = Math.min(minY, south + pad); maxY = Math.max(maxY, south + pad + g.d);
-      placed.push(g);
+      if (!g.bottom || isTopLayer(g)) placed.push(g);
     }
     prevMaxY = Math.max(...row.units.map((g) => g.actualY + g.machineMaxY));
   }
@@ -422,8 +464,7 @@ for (const g of placed) {
 const power = addPower(schema, { machines: powerMachines, placements: powerPlacements, bounds, game, serial });
 if (power.problems.length) console.warn('电力提示:', power.problems.slice(0, 5));
 
-// 6.5 按运力组出牌：分组在布局阶段已按「产品总流量 > 运力就拆」算好（每块的 runGroup/runCount），
-// 这里直接用 runGroup 聚合，牌数值取该运力组的 clocks 占比。
+// 6.5 按运力组出牌，牌数值取该运力组的 clocks 占比。
 // 输出牌 Nx = 供给下游几组机器（下游拆几组就贡献几，1 路不写）。
 // 牌体严格按参考蓝图：Huge scale=1、16x8m；输出牌在下、输入牌在上，Z 间距 800cm，位置在该组机器中心。
 const SIGN_HALF_W = 800 * SIGN_SCALE, SIGN_HALF_H = 400 * SIGN_SCALE;
