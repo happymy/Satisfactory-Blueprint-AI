@@ -9,7 +9,7 @@ import { FLUIDS } from '../src/lib/layout-redo.js';
 import { addBelts } from '../src/lib/belt.js';
 import { addPipes } from '../src/lib/pipe.js';
 import { assemble, write } from '../src/lib/blueprint.js';
-import { adjacentLinks, checkLayoutMap } from '../src/lib/routing-ports.js';
+import { adjacentLinks, checkLayoutMap, portId } from '../src/lib/routing-ports.js';
 
 const toAB = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const PORTS = JSON.parse(fs.readFileSync('src/data/ports.json', 'utf8'));
@@ -163,10 +163,9 @@ function layeredPath(from, to, kind, cruiseZ, levelTag = 0) {
     { x: b.x, y: b.y, z: b.z },        // 接到端口
   ];
 }
-// 把 actor + 它的组件组成 entity（addBelts/addPipes 的 connect 需要 actor.objects 找端口组件）
-const makeEntity = (actor, allObjects) => ({
-  instanceName: actor.instanceName,
-  objects: allObjects.filter((o) => o.instanceName === actor.instanceName || o.instanceName.startsWith(actor.instanceName + '.')),
+const makeEntity = (port, byName) => ({
+  instanceName: port.host.instanceName,
+  objects: [byName.get(portId(port))].filter(Boolean),
 });
 
 /**
@@ -438,22 +437,6 @@ export function orthogonalPath(from, to, obstacles = [], lead = 400) {
   return best;
 }
 
-// 障碍：机器净空盒 + 所有分合流器（splitter/merger）的实际占地。
-// 模板里 merger.Output1 在块内，带子从它出发若不绕开其他分合流器就会穿模。
-const obstaclesOf = (entries, allObjects) => {
-  const boxes = entries.map((e) => ({
-    minX: e.bounds.minX + (e.machineMinX ?? 0),
-    maxX: e.bounds.minX + (e.machineMaxX ?? e.bounds.maxX - e.bounds.minX),
-    minY: e.bounds.minY, maxY: e.bounds.maxY,
-  }));
-  for (const o of allObjects) {
-    if (!o.transform || !/ConveyorAttachment(Splitter|Merger)/.test(o.typePath ?? '')) continue;
-    const p = o.transform.translation;
-    boxes.push({ minX: p.x - 250, maxX: p.x + 250, minY: p.y - 250, maxY: p.y + 250, entity: o.instanceName });
-  }
-  return boxes;
-};
-
 if (process.argv[1]?.endsWith('gen-wire.mjs')) runGenerator('wire', ({input:sbpArg,out:stem,layoutPath,stage,read}) => {
   stage('组内布线');
   const cfgArg = sbpArg.replace(/\.sbp$/i, '.sbpcfg');
@@ -462,44 +445,30 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) runGenerator('wire', ({input:sbpA
   const allObjects = bp.objects;
   checkLayoutMap(layout,allObjects,GAME);
   const byName = new Map(allObjects.map((o) => [o.instanceName, o]));
-  // 建每个 actor 的组件列表（allBlockPorts 用）
-  for (const o of allObjects) {
-    if (!o._children) o._children = [];
-  }
-  for (const o of allObjects) {
-    if (o.parentEntityName && byName.has(o.parentEntityName)) byName.get(o.parentEntityName)._children.push(o);
-  }
-  // 多层地基块（粒子/量子编码器/转化站）也参与布线，走空中航道（见 findGroupLinks 的 aerial 分支）。
   const entries = layout.entries;
-  const multiCount = entries.filter((e) => isMultiBase(e, byName)).length;
-  console.log(`参与布线 ${entries.length} 块（其中多层地基块 ${multiCount} 个走空中航道）`);
+  const multi = new Set(entries.filter(e => isMultiBase(e, byName)));
+  if (multi.size) for (const o of allObjects) {
+    const host = byName.get(o.parentEntityName);
+    if (host) (host._children ??= []).push(o);
+  }
+  console.log(`参与布线 ${entries.length} 块（其中多层地基块 ${multi.size} 个走空中航道）`);
 
   // 同组识别：用块内所有自由东西向口（按设备类型 + 方向配对），不用 collectPorts 的汇总单口
   const links = findGroupLinks(entries, null, byName);
-  const allObstacles = obstaclesOf(entries, allObjects);
   console.log(`同组连接: ${links.length} 条（固体 ${links.filter((l) => l.kind === 'solid').length} / 液体 ${links.filter((l) => l.kind === 'fluid').length}）`);
 
   const schema = JSON.parse(fs.readFileSync('src/data/schema.json', 'utf8'));
-  const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
-  // 从 game.json 配方取该产品的流体名（用于管道染色，让用户在游戏里能识别液体）
-  const fluidOf = (item) => {
-    for (const r of Object.values(game.recipes)) {
-      const fluids = [...Object.keys(r.in), ...Object.keys(r.out)].filter((k) => FLUIDS.has(k));
-      if ((r.out[item] !== undefined || r.in[item] !== undefined) && fluids.length) return fluids[0];
-    }
-    return null;
-  };
   let serialNo = 800000;
   const serial = () => serialNo++;
   const beltLinks = [], pipeLinks = [], problems = [];
   for (const link of links) {
-    const fromEnt = makeEntity(link.from.port.host, allObjects);
-    const toEnt = makeEntity(link.to.port.host, allObjects);
+    const fromEnt = makeEntity(link.from.port, byName);
+    const toEnt = makeEntity(link.to.port, byName);
     // 高度层错位铁律（仅多层块，普通块贴地走避免升降机暴增）：
     // 多层块带子走高处航道（入口高出口低）、管道走低处航道（入口低出口高），天然错开不重叠。
     // 普通块：相邻端口两点直线 / 正交折线（原本就贴地，带管靠 y 不同已不重叠）。
     const a = link.from.port.pos, b = link.to.port.pos;
-    const isMulti = link.aerial || isMultiBase(link.from.entry, byName) || isMultiBase(link.to.entry, byName);
+    const isMulti = link.aerial || multi.has(link.from.entry) || multi.has(link.to.entry);
     let points;
     if (isMulti) {
       const machineTop = Math.max(
@@ -520,9 +489,10 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) runGenerator('wire', ({input:sbpA
     if (!points || points.length < 2) { problems.push(`连接 ${link.from.group}→${link.to.group} 无路径`); continue; }
     const common = { from: { entity: fromEnt, port: link.from.port.name }, to: { entity: toEnt, port: link.to.port.name }, points };
     if (link.kind === 'solid') beltLinks.push({ ...common, flow: 1200 });
-    else pipeLinks.push({ ...common, item: link.fluid ?? fluidOf(link.item) ?? link.item, pump: link.byproduct === true });
+    else if (link.fluid) pipeLinks.push({ ...common, item: link.fluid, pump: link.byproduct === true });
+    else problems.push(`连接 ${link.from.group}→${link.to.group} 缺少管道物料`);
   }
-  const beltResult = beltLinks.length ? addBelts(schema, game, { links: beltLinks, serial }) : { belts: [], lifts: [], problems: [], stats: {} };
+  const beltResult = beltLinks.length ? addBelts(schema, GAME, { links: beltLinks, serial }) : { belts: [], lifts: [], problems: [], stats: {} };
   const pipeResult = pipeLinks.length ? addPipes(schema, { links: pipeLinks, serial }) : { pipes: [], problems: [], stats: {} };
   problems.push(...beltResult.problems, ...pipeResult.problems);
   console.log(`新增: 带 ${beltResult.belts.length} / 管 ${pipeResult.pipes.length} / 升降 ${beltResult.lifts.length}`);
@@ -543,12 +513,12 @@ if (process.argv[1]?.endsWith('gen-wire.mjs')) runGenerator('wire', ({input:sbpA
     maxY: Math.max(...entries.map((e) => e.bounds.maxY)),
   } : null;
   stage('写回或复制');
-  const blueprint = assemble(schema, game, allEntries, { bounds, z: Math.ceil((Math.max(...layout.layers.map((l) => l.base + l.h)) || 16000) / 800) + 1 });
+  const blueprint = assemble(schema, GAME, allEntries, { bounds, z: Math.ceil((Math.max(...layout.layers.map((l) => l.base + l.h)) || 16000) / 800) + 1 });
   const { sbp, cfg } = write(blueprint);
   const out = `${stem}.sbp`;
   fs.mkdirSync('tmp/gen', { recursive: true });
   fs.writeFileSync(out, sbp);
   fs.writeFileSync(out.replace(/\.sbp$/, '.sbpcfg'), cfg);
   console.log(`对象 ${blueprint.objects.length}`);
-  return {blueprint,gameVersion:game.version,checks:[['check-wire',out,sbpArg,layoutPath]]};
+  return {blueprint,gameVersion:GAME.version,checks:[['check-wire',out,sbpArg,layoutPath]]};
 });

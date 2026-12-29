@@ -1,12 +1,10 @@
-// 组内布线全维度自检（换机复用 + 防 bug 回归）。
-// 用法: node scripts/check-wire.mjs <wired.sbp> <base.sbp> <layout.json> [wired.sbpcfg] [base.sbpcfg]
-// 检查：跨产品/跨层/跨运力组、长距离斜段、输入输出混接、设备混接（输入总线只连 splitter、输出只连 merger）、
-//       管道染色一致（与 FLUID_COLOR 同步）、悬空引用、非法朝向。任一异常退出码 1。
+// 从布局重新确定相邻口，再逐段核对写回的组内带管。
 import fs from 'node:fs';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { FLUID_COLOR } from '../src/lib/paint-fluids.js';
 import { connectionIssues } from '../src/lib/ports.js';
-import { checkLayoutMap, wiredPorts } from '../src/lib/routing-ports.js';
+import { adjacentLinks, checkLayoutMap, portId, wiredPorts } from '../src/lib/routing-ports.js';
+import { intersects, portExit, routeSpace, segment, worldNodes } from '../src/lib/layer-assign.js';
 import { v46SplineIssue } from '../src/lib/version-normalize.js';
 import { validLiftHeight } from '../src/lib/lift.js';
 
@@ -23,186 +21,154 @@ for (const f of [wiredArg, baseArg, layoutArg, cfgOf(wiredArg, wiredCfgArg), cfg
 const wired = Parser.ParseBlueprintFiles('v', toAB(fs.readFileSync(wiredArg)), toAB(fs.readFileSync(cfgOf(wiredArg, wiredCfgArg))), { throwErrors: true });
 const base = Parser.ParseBlueprintFiles('v', toAB(fs.readFileSync(baseArg)), toAB(fs.readFileSync(cfgOf(baseArg, baseCfgArg))), { throwErrors: true });
 const layout = JSON.parse(fs.readFileSync(layoutArg, 'utf8'));
-const bn = new Set(base.objects.map((o) => o.instanceName));
 const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
-let hostEntry;
+const original = new Map(base.objects.map(o=>[o.instanceName,o]));
+const byName = new Map(wired.objects.map(o=>[o.instanceName,o]));
+const added = wired.objects.filter(o=>!original.has(o.instanceName));
+const unused = new Set(added);
+const problems = connectionIssues(wired.objects).slice(0,5);
+const report = (name,n) => { console.log(`${name}: ${n}`); if (n) problems.push(`${name}=${n}`); };
+const peer = o => o?.properties?.mConnectedComponent?.value?.pathName;
+const eps = 0.01;
+const near = (p,q) => Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)<=eps;
+const badYaw = q => !q || !(Math.abs(Math.hypot(q.x,q.y,q.z,q.w)-1)<1e-5 &&
+  Math.hypot(q.x,q.y)<1e-5 && Math.abs(Math.sin(4*Math.atan2(q.z,q.w)))<1e-5);
+
+let links, boxes, owner;
 try {
-  hostEntry = checkLayoutMap(layout,base.objects,game);
+  if (original.size!==base.objects.length) throw new Error('布局对象名重复');
+  owner = checkLayoutMap(layout,base.objects,game);
   checkLayoutMap(layout,wired.objects,game);
+  links = adjacentLinks(layout.entries,original,game);
+  // 只需机器净空，避免重复采样整套模板物流。
+  boxes = routeSpace(layout,game,layout.machines.map(m=>byName.get(m.instance))).boxes;
 } catch (error) {
   console.error('布局核对失败:',error.message);
   process.exit(1);
 }
-const hostByInst = new Map(wired.objects.map((o) => [o.instanceName, o]));
-const problems = [];
-problems.push(...connectionIssues(wired.objects).slice(0, 5));
-const report = (name, n, bad = 0) => { console.log(`${name}: ${n}`); if (n > bad) problems.push(`${name}=${n}`); };
 
-// 收集新增物流件及其连的块/端口/设备类型/颜色
-const logistics = wired.objects.filter((o) => !bn.has(o.instanceName) && /Build_ConveyorBelt|Build_Pipeline/.test(o.typePath ?? '') && !/Support/.test(o.typePath ?? ''));
-const nets = [];
-for (const lg of logistics) {
-  const issue = v46SplineIssue(lg);
-  if (issue) problems.push(`${issue}：${lg.instanceName}`);
-  const comps = wired.objects.filter((o) => o.parentEntityName === lg.instanceName && /ConnectionComponent/.test(o.typePath ?? ''));
-  const endpoints = [];
-  for (const c of comps) {
-    const r = c.properties?.mConnectedComponent?.value?.pathName;
-    if (!r) continue;
-    const host = r.split('.').slice(0, -1).join('.');
-    const e = hostEntry.get(host);
-    const ho = hostByInst.get(host);
-    if (e) endpoints.push({ entry: e, port: r.split('.').pop(),
-      dev: /Merger/.test(ho?.typePath ?? '') ? 'merger' : /Splitter/.test(ho?.typePath ?? '') ? 'splitter' : 'other' });
+const planned = new Set(links.flatMap(l=>[portId(l.from.port),portId(l.to.port)]));
+for (const [name,old] of original) {
+  const now = byName.get(name);
+  if (!now) { problems.push(`模板对象缺失：${name}`); continue; }
+  if (peer(old)!==peer(now) && (peer(old) || !planned.has(name))) problems.push(`模板端口连接改变：${name}`);
+  const {mConnectedComponent:before,...prev} = old.properties ?? {};
+  const {mConnectedComponent:after,...next} = now.properties ?? {};
+  if (old.typePath!==now.typePath || old.parentEntityName!==now.parentEntityName ||
+      JSON.stringify(old.components)!==JSON.stringify(now.components) ||
+      JSON.stringify(old.transform)!==JSON.stringify(now.transform) ||
+      JSON.stringify(old.specialProperties)!==JSON.stringify(now.specialProperties) ||
+      JSON.stringify(prev)!==JSON.stringify(next)) problems.push(`模板对象、配方或属性改变：${name}`);
+}
+
+let dangling = 0;
+function checkRefs(v) {
+  if (!v || typeof v!=='object') return;
+  if (typeof v.pathName==='string' && v.pathName.startsWith('Persistent_Level:') && !byName.has(v.pathName)) dangling++;
+  for (const x of Object.values(v)) checkRefs(x);
+}
+for (const o of wired.objects) { checkRefs(o.properties); checkRefs(o.specialProperties); }
+
+const spans = [];
+let intrusion = 0, overlap = 0, diag = 0, badColor = 0, colorMismatch = 0;
+let crossItem = 0, crossLayer = 0, crossRun = 0, mixedDev = 0, belts = 0, pipes = 0;
+const rgbKey = rgb => rgb.map(x=>x.toFixed(2)).join(',');
+const colors = new Set(Object.values(FLUID_COLOR).map(c=>rgbKey(c.rgb)));
+
+function checkPiece(actor,from,to,cursor) {
+  const issue = v46SplineIssue(actor);
+  if (issue) { problems.push(`${issue}：${actor.instanceName}`); return cursor; }
+  const nodes = worldNodes(actor), a = nodes[0], b = nodes.at(-1);
+  const dx = b.p.x-a.p.x, sign = from.facing.x;
+  const along = p => (p.x-from.pos.x)*sign>=-eps && (to.pos.x-p.x)*sign>=-eps &&
+    Math.abs(p.y-from.pos.y)<=eps && Math.abs(p.z-from.pos.z)<=eps;
+  const straight = nodes.length===2 && Math.abs(b.p.y-a.p.y)<=eps && Math.abs(b.p.z-a.p.z)<=eps;
+  if (!straight) diag++;
+  if (!near(cursor,a.p)) problems.push(`端口或接缝错位：${actor.instanceName}`);
+  if (!(sign*dx>25 && (!from.fluid || sign*dx>=60-eps) && sign*dx<=5000+eps && sign===-to.facing.x))
+    problems.push(`直段反向或长度异常：${actor.instanceName}`);
+  if (!nodes.every(n=>[n.arrive,n.leave].every(t=>t.x*sign>0 && Math.abs(t.y)<=eps && Math.abs(t.z)<=eps)) ||
+      Math.abs(a.leave.x-dx/2)>eps || Math.abs(b.arrive.x-dx/2)>eps)
+    problems.push(`样条切线反向或异常：${actor.instanceName}`);
+  const onPath = straight && along(a.p) && along(b.p) && sign*dx>0;
+  if (!onPath) problems.push(`偏离相邻端口或高度错位：${actor.instanceName}`);
+  for (let i=1;i<nodes.length;i++) {
+    const span = segment(nodes[i-1].p,nodes[i].p);
+    spans.push({...span,fluid:from.fluid});
+    if (boxes.some(box=>intersects(span,box) && !(onPath && (portExit(from,box) || portExit(to,box))))) intrusion++;
   }
-  const col = lg.properties?.mCustomizationData?.value?.properties?.OverrideColorData?.value?.properties?.PrimaryColor?.value;
-  nets.push({ kind: /Pipeline/.test(lg.typePath) ? 'pipe' : 'belt', endpoints,
-    color: col ? [col.r, col.g, col.b].map((x) => x.toFixed(2)).join(',') : null });
+  return b.p;
 }
-console.log(`新增物流 ${logistics.length}（带 ${nets.filter(n=>n.kind==='belt').length} / 管 ${nets.filter(n=>n.kind==='pipe').length}）`);
 
-// 1. 跨产品/跨层/跨运力组
-let crossItem = 0, crossLayer = 0, crossRun = 0;
-for (const n of nets) if (n.endpoints.length === 2) {
-  const [a, b] = n.endpoints.map((x) => x.entry);
-  if (a.item !== b.item) crossItem++;
-  if (a.layer !== b.layer) crossLayer++;
-  if ((a.runGroup ?? 0) !== (b.runGroup ?? 0)) crossRun++;
-}
-report('1 跨产品', crossItem); report('1 跨层', crossLayer); report('1 跨运力组', crossRun);
-
-// 2. 长距离斜段（铁律：只走 X/Y 正交，>500cm 斜段为错）
-let longDiag = 0;
-for (const lg of logistics) {
-  const pts = lg.properties?.mSplineData?.values?.map((v) => v.properties?.Location?.value).filter(Boolean) ?? [];
-  for (let i = 1; i < pts.length; i++) if (Math.abs(pts[i].x - pts[i-1].x) > 1 && Math.abs(pts[i].y - pts[i-1].y) > 1 &&
-    Math.hypot(pts[i].x - pts[i-1].x, pts[i].y - pts[i-1].y) > 500) longDiag++;
-}
-report('2 长距离斜段', longDiag);
-
-// 3. 设备混接：输入总线只连 splitter、输出总线只连 merger（同一链里不能混）
-const colorSet = new Set(Object.values(FLUID_COLOR).map((x) => x.rgb.map((v) => v.toFixed(2)).join(',')));
-let mixedDev = 0, pipeBadColor = 0;
-for (const n of nets) {
-  const devs = new Set(n.endpoints.map((x) => x.dev).filter((d) => d !== 'other'));
-  if (devs.has('splitter') && devs.has('merger')) mixedDev++;
-  if (n.kind === 'pipe' && (!n.color || !colorSet.has(n.color))) pipeBadColor++;
-}
-report('3 设备混接', mixedDev); report('3 管道颜色异常', pipeBadColor);
-
-// 4. 悬空引用 + 非法朝向
-const allNames = new Set(wired.objects.map((o) => o.instanceName));
-let dangling = 0, badYaw = 0;
-const ref = (v) => { if (!v || typeof v !== 'object') return; if (typeof v.pathName === 'string' && v.pathName.startsWith('Persistent_Level:') && !allNames.has(v.pathName.split('.')[0]) && !allNames.has(v.pathName)) dangling++; for (const x of Object.values(v)) ref(x); };
-for (const o of wired.objects) { ref(o.properties); ref(o.specialProperties); }
-for (const lg of logistics) { const r = lg.transform?.rotation; if (!r) continue; const yaw = Math.round(Math.atan2(2*(r.w*r.z + r.x*r.y), 1-2*(r.y*r.y + r.z*r.z))*180/Math.PI); const norm = ((yaw % 90)+90)%90; if (norm > 1 && norm < 89) badYaw++; }
-report('4 悬空引用', dangling); report('4 非法朝向', badYaw);
-
-// 5. 侵入检查：新增物流（带/管）的模型点是否落在机器主体 AABB 或地基内部（穿建筑）。
-//    机器主体 = 非物流/非支架/非地基的 Build_ actor + 其净空盒近似；只检查实体穿越，ports 处合法接触不算。
-const blockers = wired.objects.filter((o) => o.transform && /Build_/.test(o.typePath ?? '') &&
-  !/Conveyor|Pipeline|Support|Foundation|PowerPole|Sign|Widget/.test(o.typePath ?? ''));
-const blockBoxes = blockers.map((o) => {
-  const p = o.transform.translation;
-  return { name: o.instanceName, minX: p.x - 300, maxX: p.x + 300, minY: p.y - 300, maxY: p.y + 300, minZ: p.z - 100, maxZ: p.z + 2000 };
-});
-let intrusion = 0;
-for (const lg of logistics) {
-  // 样条点是相对 actor 的局部坐标，必须加 actor 世界原点才是世界坐标（之前误当世界坐标导致误报）
-  const origin = lg.transform?.translation ?? { x: 0, y: 0, z: 0 };
-  const pts = (lg.properties?.mSplineData?.values?.map((v) => v.properties?.Location?.value).filter(Boolean) ?? [])
-    .map((p) => ({ x: p.x + origin.x, y: p.y + origin.y, z: p.z + origin.z }));
-  // 合法接触点 = 该物流件两端连到的机器口位置（样条首尾必连端口，落在机器 AABB 内是正常的）
-  const comps = wired.objects.filter((o) => o.parentEntityName === lg.instanceName && /ConnectionComponent/.test(o.typePath ?? ''));
-  const contactPorts = comps.map((c) => {
-    const r = c.properties?.mConnectedComponent?.value?.pathName;
-    if (!r) return null;
-    const host = hostByInst.get(r.split('.').slice(0, -1).join('.'));
-    return host?.transform?.translation ?? null;
-  }).filter(Boolean);
-  for (const p of pts) for (const b of blockBoxes) {
-    if (p.x > b.minX && p.x < b.maxX && p.y > b.minY && p.y < b.maxY && p.z > b.minZ && p.z < b.maxZ) {
-      // 距任一合法接触口 ≤600cm 视为端口附近（合法）；否则真侵入
-      const nearPort = contactPorts.some((ct) => Math.hypot(p.x - ct.x, p.y - ct.y, p.z - ct.z) < 600);
-      if (!nearPort) { intrusion++; break; }
-    }
+// 从模板自由口沿 0→1 走到另一端。每个实物和两个组件只能消费一次，包括长带的中间段。
+for (const {from:{port:from},to:{port:to},fluid} of links) {
+  const target = portId(to), prefix = from.fluid ? 'PipelineConnection' : 'ConveyorAny';
+  const type = from.fluid ? /Build_Pipeline(?:MK2)?_C$/ : /Build_ConveyorBeltMk\d+_C$/;
+  const component = from.fluid ? '/Script/FactoryGame.FGPipeConnectionComponent' : '/Script/FactoryGame.FGFactoryConnectionComponent';
+  let current = peer(byName.get(portId(from))), cursor = from.pos, count = 0;
+  while (current && current!==target) {
+    const input = byName.get(current), actor = byName.get(input?.parentEntityName);
+    if (!actor?.transform || !type.test(actor.typePath) || current!==`${actor.instanceName}.${prefix}0`) break;
+    const output = byName.get(`${actor.instanceName}.${prefix}1`);
+    if (output?.parentEntityName!==actor.instanceName ||
+        !unused.delete(actor) || !unused.delete(input) || !unused.delete(output)) break;
+    if (input.typePath!==component || output.typePath!==component)
+      problems.push(`物流组件类型不符：${actor.instanceName}`);
+    if (actor.components?.length!==2 || ![input,output].every(port=>actor.components.some(c=>
+        c.pathName===port.instanceName && c.levelName==='Persistent_Level')))
+      problems.push(`物流端口组件登记不符：${actor.instanceName}`);
+    count++;
+    cursor = checkPiece(actor,from,to,cursor);
+    if (from.fluid) {
+      pipes++;
+      const c = actor.properties?.mCustomizationData?.value?.properties?.OverrideColorData?.value?.properties?.PrimaryColor?.value;
+      if (!c || !colors.has(rgbKey([c.r,c.g,c.b]))) badColor++;
+      if (!FLUID_COLOR[fluid]?.rgb.every((v,i)=>Math.abs(c?.['rgb'[i]]-v)<0.001)) colorMismatch++;
+    } else belts++;
+    current = peer(output);
   }
-}
-report('5 物流穿机器', intrusion);
-
-// 6. 管道与传送带重叠侵入：同一 xy 且高度差 <300cm 视为重叠（必须错开不同高度）。
-//    空间哈希按 200cm 网格加速，避免几百根互比 O(n²)。
-const worldPts = (lg) => {
-  const origin = lg.transform?.translation ?? { x: 0, y: 0, z: 0 };
-  return (lg.properties?.mSplineData?.values?.map((v) => v.properties?.Location?.value).filter(Boolean) ?? [])
-    .map((p) => ({ x: p.x + origin.x, y: p.y + origin.y, z: p.z + origin.z }));
-};
-const pipeCells = new Map();
-for (const p of logistics.filter((l) => /Pipeline/.test(l.typePath ?? '')).flatMap(worldPts)) {
-  const k = `${Math.floor(p.x / 200)},${Math.floor(p.y / 200)}`;
-  if (!pipeCells.has(k)) pipeCells.set(k, []);
-  pipeCells.get(k).push(p);
-}
-let overlap = 0;
-for (const bp of logistics.filter((l) => /ConveyorBelt/.test(l.typePath ?? '')).flatMap(worldPts)) {
-  const cx = Math.floor(bp.x / 200), cy = Math.floor(bp.y / 200);
-  let hit = false;
-  for (let dx = -1; dx <= 1 && !hit; dx++) for (let dy = -1; dy <= 1 && !hit; dy++) {
-    for (const pp of pipeCells.get(`${cx + dx},${cy + dy}`) ?? []) {
-      // 高度差 <250cm 才算重叠：管径 ~数十 cm，带口 z≈100/管口 z≈375 差 275cm 是正常分层，不算侵入。
-      if (Math.hypot(bp.x - pp.x, bp.y - pp.y) < 200 && Math.abs(bp.z - pp.z) < 250) { hit = true; break; }
-    }
+  if (!count || current!==target) problems.push(`相邻配对漏连、直连或方向错误：${portId(from)} → ${target}`);
+  if (!near(cursor,to.pos)) problems.push(`目标端口错位：${target}`);
+  const actual = owner.get(current);
+  if (actual) {
+    if (actual.item!==from.entry.item) crossItem++;
+    if (actual.layer!==from.entry.layer) crossLayer++;
+    if ((actual.runGroup??0)!==(from.entry.runGroup??0)) crossRun++;
   }
-  if (hit) overlap++;
+  const dev = byName.get(byName.get(current)?.parentEntityName)?.typePath;
+  if (from.bus==='in' ? /Merger/.test(dev) : /Splitter/.test(dev)) mixedDev++;
 }
-report('6 管带重叠侵入', overlap);
+if (unused.size) problems.push(`存在未配对的新增物流或组件：${unused.values().next().value.instanceName}`);
 
-// 7. lift 端口方向铁律：yaw / topYaw 必须 0/90/180/270（非 90 倍会让 yawFacing 抛错→升降机漏建）。
-const newLifts = wired.objects.filter((o) => !bn.has(o.instanceName) && /ConveyorLift/.test(o.typePath ?? '') && o.transform?.rotation);
-const yawOf = (q) => Math.round(Math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)) * 180 / Math.PI);
-let badLiftYaw = 0;
-for (const l of newLifts) {
-  for (const q of [l.transform.rotation, l.properties?.mTopTransform?.value?.properties?.Rotation?.value]) {
-    if (!q) continue;
-    const n = ((yawOf(q) % 90) + 90) % 90;
-    if (n > 1 && n < 89) badLiftYaw++;
+// 正交直段在 XY 平面上的最近距离；保留原来的 200 cm 水平、250 cm 高度判据。
+spans.sort((a,b)=>a.minX-b.minX);
+for (let i=0;i<spans.length;i++) {
+  const a = spans[i];
+  for (let j=i+1;j<spans.length && spans[j].minX<a.maxX+200;j++) {
+    const b = spans[j];
+    if (a.fluid===b.fluid || a.minZ-b.maxZ>=250 || b.minZ-a.maxZ>=250) continue;
+    const dx = Math.max(0,b.minX-a.maxX), dy = Math.max(0,b.minY-a.maxY,a.minY-b.maxY);
+    if (dx*dx+dy*dy<200*200) overlap++;
   }
 }
-report('7 lift端口方向非90', badLiftYaw);
-report('7 升降机高度异常', newLifts.filter(l=>!validLiftHeight(l.properties.mTopTransform?.value.properties.Translation.value.z)).length);
-
-// 8. 液体管染色与所接管网物料一致（防"口名数字≠配方液体索引"回退硬配导致串色，如 fuel 两路都染原油）。
-//    对每个组的管网按 pipeNets 判方向+物料，给每个管口组件标注正确物料；再核对每条新增管的实际颜色。
-let compFluid;
 try {
-  compFluid = wiredPorts(layout.entries,wired.objects,game).fluids;
+  const {fluids} = wiredPorts(layout.entries,wired.objects,game);
+  for (const {from,to,fluid} of links) if (fluid &&
+      (fluids.get(portId(from.port))!==fluid || fluids.get(portId(to.port))!==fluid)) colorMismatch++;
 } catch (error) {
-  console.error('组内总线自检失败:',error.message);
-  process.exit(1);
+  problems.push(`组内总线自检失败：${error.message}`);
 }
-// 颜色 → 可能的物料集合（同色多物料如 turbofuel/liquid-turbofuel 都算合法）
-const colorToFluids = new Map();
-for (const [item, v] of Object.entries(FLUID_COLOR)) {
-  const k = v.rgb.map((x) => x.toFixed(2)).join(',');
-  if (!colorToFluids.has(k)) colorToFluids.set(k, new Set());
-  colorToFluids.get(k).add(item);
-}
-let colorMismatch = 0;
-for (const lg of logistics.filter((l) => /Pipeline/.test(l.typePath ?? ''))) {
-  const comps = wired.objects.filter((c) => c.parentEntityName === lg.instanceName && /ConnectionComponent/.test(c.typePath ?? ''));
-  const expected = new Set(comps.map((c) => {
-    const r = c.properties?.mConnectedComponent?.value?.pathName;
-    return r ? compFluid.get(r) : null;
-  }).filter(Boolean));
-  if (!expected.size) continue;
-  const col = lg.properties?.mCustomizationData?.value?.properties?.OverrideColorData?.value?.properties?.PrimaryColor?.value;
-  const actual = col ? colorToFluids.get([col.r, col.g, col.b].map((x) => x.toFixed(2)).join(',')) : null;
-  if (!actual || [...expected].some((f) => !actual.has(f))) {
-    colorMismatch++;
-    if (colorMismatch <= 5) console.log(`  管 ${lg.instanceName.split('_').pop()} 颜色与物料不符: 应为 ${[...expected].join('/')} 实际 ${col ? [col.r, col.g, col.b].map((x) => x.toFixed(2)).join(',') : '无'}`);
-  }
-}
-report('8 液体管染色错配', colorMismatch);
 
-if (problems.length) { console.error('\n自检失败:', problems.join(' | ')); process.exit(1); }
+const lifts = added.filter(o=>o.transform && /ConveyorLift/.test(o.typePath));
+console.log(`新增物流 ${belts+pipes}（带 ${belts} / 管 ${pipes}），相邻连接 ${links.length}`);
+report('1 跨产品',crossItem); report('1 跨层',crossLayer); report('1 跨运力组',crossRun);
+report('2 斜段或非两点直线',diag);
+report('3 设备混接',mixedDev); report('3 管道颜色异常',badColor);
+report('4 悬空引用',dangling); report('4 非法朝向',added.filter(o=>o.transform && badYaw(o.transform.rotation)).length);
+report('5 物流穿机器',intrusion);
+report('6 管带重叠侵入',overlap);
+report('7 lift端口方向非90',lifts.filter(l=>badYaw(l.transform.rotation) || badYaw(l.properties?.mTopTransform?.value?.properties?.Rotation?.value)).length);
+report('7 升降机高度异常',lifts.filter(l=>!validLiftHeight(l.properties?.mTopTransform?.value?.properties?.Translation?.value?.z)).length);
+report('8 液体管染色错配',colorMismatch);
+if (problems.length) { console.error('\n自检失败:', problems.slice(0,12).join(' | ')); process.exit(1); }
 console.log('\n布线自检通过 ✓');

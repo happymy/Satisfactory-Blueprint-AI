@@ -2,11 +2,21 @@ import { collectPorts, pipeNets } from './ports.js';
 import { beltNets } from './prune-empty-nets.js';
 import { FLUIDS } from './layout-redo.js';
 import { primaryLinks } from './material-flow.js';
-import { nwSeKey } from './layer-assign.js';
+import { nwSeKey, worldNodes } from './layer-assign.js';
 
 export const portId = p => `${p.host.instanceName}.${p.name}`;
 export const busKey = e => [e.item, e.runGroup ?? 0, e.layer, e.slug === 'particle-accelerator' ? e.row : ''].join('|');
 const lineKey = (entry,bus,material) => `${busKey(entry)}:${bus}:${material}`;
+
+function recipesByPath(game) {
+  const recipes = new Map();
+  for (const recipe of Object.values(game.recipes)) {
+    if (!recipe.path) continue;
+    if (!recipes.has(recipe.path)) recipes.set(recipe.path,[]);
+    recipes.get(recipe.path).push(recipe);
+  }
+  return recipes;
+}
 
 export function checkLayoutMap({entries,machines,layers},objects,game) {
   const owner = new Map(), groups = new Set();
@@ -21,12 +31,14 @@ export function checkLayoutMap({entries,machines,layers},objects,game) {
   }
   const records = new Map(machines.map(m=>[m.instance,m]));
   const types = new Set(Object.values(game.machines).map(m=>m.buildPath));
-  const recipes = Object.values(game.recipes);
+  const recipes = recipesByPath(game);
   if (!entries.length || records.size!==machines.length) throw new Error('布局为空或机器记录重复');
   for (const o of objects) {
     const name=o.instanceName, e=owner.get(name);
     if (owner.has(o.parentEntityName) && owner.get(o.parentEntityName)!==e)
       throw new Error(`布局组件归属不符：${name}`);
+    if (e && o.transform && !['x','y','z'].every(k=>Number.isFinite(o.transform.translation?.[k])))
+      throw new Error(`布局对象坐标无效：${name}`);
     if (!o.transform || !types.has(o.typePath)) continue;
     const m=records.get(name), layer=layers[e?.layer];
     // 旧版没有 machines[].group，可按唯一对象名还原；显式组号必须吻合。
@@ -36,7 +48,7 @@ export function checkLayoutMap({entries,machines,layers},objects,game) {
       throw new Error(`布局机器归属不符：${name}`);
     const recipePath = o.properties?.mCurrentRecipe?.value?.pathName;
     const matches = recipePath
-      ? recipes.some(r=>r.path===recipePath && r.producers.includes(e.slug) && r.out[e.item]>0)
+      ? recipes.get(recipePath)?.some(r=>r.producers.includes(e.slug) && r.out[e.item]>0)
       : e.slug==='nuclear-power-plant';
     if (!matches) throw new Error(`布局产品 ${e.item} 与 ${name} 实际配方不符，请用 --dump 重新生成配套布局`);
     groups.delete(e.group);
@@ -62,7 +74,8 @@ export function wiredPorts(entries, objects, game) {
     byNet.set(actual,key);
     if (fluid) for (const c of net.comps) fluids.set(c.instanceName,material);
   }
-  const ports = entries.filter(e => e.slug !== 'nuclear-power-plant').flatMap(e => blockPorts(e,byName,game,check));
+  const recipes = recipesByPath(game);
+  const ports = entries.filter(e => e.slug !== 'nuclear-power-plant').flatMap(e => portsFor(e,byName,recipes,check));
   return {ports,fluids};
 }
 
@@ -114,10 +127,21 @@ export function crossRequests(flow, entries, objects, game, allLayers) {
 
 // 每块单独追踪，避免跨块串联后把不同机器的自由口误当成同一端。
 export function blockPorts(entry, byName, game, checkNet) {
+  return portsFor(entry,byName,recipesByPath(game),checkNet);
+}
+
+function portsFor(entry, byName, recipes, checkNet) {
   const objects = entry.objects.map(n => byName.get(n)).filter(Boolean);
-  const path = objects.find(o => o.properties?.mCurrentRecipe)?.properties.mCurrentRecipe.value.pathName;
-  const recipe = Object.values(game.recipes).find(r => r.path === path);
-  const free = collectPorts({ bounds: entry.bounds, objects }, { branches: true });
+  // 未落位模板可只传 turner.turn 的二维投影；正式布局必须有完整的三维坐标。
+  const planar = !entry.slug && objects.every(o=>!o.transform || o.transform.translation.z===undefined);
+  const geometry = planar ? objects.map(o=>o.transform ? {
+    ...o, transform:{...o.transform,translation:{...o.transform.translation,z:0}},
+  } : o) : objects;
+  const paths = new Set(objects.map(o=>o.properties?.mCurrentRecipe?.value?.pathName).filter(Boolean));
+  const [path] = paths;
+  const recipe = recipes.get(path)?.find(r=>!entry.slug || r.producers.includes(entry.slug));
+  if (paths.size>1 || (path && !recipe)) throw new Error(`g${entry.group} 机器配方不一致或无法识别`);
+  const free = collectPorts({ bounds: entry.bounds, objects:geometry }, { branches: true });
   const ports = new Map(Object.values(free).flat().map(p => [portId(p), p]));
   const result = [];
   function add(net, bus, fluid, index) {
@@ -127,13 +151,16 @@ export function blockPorts(entry, byName, game, checkNet) {
     for (const c of net.comps) {
       const p = ports.get(c.instanceName);
       if (!p || !/Build_(ConveyorAttachment|ConveyorBelt|Pipeline)/.test(p.host.typePath)) continue;
+      if (/Merger/.test(p.host.typePath) && bus==='in' || /Splitter/.test(p.host.typePath) && bus==='out') continue;
       if (!p.facing || (!p.facing.x && !p.facing.y)) continue;
       result.push({ ...p, entry, bus, fluid, material: material ?? entry.item, netId:net.comps[0].instanceName });
     }
   }
   const belts = beltNets(objects);
   const ordinal = m => Number(m.name.match(/\d+$/)?.[0] ?? 0);
-  const inputs = [...new Set(belts.flatMap(n=>n.mports).filter(m=>/^input/i.test(m.name)).map(ordinal))].sort((a,b)=>a-b);
+  const slots = {in:[],out:[]};
+  for (const m of belts.flatMap(n=>n.mports)) slots[/^Output/i.test(m.name)?'out':'in'].push(ordinal(m));
+  for (const bus of ['in','out']) slots[bus]=[...new Set(slots[bus])].sort((a,b)=>a-b);
   for (const net of belts) {
     const m = net.mports[0];
     if (!m && recipe) continue;
@@ -141,7 +168,7 @@ export function blockPorts(entry, byName, game, checkNet) {
       throw new Error(`g${entry.group} 固体机器口混接：${net.mports.map(p=>p.name).join('、')}`);
     const bus = m ? (/^Output/i.test(m.name) ? 'out' : 'in') :
       (net.comps.some(c => /Merger/.test(c.parentEntityName)) ? 'out' : 'in');
-    add(net, bus, false, bus === 'in' && m ? inputs.indexOf(ordinal(m)) : 0);
+    add(net, bus, false, m ? slots[bus].indexOf(ordinal(m)) : 0);
   }
   for (const net of pipeNets(objects)) {
     const mains = net.comps.filter(c => c.typePath.endsWith('FGPipeConnectionFactory'));
@@ -154,11 +181,24 @@ export function blockPorts(entry, byName, game, checkNet) {
   return result;
 }
 
+// collectPorts 的 facing 已吸附到主轴；直连还要核对真实口面，样条口看端部切线。
+function facesX({host,name,pos,facing}) {
+  if (!facing.x) return false;
+  if (host.properties?.mSplineData) {
+    const nodes = worldNodes(host), start = name.endsWith('0');
+    const t = start ? nodes[0].leave : nodes.at(-1).arrive;
+    return t.x * (start ? -1 : 1) * facing.x > 0 && Math.hypot(t.y,t.z) <= 0.01;
+  }
+  const o = host.transform.translation;
+  return (pos.x-o.x)*facing.x > 0 && Math.hypot(pos.y-o.y,pos.z-o.z) <= 0.01;
+}
+
 export function adjacentLinks(entries, byName, game) {
   const groups = new Map(), links = [], used = new Set();
+  const recipes = recipesByPath(game);
   for (const entry of entries) {
     if (entry.slug === 'nuclear-power-plant') continue;
-    for (const p of blockPorts(entry,byName,game)) {
+    for (const p of portsFor(entry,byName,recipes)) {
       const key = lineKey(entry,p.bus,p.material);
       if (!groups.has(key)) groups.set(key,new Map());
       const nets = groups.get(key);
@@ -167,16 +207,19 @@ export function adjacentLinks(entries, byName, game) {
     }
   }
   const end = port => ({ port, entry: port.entry, group: port.entry.group, item: port.entry.item });
-  const west = ports => Math.min(...ports.map(p=>p.pos.x));
   for (const nets of groups.values()) {
-    const blocks = [...nets.values()].sort((a,b)=>west(a)-west(b));
+    const blocks = [...nets.values()].map(ports=>({
+      west:Math.min(...ports.map(p=>p.pos.x)), ports:ports.filter(facesX),
+    })).sort((a,b)=>a.west-b.west);
     for (let i = 1; i < blocks.length; i++) {
-      const left = blocks[i-1], right = blocks[i];
+      const left = blocks[i-1].ports, right = blocks[i].ports;
       let best;
       for (const a of left) for (const b of right) {
-        if (a.facing.x !== 1 || b.facing.x !== -1 || (!a.fluid && a.dir === b.dir)) continue;
+        if (a.facing.x !== 1 || b.facing.x !== -1 || a.fluid !== b.fluid || (!a.fluid && a.dir === b.dir)) continue;
         if (used.has(portId(a)) || used.has(portId(b))) continue;
-        const dist = Math.hypot(a.pos.x-b.pos.x, a.pos.y-b.pos.y, a.pos.z-b.pos.z);
+        const dist = b.pos.x-a.pos.x;
+        if (!(a.fluid ? dist >= 60-0.01 : dist > 25) ||
+            !(Math.abs(a.pos.y-b.pos.y)<=0.01 && Math.abs(a.pos.z-b.pos.z)<=0.01)) continue;
         if (!best || dist < best.dist) best = {a,b,dist};
       }
       if (best) {
