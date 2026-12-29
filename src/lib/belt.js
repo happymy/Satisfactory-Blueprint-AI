@@ -6,7 +6,7 @@
 // 整条折线长度超过单根带子上限（真实蓝图实测最长 5600 cm）时按段切开，首尾相接。
 import { cloneSample } from './blueprint.js';
 import { setV46Spline } from './version-normalize.js';
-import { buildLift, pickLiftLevel, validLiftHeight } from './lift.js';
+import { attachPassthrough, buildLift, holePoints, pickLiftLevel, validLiftHeight } from './lift.js';
 
 const MAX_BELT = 5000;
 
@@ -66,6 +66,7 @@ const dedupe = (points) =>
 export function addBelts(schema, game, { links, serial }) {
   const belts = [];
   const lifts = [];
+  const passthroughs = [];
   const problems = [];
 
   for (const link of links) {
@@ -75,8 +76,9 @@ export function addBelts(schema, game, { links, serial }) {
       problems.push(`schema 里没有传送带 Mk${level} 的样本`);
       continue;
     }
+    const holes=holePoints(link);
     const invalid = link.points.findIndex((b,i,pts) => i && b.z !== pts[i-1].z &&
-      Math.hypot(b.x-pts[i-1].x,b.y-pts[i-1].y)<1 && !validLiftHeight(b.z-pts[i-1].z));
+      Math.hypot(b.x-pts[i-1].x,b.y-pts[i-1].y)<1 && !validLiftHeight(b.z-pts[i-1].z,Number(holes.has(b))+Number(holes.has(pts[i-1]))));
     if (invalid > 0) {
       problems.push(`第 ${invalid} 段升降机高度须为 4～48 整米，超高请分井接续`);
       continue;
@@ -94,7 +96,10 @@ export function addBelts(schema, game, { links, serial }) {
     let prev = link.from?.entity ? { entity: link.from.entity, port: link.from.port } : null;
     for (const piece of splitVertical(points)) {
       if (piece.kind === 'lift') {
-        const lift = makeLift(schema, game, piece, link, serial);
+        const lift = makeLift(schema, game, piece, link, serial, holes);
+        if (holes.has(piece.a)) passthroughs.push(attachPassthrough(schema,{
+          ...holes.get(piece.a),serial:serial(),ascending:piece.b.z>piece.a.z,before:prev.entity,after:lift,
+        }));
         if (prev) connect(schema, prev.entity, prev.port, lift, lift.ports.inp.name);
         lifts.push(lift);
         prev = { entity: lift, port: lift.ports.out.name };
@@ -117,6 +122,7 @@ export function addBelts(schema, game, { links, serial }) {
   return {
     belts,
     lifts,
+    passthroughs,
     problems,
     stats: {
       belts: belts.length,
@@ -163,7 +169,7 @@ const unit2 = (a, b) => {
   return l < 1e-6 ? null : { x: dx / l, y: dy / l };
 };
 
-function makeLift(schema, game, { a, b, dirIn, dirOut }, link, serial) {
+function makeLift(schema, game, { a, b, dirIn, dirOut }, link, serial, holes) {
   // 嘴方向铁律：必须是 0/90/180/270。unit2 可能给出斜向（折线圆角），不 snap 会让
   // yawFacing() 抛错 → buildLift 被 catch 吞掉 → 升降机漏建 → 垂直口错位/漏连。
   const snap90 = (d) => (((Math.round((Math.atan2(d.y, d.x) * 180) / Math.PI / 90) * 90) % 360) + 360) % 360;
@@ -179,8 +185,9 @@ function makeLift(schema, game, { a, b, dirIn, dirOut }, link, serial) {
     bottom: a,
     top: b,
     serial: serial(),
-    yaw,
-    topYaw,
+    snaps:Number(holes.has(a))+Number(holes.has(b)),
+    yaw:holes.has(a) ? (holes.get(a).yaw+180)%360 : yaw,
+    topYaw:holes.get(b)?.yaw ?? topYaw,
   });
 }
 

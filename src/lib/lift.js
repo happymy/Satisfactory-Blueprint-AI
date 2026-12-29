@@ -9,8 +9,11 @@ import { cloneSample } from './blueprint.js';
 
 export const MIN_LIFT = 400;
 export const MAX_LIFT = 4800;
-export function validLiftHeight(dz) {
+export const LIFT_RELAY = 600;
+export function validLiftHeight(dz, snaps = 0) {
   const h = Math.abs(dz);
+  // tempz1.sbp：仅一端接 1 m 厚楼板中心时，轴长带半米，最短样本 150 cm。
+  if (snaps===1) return h>=150 && h<=MAX_LIFT && h%100===50;
   return h >= MIN_LIFT && h <= MAX_LIFT && h % 100 === 0;
 }
 
@@ -19,6 +22,21 @@ const LIFT_PATH = (n) =>
 
 export const PASSTHROUGH_PATH =
   '/Game/FactoryGame/Buildable/Factory/FoundationPassthrough/Build_FoundationPassthrough_Lift.Build_FoundationPassthrough_Lift_C';
+export const PIPE_HOLE_PATH=PASSTHROUGH_PATH.replaceAll('Passthrough_Lift','Passthrough_Pipe');
+export const PIPE_HOLE_OFFSET=25;
+
+export function holePoints({points,passthroughs=[]}) {
+  const holes=new Map();
+  for (const h of passthroughs) {
+    const {x,y,z}=h.position;
+    const i=points.findIndex(p=>p.x===x && p.y===y && p.z===z);
+    const a=points[i-1],b=points[i+1];
+    if (!a || !b || holes.has(points[i]) || h.floorZ!==z || a.x!==x || b.x!==x || a.y!==y || b.y!==y ||
+        (z-a.z)*(b.z-z)<=0 || ![0,90,180,270].includes(h.yaw)) throw new Error('穿孔必须位于连续竖轴上');
+    holes.set(points[i],h);
+  }
+  return holes;
+}
 
 /** 按流量挑最低够用的升降机等级（与传送带同级运量）。 */
 export function pickLiftLevel(game, flow) {
@@ -50,9 +68,9 @@ export function yawFacing(yaw) {
  * 说明存档里的朝向是玩家自己转的，不能拿来当规矩，以肉眼看到的连续性为准。）
  * yaw / topYaw 都按「带子向外延伸」给，函数内不再做任何翻转。
  */
-export function buildLift(schema, { level, bottom, top, serial, yaw = 0, topYaw = yaw }) {
+export function buildLift(schema, { level, bottom, top, serial, yaw = 0, topYaw = yaw, snaps = 0 }) {
   const dz = top.z - bottom.z;
-  if (!validLiftHeight(dz)) throw new Error(`普通升降机高度须为 4～48 整米：${dz} cm`);
+  if (!validLiftHeight(dz,snaps)) throw new Error(`升降机高度异常（普通段须为 4～48 整米）：${dz} cm`);
   const sample = schema.buildings?.[LIFT_PATH(level)];
   if (!sample) throw new Error(`schema 里没有 ConveyorLiftMk${level} 的样本`);
   const { objects, instanceName, className } = cloneSample(sample, { serial, position: bottom, yaw });
@@ -89,9 +107,11 @@ export function buildLift(schema, { level, bottom, top, serial, yaw = 0, topYaw 
 }
 
 /** 地板孔：盖在地板砖中心，上下面各接一段升降机（真实样本 z = 地板中心，厚度 100）。 */
-export function placePassthrough(schema, { position, serial, yaw = 0, below, above }) {
-  const sample = schema.buildings?.[PASSTHROUGH_PATH];
+export function placePassthrough(schema, { position, serial, yaw = 0, below, above, fluid=false }) {
+  let sample = schema.buildings?.[PASSTHROUGH_PATH];
   if (!sample) throw new Error('schema 里没有地板孔样本，先跑 npm run extract');
+  // tempz1.sbp 两种孔去掉外部引用和涂装后，仅类型、实例和建造配方的后缀不同。
+  if (fluid) sample=JSON.parse(JSON.stringify(sample).replaceAll('Passthrough_Lift','Passthrough_Pipe'));
   const { objects, instanceName, className } = cloneSample(sample, { serial, position, yaw });
   const actor = objects[0];
   const ref = (e, port) => ({ levelName: 'Persistent_Level', pathName: `${e.instanceName}.${port}` });
@@ -100,19 +120,31 @@ export function placePassthrough(schema, { position, serial, yaw = 0, below, abo
   return { objects, instanceName, className, kind: 'passthrough' };
 }
 
-/** 升降机两端各登记一个地板孔（真实样本：values[0] 下端、values[1] 上端，空槽留空路径）。 */
+/** 无反向标记时槽位按入口/出口排列，下行时入口在高处。 */
 export function setLiftPassthroughs(schema, lift, { under = null, over = null } = {}) {
   if (!under && !over) return;
   if (!schema.liftSnap) throw new Error('schema 里没有 mSnappedPassthroughs 模板，先跑 npm run extract');
-  const node = structuredClone(schema.liftSnap);
-  const val = (p) => (p ? { levelName: 'Persistent_Level', pathName: p.instanceName } : { levelName: '', pathName: '' });
-  node.values = [val(under), val(over)];
-  // 字段顺序照真实样本：紧跟在 mTopTransform 后面
   const props = lift.objects[0].properties;
+  const node = props.mSnappedPassthroughs ?? structuredClone(schema.liftSnap);
+  for (const [i,p] of [under,over].entries()) if (p) {
+    if (node.values[i].pathName) throw new Error('穿孔槽已占用');
+    node.values[i]={levelName:'Persistent_Level',pathName:p.instanceName};
+  }
+  if (props.mSnappedPassthroughs) return;
+  // 字段顺序照真实样本：紧跟在 mTopTransform 后面
   const rebuilt = {};
   for (const [k, v] of Object.entries(props)) {
     rebuilt[k] = v;
     if (k === 'mTopTransform') rebuilt.mSnappedPassthroughs = node;
   }
   lift.objects[0].properties = rebuilt;
+}
+
+export function attachPassthrough(schema,{position,serial,yaw,ascending,before,after,fluid=false}) {
+  const exit={entity:before,port:fluid?'PipelineConnection1':before.ports.out.name};
+  const entry={entity:after,port:fluid?'PipelineConnection0':after.ports.inp.name};
+  const hole=placePassthrough(schema,{position,serial,yaw,fluid,below:ascending?exit:entry,above:ascending?entry:exit});
+  setLiftPassthroughs(schema,before,{over:hole});
+  setLiftPassthroughs(schema,after,{under:hole});
+  return hole;
 }

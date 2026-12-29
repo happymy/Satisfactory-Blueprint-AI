@@ -15,6 +15,7 @@ import * as power from '../src/lib/power.js';
 import { cloneSample } from '../src/lib/blueprint.js';
 import { buildPump } from '../src/lib/pipe.js';
 import { buildLift } from '../src/lib/lift.js';
+import * as lifts from '../src/lib/lift.js';
 import * as cross from '../src/lib/cross-audit.js';
 import { v46SplineIssue } from '../src/lib/version-normalize.js';
 
@@ -658,6 +659,16 @@ test('水平和竖直管道直角均保持至少 200 cm 曲率半径，短腿须
   assert.throws(() => pipePath([p(0,0),p(90,0),p(90,800)]), /半径/);
   assert.throws(() => pipePath([p(0,0),p(800,0),p(800,450),p(1600,450)]), /半径/);
   assert.throws(() => pipePath([p(0,0),p(800,0),p(0,0)]), /折返/);
+});
+
+test('下行穿孔按流向登记端口，中间升降机同时保留首尾两个槽', () => {
+  const lift=(z,dz,serial,snaps)=>buildLift(schema,{level:6,serial,bottom:p(0,0,z),top:p(0,0,z+dz),snaps});
+  const a=lift(8000,-1050,1,1),b=lift(6950,-4000,2,2),c=lift(2950,-950,3,1);
+  const hole=(before,after,serial)=>lifts.attachPassthrough(schema,{position:before.ports.out.pos,serial,before,after,ascending:false});
+  const first=hole(a,b,4),second=hole(b,c,5);
+  assert.deepEqual(b.objects[0].properties.mSnappedPassthroughs.values.map(v=>v.pathName),[first.instanceName,second.instanceName]);
+  assert.equal(first.objects[0].properties.mTopSnappedConnection.value.pathName,`${a.instanceName}.ConveyorAny1`);
+  assert.equal(first.objects[0].properties.mBottomSnappedConnection.value.pathName,`${b.instanceName}.ConveyorAny0`);
 });
 
 function checkPipeData(pipe) {
