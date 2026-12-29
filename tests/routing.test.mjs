@@ -16,6 +16,7 @@ import { cloneSample } from '../src/lib/blueprint.js';
 import { buildPump } from '../src/lib/pipe.js';
 import { buildLift } from '../src/lib/lift.js';
 import * as cross from '../src/lib/cross-audit.js';
+import { v46SplineIssue } from '../src/lib/version-normalize.js';
 
 const schema = JSON.parse(fs.readFileSync('src/data/schema.json', 'utf8'));
 const entity = (name) => ({ instanceName: name, objects: [{ instanceName: `${name}.p` }] });
@@ -373,6 +374,21 @@ test('跨层高井按整米错轴接续，上下行均通过实际端口、接�
       assert.equal(Math.hypot(a.x-b.x,a.y-b.y),600);
       assert.equal(a.z,b.z);
     }
+  }
+});
+
+test('v46 点数和声明字节未变时仍拒绝缺失或不可写的样条属性', () => {
+  const {pipes}=addPipes(schema,{serial:()=>1,links:[{points:[p(0,0),p(800,0)],item:'water'}]});
+  for (const key of ['ArriveTangent','LeaveTangent','Location']) {
+    const actor=structuredClone(pipes[0].objects[0]);
+    const fields=actor.properties.mSplineData.values.at(-1).properties;
+    const saved=fields[key];
+    delete fields[key];
+    assert.match(v46SplineIssue(actor)??'',/样条/);
+    fields[key]={...saved,value:p(0,0,NaN)};
+    assert.match(v46SplineIssue(actor)??'',/样条/);
+    fields[key]={...saved,type:'FloatProperty'};
+    assert.match(v46SplineIssue(actor)??'',/样条/);
   }
 });
 

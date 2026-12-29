@@ -25,13 +25,22 @@ export function setV46Spline(actor, path, template = actor.properties.mSplineDat
   data.structTag.binarySize = data.values.length * V46_POINT_BYTES;
 }
 
-export function v46SplineIssue(actor) {
+export function v46SplineIssue(actor, checkedHoles=false) {
   const data = actor.properties?.mSplineData;
-  if (!(data?.values?.length >= 2) || data.structTag?.binarySize !== data.values.length * V46_POINT_BYTES)
+  if (!Array.isArray(data?.values) || data.values.length < 2 || data.structTag?.binarySize !== data.values.length * V46_POINT_BYTES)
     return '样条字节数或点数异常';
+  for (const point of data.values) {
+    if (point?.type!=='SplinePointData' || Object.keys(point.properties??{}).length!==3) return '样条点字段异常';
+    for (const key of ['Location','ArriveTangent','LeaveTangent']) {
+      const field=point.properties[key], tag=field?.propertyTagType;
+      if (field?.type!=='StructProperty' || field.name!==key || tag?.name!=='StructProperty' ||
+          tag.children?.[0]?.name!=='Vector' || !['x','y','z'].every(k=>Number.isFinite(field.value?.[k])))
+        return `样条点 ${key} 异常`;
+    }
+  }
   if (/Build_Pipeline/.test(actor.typePath)) {
     const slots = actor.properties.mSnappedPassthroughs?.values;
-    if (slots?.length !== 2 || slots.some(s => s?.levelName !== '' || s?.pathName !== ''))
+    if (!Array.isArray(slots) || slots.length !== 2 || (!checkedHoles && slots.some(s => s?.levelName !== '' || s?.pathName !== '')))
       return '新增管道应有两个空穿孔槽';
   }
 }
