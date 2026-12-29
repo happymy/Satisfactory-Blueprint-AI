@@ -23,7 +23,7 @@ function sample(kind) {
   const bend=kind==='bend', fluid=kind!=='solid';
   const h=bend ? 1600 : fluid ? 2400 : 5200;
   const layers=(bend ? [0] : [0,h]).map(base=>({base,h}));
-  const bounds=bend ? {minX:0,maxX:1600,minY:0,maxY:1600} : {minX:0,maxX:800,minY:-800,maxY:2400};
+  const bounds=bend ? {minX:0,maxX:1600,minY:0,maxY:1600} : {minX:0,maxX:1600,minY:-800,maxY:2400};
   const extras=layers.flatMap(({base})=>addFloor(schema,{bounds,base,serial}).tiles);
   const machines=[], layout={layers,machines:[]};
   let request,intent;
@@ -52,12 +52,14 @@ function sample(kind) {
     // 下层回收空罐，副产水送到上层重新灌装。
     const item=fluid?'water':'iron-ingot';
     request={item,fluid,pump:fluid,from:[from],to:[to]};
-    const [{points}]=planRoutes([request],layout,game,base);
-    intent={item,fluid,fromGroup:0,toGroup:1,fromPort:portId(from),toPort:portId(to),points};
-    const link={item,points,flow:1200,pump:fluid,from:{entity:machines[0],port:from.name},to:{entity:machines[1],port:to.name}};
+    const [{points,passthroughs}]=planRoutes([request],layout,game,[...base,...power.poles.flatMap(e=>e.objects)]);
+    if (passthroughs.length!==1) throw new Error(`${item} 小样未经过一处穿孔`);
+    intent={item,fluid,fromGroup:0,toGroup:1,fromPort:portId(from),toPort:portId(to),points,passthroughs};
+    const link={item,points,passthroughs,flow:1200,pump:fluid,from:{entity:machines[0],port:from.name},to:{entity:machines[1],port:to.name}};
     const options={serial,links:[link]};
     const result=fluid ? addPipes(schema,options) : addBelts(schema,game,options);
     check(result.problems);
+    extras.push(...result.passthroughs);
     if (fluid) {
       const wires=powerPumps(schema,result.pumps,power.poles.flatMap(e=>e.objects),layers,serial);
       extras.push(...result.pipes,...result.pumps,{objects:wires});

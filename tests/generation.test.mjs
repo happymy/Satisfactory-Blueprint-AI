@@ -6,7 +6,8 @@ import { Parser } from '@etothepii/satisfactory-file-parser';
 import { beltNets } from '../src/lib/prune-empty-nets.js';
 import { assemble, write } from '../src/lib/blueprint.js';
 import { addBelts } from '../src/lib/belt.js';
-import { addPipes } from '../src/lib/pipe.js';
+import { addPipes, splineMinRadius } from '../src/lib/pipe.js';
+import { worldNodes } from '../src/lib/layer-assign.js';
 
 test('v46 弯管和弯带回读：样条字节数随点数变化，穿孔槽只对应两端', () => {
   const read=ext=>new Uint8Array(fs.readFileSync(`blueprints/satble test2/6 精炼厂 x3 L4 G2.${ext}`)).buffer;
@@ -46,7 +47,18 @@ test('三张游戏验证小样回读：水平单弯、两层铁锭中继与带�
       assert.equal(objects.filter(o=>o.properties?.mCurrentRecipe).length,2);
       assert.equal(new Set(objects.filter(o=>o.typePath.includes('/Foundation/')).map(o=>o.transform.translation.z)).size,2);
     }
-    assert.equal(solid.filter(o=>o.properties?.mTopTransform).length,4);
+    for (const [objects,kind] of [[solid,'Lift'],[water,'Pipe']]) {
+      const holes=objects.filter(o=>o.typePath.endsWith(`.Build_FoundationPassthrough_${kind}_C`));
+      assert.equal(holes.length,1);
+      const hole=holes[0];
+      assert.equal(hole.transform.translation.z,kind==='Lift'?5150:2350);
+      for (const key of ['mBottomSnappedConnection','mTopSnappedConnection']) {
+        const port=objects.find(o=>o.instanceName===hole.properties[key].value.pathName);
+        const actor=objects.find(o=>o.instanceName===port.parentEntityName);
+        assert.equal(actor.properties.mSnappedPassthroughs.values[Number(port.instanceName.at(-1))].pathName,hole.instanceName);
+      }
+    }
+    for (const pipe of [...bend,...water.filter(o=>o.properties?.mSplineData)]) assert.ok(splineMinRadius(worldNodes(pipe))>=280);
     assert.equal(water.filter(o=>o.transform&&/Build_PipelinePump/.test(o.typePath)).length,1);
     assert.ok(water.some(o=>o.instanceName.endsWith('.PowerInput') && o.properties?.mWires?.values.length===1));
   } finally {
