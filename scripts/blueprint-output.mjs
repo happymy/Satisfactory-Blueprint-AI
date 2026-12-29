@@ -48,7 +48,19 @@ export function runGenerator(kind, generate) {
     if (kind === 'cross') files.push(csv);
     const extraOutputs = dump ? [layoutPath] : kind === 'cross' ? [`${out}-links.json`,`${out}-flow.json`] : [];
     const targets = [...pair(`${out}.sbp`),...extraOutputs,`${out}-meta.json`];
-    if (files.some(file=>targets.some(target=>path.relative(file,target)===''))) throw new Error('输入与输出不能同名');
+    if (values.dir) targets.push(...pair(path.join(values.dir,path.basename(out)+'.sbp')));
+    const resolved = file => fs.existsSync(file) ? fs.realpathSync(file) : path.resolve(file);
+    const destinations = targets.map(resolved);
+    function protect(sources) {
+      for (const source of sources) {
+        const file = resolved(source);
+        if (destinations.some(target=>path.relative(file,target)==='')) {
+          stage('参数或前置输入');
+          throw new Error(`输出会覆盖输入文件：${source}`);
+        }
+      }
+    }
+    protect(files);
     stage('写回或复制');
     fs.rmSync(`${out}-meta.json`,{force:true});
     stage('参数或前置输入');
@@ -61,7 +73,7 @@ export function runGenerator(kind, generate) {
       sources.set(file,fingerprint(file,bytes));
       return bytes;
     };
-    const result = generate({input,name,out,layoutPath,csv,all,size,stage,dump,tplDir,read});
+    const result = generate({input,name,out,layoutPath,csv,all,size,stage,dump,tplDir,read,protectTemplates:files=>protect(files.flatMap(pair))});
     const parameters = {name,copy:!!values.dir};
     if (group) Object.assign(parameters,{size:size/100,dump,tplDir:directoryName(tplDir)});
     if (kind === 'cross') parameters.allLayers = all;
@@ -121,6 +133,7 @@ function copyPair(file,dir) {
     fs.rmSync(temp,{recursive:true});
     throw error;
   }
-  fs.rmSync(temp,{recursive:true});
+  try { fs.rmSync(temp,{recursive:true}); }
+  catch (error) { console.warn(`蓝图对已复制，临时目录清理失败：${temp}（${error.message}）`); }
   console.log(`已复制蓝图到 ${dir}`);
 }

@@ -17,7 +17,7 @@ import { FLUIDS, MAP_FLUIDS, hasFluidOutput, eatsIntermediateFluid } from '../sr
 import { loadTemplate, placeTemplate, turner } from '../src/lib/template-block.js';
 import { makeNormalizer } from '../src/lib/version-normalize.js';
 
-runGenerator('group', ({csv:csvFile,name,tplDir,size,dump,stage,read,out:stem,layoutPath}) => {
+runGenerator('group', ({csv:csvFile,name,tplDir,size,dump,stage,read,out:stem,layoutPath,protectTemplates}) => {
 const pad = 200; // 组四周留白（cm/边）
 
 const game = JSON.parse(fs.readFileSync('src/data/game.json', 'utf8'));
@@ -212,6 +212,8 @@ for (const s of plan) {
   }
 }
 if (problems.length) { console.warn('分组提示:', problems.slice(0, 10)); }
+const templates = [...new Set([v46SrcFile,...groups.filter(g=>g.tpl).map(g=>g.tpl.source)])];
+protectTemplates(templates);
 
 // 4. 布局：液体档在底层（同种相邻），其余按依赖；整组不拆散、下对齐、四周留空间
 stage('布局');
@@ -599,7 +601,6 @@ if (dump) {
 console.log(`${name}: ${plan.length} 产品 / ${groups.length} 组 / ${layers.length} 层 → ${Math.round((bounds.maxX - bounds.minX) / 100)}×${Math.round((bounds.maxY - bounds.minY) / 100)} m`);
 for (const [i, l] of layers.entries()) console.log(`  第 ${i} 层 z=${l.base / 100}..${(l.base + l.h) / 100} m / ${l.tier === 0 ? '液体(最底)' : '其余'} / ${l.rows.length} 排`);
 console.log(`  对象 ${back.objects.length} / 地板 ${floors.length} / 电线杆 ${power.poles.length} / 电线 ${power.wires.length} / 删除空网 ${pruned} / 提示牌 ${signs.length}`);
-const templates = [...new Set([v46SrcFile,...placed.filter(g=>g.tpl).map(g=>g.tpl.source)])];
 return {blueprint:back,gameVersion:game.version,templates,audits:['verify'],
   checks:[['check-blueprint',out],['check-layout',out],['audit-redo',csvFile,out]]};
 });

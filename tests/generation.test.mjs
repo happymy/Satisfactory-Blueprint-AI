@@ -10,6 +10,7 @@ import { assemble, write } from '../src/lib/blueprint.js';
 import { addBelts } from '../src/lib/belt.js';
 import { addPipes, splineMinRadius } from '../src/lib/pipe.js';
 import { worldNodes } from '../src/lib/layer-assign.js';
+import { publish } from '../scripts/blueprint-output.mjs';
 
 const fingerprint = file => ({name:path.basename(file),sha256:createHash('sha256').update(fs.readFileSync(file)).digest('hex')});
 const pair = base => ['.sbp','.sbpcfg'].map(ext=>fingerprint(base+ext));
@@ -130,6 +131,44 @@ test('生成命令区分参数、前置输入、CSV、模板、布局和写回�
     fs.rmSync(dir,{recursive:true,force:true});
     fs.rmSync(out,{recursive:true,force:true});
     fs.rmSync(`${out}cfg`,{force:true});
+  }
+});
+
+test('蓝图对已复制后临时目录清理失败只告警，保留成功记录', t=>{
+  fs.mkdirSync('tmp',{recursive:true});
+  const dir=fs.mkdtempSync('tmp/cleanup-'), out=`${dir}/plan`, dest=`${dir}/export`;
+  const rm=fs.rmSync;
+  try {
+    fs.writeFileSync(`${out}.sbp`,'a');
+    fs.writeFileSync(`${out}.sbpcfg`,'b');
+    const warn=t.mock.method(console,'warn',()=>{});
+    t.mock.method(fs,'rmSync',(file,options)=>{
+      if (path.basename(file).startsWith('.blueprint-')) throw new Error('busy');
+      return rm(file,options);
+    });
+    publish(out,{kind:'wire',checks:[],blueprint:{header:{},objects:[]}},dest);
+    assert.deepEqual(pair(`${dest}/plan`),pair(out));
+    assert.ok(fs.existsSync(`${out}-meta.json`));
+    assert.match(warn.mock.calls[0].arguments[0],/busy/);
+  } finally { rm(dir,{recursive:true,force:true}); }
+});
+
+test('复制目标与实际使用的模板重名时不允许覆盖',()=>{
+  fs.mkdirSync('tmp',{recursive:true});
+  const name='1 冶炼器', base=`tmp/gen/${name}`;
+  const outputs=['.sbp','.sbpcfg','-meta.json'].map(ext=>base+ext);
+  assert.ok(outputs.every(file=>!fs.existsSync(file)),'已有同名产物，保留原文件');
+  const dir=fs.mkdtempSync('tmp/template-'), file=`${dir}/test.csv`;
+  try {
+    fs.writeFileSync(file,'export\nItem,Items,Recipe,Machine\niron-ingot,30,iron-ingot,smelter');
+    for (const ext of ['.sbp','.sbpcfg']) fs.copyFileSync(`blueprints/satble test2/${name}${ext}`,`${dir}/${name}${ext}`);
+    const expected=pair(`${dir}/${name}`);
+    const result=spawnSync(process.execPath,['scripts/gen-group.mjs',file,'--name',name,'--dir',dir,'--tpl-dir',dir],{encoding:'utf8'});
+    assert.equal(result.status,2,result.stderr);
+    assert.deepEqual(pair(`${dir}/${name}`),expected);
+  } finally {
+    fs.rmSync(dir,{recursive:true,force:true});
+    for (const file of outputs) fs.rmSync(file,{force:true});
   }
 });
 
@@ -289,6 +328,14 @@ test('真实布局：五联接三联冶炼器，铀和钚共用核电机型', as
       assert.equal(result.status,8,result.stderr);
       assert.equal(fs.readFileSync(`${target}.sbp`,'utf8'),'previous');
       assert.equal(fs.existsSync(`${base}-cross-meta.json`),false);
+    });
+    await t.test('复制目标与输入布局重名时不得覆盖源文件',()=>{
+      const dest=`${dir}/same`, source=`${dest}/${name}-wired`;
+      fs.mkdirSync(dest);
+      for (const ext of ['.sbp','.sbpcfg']) fs.copyFileSync(base+ext,source+ext);
+      const result=run('gen-wire',`${source}.sbp`,'--name',name,'--dir',dest);
+      assert.equal(result.status,2,result.stderr);
+      assert.deepEqual(pair(source).map(f=>f.sha256),pair(base).map(f=>f.sha256));
     });
     await t.test('组内布局归属错误返回 6，不向目标目录写入',()=>{
       const path=`tmp/${name}-layout.json`;
