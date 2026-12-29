@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { beltNets } from '../src/lib/prune-empty-nets.js';
+import { pipeNets } from '../src/lib/ports.js';
 import { assemble, write } from '../src/lib/blueprint.js';
 import { addBelts } from '../src/lib/belt.js';
 import { addPipes, splineMinRadius } from '../src/lib/pipe.js';
@@ -285,6 +286,93 @@ test('复制目标与实际使用的模板重名时不允许覆盖',()=>{
   }
 });
 
+function removeRun(dir,name) {
+  fs.rmSync(dir,{recursive:true,force:true});
+  fs.rmSync(`tmp/${name}-layout.json`,{force:true});
+  for (const suffix of ['','-wired','-cross','-all-cross']) {
+    for (const ext of ['.sbp','.sbpcfg','-links.json','-flow.json','-meta.json']) fs.rmSync(`tmp/gen/${name}${suffix}${ext}`,{force:true});
+  }
+}
+
+function generateSameLayer(t,rows) {
+  fs.mkdirSync('tmp',{recursive:true});
+  const dir=fs.mkdtempSync('tmp/same-layer-'), name=dir.slice(4), file=`${dir}/plan.csv`;
+  t.after(()=>removeRun(dir,name));
+  const base=`tmp/gen/${name}`;
+  const run=(step,input,...args)=>{
+    const r=spawnSync(process.execPath,[`scripts/gen-${step}.mjs`,input,'--name',name,...args],{encoding:'utf8'});
+    assert.equal(r.status,0,r.stdout+r.stderr);
+  };
+  fs.writeFileSync(file,`export\nItem,Items,Recipe,Machine\n${rows.join('\n')}`);
+  run('group',file,'--dump');
+  run('wire',`${base}.sbp`);
+  run('cross',`${base}-wired.sbp`,'--csv',file);
+  const {materials}=JSON.parse(fs.readFileSync(`${base}-cross-flow.json`));
+  const {machines}=JSON.parse(fs.readFileSync(`tmp/${name}-layout.json`));
+  const lines=JSON.parse(fs.readFileSync(`${base}-cross-links.json`));
+  const read=stage=>{
+    const bytes=ext=>new Uint8Array(fs.readFileSync(`${base}-${stage}.${ext}`)).buffer;
+    return Parser.ParseBlueprintFiles('test',bytes('sbp'),bytes('sbpcfg'),{throwErrors:true}).objects;
+  };
+  const members=bus=>machines.filter(m=>bus.groups.includes(m.group)).map(m=>m.instance).sort();
+  return {materials,members,lines,wired:read('wired'),cross:read('cross')};
+}
+
+const pipeMachines=net=>net.comps.filter(c=>c.typePath.endsWith('FGPipeConnectionFactory')).map(c=>c.parentEntityName).sort();
+
+test('按进水运力和铜锭带宽拆组后，组内网络隔离，同层溶液主干只接首组', t => {
+  const {materials,members,lines,wired,cross}=generateSameLayer(t,[
+    'alumina-solution,630,alumina-solution,refinery',
+    'aluminum-scrap,900,aluminum-scrap,refinery',
+    'copper-powder,325,copper-powder,constructor-id',
+    'water,945,water,water-extractor',
+  ]);
+  const water=materials.water.consumers;
+  const copper=materials['copper-ingot'].consumers;
+  assert.deepEqual(copper.map(b=>b.rate),[750,1200]);
+  assert.deepEqual(water.map(b=>b.rate),[450,495]);
+  const inputs=pipeNets(wired).filter(n=>n.dir==='in' && n.index===0).map(pipeMachines);
+  const belts=beltNets(wired).filter(n=>n.mports.some(p=>/^Input/i.test(p.name)))
+    .map(n=>n.mports.map(p=>p.host.instanceName).sort());
+  for (const [buses,nets] of [[water,inputs],[copper,belts]]) for (const bus of buses) {
+    const expected=members(bus);
+    assert.deepEqual(nets.filter(net=>net.includes(expected[0])),[expected]);
+  }
+  assert.equal(lines.length,1);
+  const [line]=lines;
+  assert.equal(line.item,'alumina-solution');
+  assert.equal(line.sameLayer,true);
+  const {producers,consumers}=materials[line.item];
+  assert.ok(producers[0].groups.includes(line.fromGroup));
+  assert.ok(consumers[0].groups.includes(line.toGroup));
+  const connected=pipeNets(cross).filter(n=>n.dir==='either').map(pipeMachines).filter(net=>net.length);
+  assert.deepEqual(connected,[[...members(producers[0]),...members(consumers[0])].sort()]);
+});
+
+test('同层副产硫酸送往非裂变铀，回收工段不自连，新增泵已接电', t => {
+  const {materials,members,lines,wired,cross}=generateSameLayer(t,[
+    'non-fissile-uranium,300,non-fissile-uranium,blender',
+    'nitric-acid,90,nitric-acid,blender',
+    'encased-uranium-cell,300,encased-uranium-cell,blender',
+    'sulfuric-acid,570,sulfuric-acid,refinery',
+    'water,600,water,water-extractor',
+  ]);
+  const acid=lines.find(l=>l.item==='sulfuric-acid');
+  assert.ok(acid,materials['sulfuric-acid'].skip);
+  assert.equal(acid.fromItem,'encased-uranium-cell');
+  assert.equal(acid.toItem,'non-fissile-uranium');
+  const {producers,consumers,request}=materials['sulfuric-acid'];
+  assert.equal(request.pump,true);
+  const existing=new Set(wired.map(o=>o.instanceName));
+  const pumps=cross.filter(o=>o.transform && /Build_PipelinePump/.test(o.typePath) && !existing.has(o.instanceName));
+  assert.equal(pumps.length,1);
+  const net=pipeNets(cross).find(n=>n.comps.some(c=>c.parentEntityName===pumps[0].instanceName));
+  assert.deepEqual(pipeMachines(net),[...members(producers[0]),...members(consumers[0])].sort());
+  for (const port of [acid.fromPort,acid.toPort]) assert.ok(net.comps.some(c=>c.instanceName===port));
+  const power=cross.find(o=>o.instanceName===`${pumps[0].instanceName}.PowerInput`);
+  assert.equal(power.properties.mWires.values.length,1);
+});
+
 test('真实布局：五联接三联冶炼器，铀和钚共用核电机型', async t => {
   fs.mkdirSync('tmp',{recursive:true});
   const dir=fs.mkdtempSync('tmp/routing-test-'), name=dir.slice(4);
@@ -502,10 +590,6 @@ test('真实布局：五联接三联冶炼器，铀和钚共用核电机型', as
       assert.equal(result.status,1);
     });
   } finally {
-    fs.rmSync(dir,{recursive:true,force:true});
-    fs.rmSync(`tmp/${name}-layout.json`,{force:true});
-    for (const suffix of ['','-wired','-cross','-all-cross']) {
-      for (const ext of ['.sbp','.sbpcfg','-links.json','-flow.json','-meta.json']) fs.rmSync(`${base}${suffix}${ext}`,{force:true});
-    }
+    removeRun(dir,name);
   }
 });
