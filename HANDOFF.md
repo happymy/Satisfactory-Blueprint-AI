@@ -1,30 +1,28 @@
 # 项目交接单（HANDOFF）
 
-2026-12-29，分支 `feature/project-completion`。生成追溯与旧映射修复已完成本地验证。经授权仅投放三张小样；未推送、未操作存档。
+2026-12-29，分支 `feature/project-completion`。`test-p` 小样已完成静态验收并投放，待玩家进游戏验证。未推送，未操作正式存档。
 
 ## 1. 任务目标与验收口径
 
-按 `docs/superpowers/plans/2026-12-29-generation-reports.md` 完成物料流报告、失败分类和生成追溯。防止同名布局重跑及历史文件错配导致布线使用错误产品。正常蓝图、布局映射、路由和主干清单保持不变。游戏实测单列。
+复现 `test-p.sbp` 手工水平转竖直的上弯，保留原管并排对照，另在双层水样中只替换上下两个弯头。不改完整产线的选路及半径要求。见[实测记录](docs/superpowers/specs/2026-12-29-test-p-design.md)和[计划](docs/superpowers/plans/2026-12-29-test-p.md)。
 
 ## 2. 已完成改动
 
-- `c715af5`、`f7b0150`、`9893496`：同层、全层分别写 `-flow.json`，三个生成命令统一退出码，各阶段及小样写 `-meta.json`。
-- `d718616`、`4f1a248`、`bd27e93`：拒绝复制覆盖输入和模板，已完成复制后的清理异常只告警，拦截未解析的原料行；补齐说明及验收记录。
-- `87687f4`：同名映射已存在时，`gen-group` 漏传 `--dump` 返回 2，原蓝图对、映射和记录不变。需要更新时加 `--dump` 并重跑后续阶段。
-- `323efb8`：`checkLayoutMap` 逐台核对实际配方路径、机型和目标产物。历史铁锭映射配铜锭蓝图时，`gen-wire` 从错误放行改为返回 6，不复制、不留成功记录。恢复铜锭映射后组内输入与布局输出一致。兼容没有元数据或显式组号的旧输入，允许核电裸机无配方。
+- `1ed99f8`、`ab7abd3`：水平转竖直的 3 m 对照版 `routing-sample-hv`。
+- `dbe6fe1`：`scripts/gen-routing-samples.mjs` 增加 `--test-p`，`src/lib/cross-audit.js` 按调用方指定的实验弯头尺寸验水样；普通产线清单不能更改审计要求。回归覆盖 `tests/generation.test.mjs` 和 `tests/routing.test.mjs`。
+- `satble test2` 已有 `routing-sample-hv-min-bend` 和 `routing-sample-hv-min-water` 各一对 `.sbp` / `.sbpcfg`。保留 `routing-sample-hv-*` 和 `routing-sample-report-*`；铁锭样本仅投放原版。无需重复复制。
 
 ## 3. 已验证状态
 
-- `node --test tests/generation.test.mjs`：错配用例修复前 34/35，修复后 35/35。`node --test`：117/117，失败、取消、跳过均为 0。
-- 两份固定 CSV 已运行 `check-csv`、`gen-group --dump`、`gen-wire`、`gen-cross` 及 `gen-cross --all-layers`，静态审计全部通过。默认模板、120 m，游戏数据 1.2，蓝图头 46 / 368883。
-- `tmp/gen/routing-nuke-mapfix*`（`demo/factoriolab_list 核电优化配方.csv`）：组内 135、同层 29、全层 42（跨层 13）。`routing-multi-mapfix*`（`doc/factoriolab_list.csv`）：227、32、52（跨层 20）。对照 `-hole` 的 22 个文件和对照 `-report` 的 4 份物料流报告逐字节一致，106 项校验值和 155 条主干请求复核通过。详见 `doc/项目完善路线图.md` 第 2 节。外部多轮 CSV 本轮未复跑。
-- `fb75dc2` 已记录上述复验。三张 `tmp/gen/routing-sample-report-{bend,solid,water}` 小样的 `.sbp` 与 `.sbpcfg` 已投放游戏蓝图目录 `satble test2`，6 个文件回读及 SHA-256 一致。无同名文件需要覆盖。未投放完整产线，`gameVerified` 仍为 `false`。
+- `node --test --test-name-pattern='test-p|三张游戏验证小样' tests/generation.test.mjs tests/routing.test.mjs`：3/3。`node --test`：119/119，失败、跳过、取消均为 0。
+- 游戏目录 7 对小样重新解析，14 个文件逐字节和 SHA-256 均与 `tmp/gen/` 及相应 `-meta.json` 一致。默认三张蓝图对与 `hv` 一致，实验铁锭与原版一致。
+- 并排图保留原有 7 个对象，两根管分别 4、6 点。实测管合并重合点、对齐轴向后，对照玩家样本平移后的节点最大偏差 0.019 cm，最小采样曲率半径 96.03 cm。水样 68 个对象仅两根管的样条有变化，管段点数为 4、2、4；泵、穿孔、供电和两机位置不变。`gameVerified` 仍为 `false`。
 
 ## 4. 下一步立刻执行
 
-1. 等待用户提供游戏实测反馈，无需再次投放。按 `doc/生成指南.md` 第 7 节在独立测试存档依次验证单弯通水、双层铁锭升降机穿孔、副产水穿孔和泵供电。
-2. 水样两机实物时钟均为 100%，按配方下层产水 120 m³/分、上层耗水 60 m³/分。测连续运行时在游戏内将下层调至 50%，上层保持 100%。单源通过后按[竞争水源对照](doc/生成指南.md#竞争水源对照待游戏实测)另测优先消耗。小样通过后再实测完整 CSV，记录游戏和模组版本、实际输送量及断点。
+1. 等待玩家反馈。按[游戏验证小样](doc/生成指南.md#游戏验证小样)在独立测试存档先验 `-min-bend` 的四个端口和两路通水，再验 `-min-water` 的泵、穿孔、连续产量。水样两机默认都是 100%；连续输送对照时下层调至 50%、上层保持 100%，供需均为 60 m³/分。
+2. 单源通过后再按[竞争水源对照](doc/生成指南.md#竞争水源对照待游戏实测)验证优先消耗。记录游戏与模组版本、实际流量和异常点。未获新指示前不改主干规则。
 
 ## 5. 关键约束与已排雷事项
 
-先读 `AGENTS.md`、`doc/布局布线规则-重写.md` 和 `doc/踩坑与排查经验.md`。同层、全层从同一组内蓝图分别规划，复验使用新名称。配方能产出目标物品仍不能证明同批次，必要时核对文件校验值。跨组及跨层仍属实验，勿进正式存档。自动交接可能覆盖本文件，接棒时先核对 `git show HEAD:HANDOFF.md`、近期提交和工作区。
+`test-p` 只读。其手工管竖直段有两个重合点，整管直接采样会得到 0，须单测弯头或在内存中合并重合点。这一上弯的可见半径不能确定通用建造下限。完整产线仍按标称 300 cm、采样至少 280 cm 核验。若需另出小样，使用未占用的前缀，避免重写现有生成记录。
