@@ -50,7 +50,7 @@ test('v46 弯管和弯带回读：样条字节数随点数变化，穿孔槽只�
   assert.deepEqual(pipe.mSnappedPassthroughs.values,ref.properties.mSnappedPassthroughs.values);
 });
 
-test('三张游戏验证小样回读：水平单弯、两层铁锭中继与带泵跨层水管', () => {
+test('三张游戏验证小样回读：水平转竖直、两层铁锭中继与带泵直通水管', () => {
   fs.mkdirSync('tmp',{recursive:true});
   const dir=fs.mkdtempSync('tmp/sample-test-'), name=dir.slice(4);
   const base=`tmp/gen/${name}`;
@@ -61,7 +61,11 @@ test('三张游戏验证小样回读：水平单弯、两层铁锭中继与带�
     assert.equal(run.status,0,run.stdout+run.stderr);
     const bend=load('bend').filter(o=>o.properties?.mSplineData);
     assert.equal(bend.length,1);
-    assert.equal(bend[0].properties.mSplineData.values.length,4);
+    const elbow=worldNodes(bend[0]);
+    assert.deepEqual(elbow.map(n=>n.p),[
+      {x:200,y:400,z:200},{x:900,y:400,z:200},{x:1200,y:400,z:500},{x:1200,y:400,z:1200},
+    ]);
+    assert.ok(elbow[0].leave.x>0 && elbow.at(-1).arrive.z>0);
     const solid=load('solid'),water=load('water');
     for (const objects of [solid,water]) {
       assert.equal(objects.filter(o=>o.properties?.mCurrentRecipe).length,2);
@@ -79,7 +83,16 @@ test('三张游戏验证小样回读：水平单弯、两层铁锭中继与带�
       }
     }
     for (const pipe of [...bend,...water.filter(o=>o.properties?.mSplineData)]) assert.ok(splineMinRadius(worldNodes(pipe))>=280);
-    assert.equal(water.filter(o=>o.transform&&/Build_PipelinePump/.test(o.typePath)).length,1);
+    const pumps=water.filter(o=>o.transform&&/Build_PipelinePump/.test(o.typePath));
+    assert.equal(pumps.length,1);
+    const hole=water.find(o=>o.typePath.endsWith('.Build_FoundationPassthrough_Pipe_C')).transform.translation;
+    const pump=pumps[0].transform.translation;
+    assert.ok(pump.x===hole.x && pump.y===hole.y && pump.z<hole.z);
+    const pipes=water.filter(o=>o.properties?.mSplineData).map(worldNodes).sort((a,b)=>a[0].p.z-b[0].p.z);
+    assert.deepEqual(pipes.map(nodes=>nodes.length),[4,2,4]);
+    const nodes=pipes.flat();
+    assert.ok(nodes.every(({p})=>p.x===hole.x));
+    assert.ok(nodes.every(({p},i)=>!i || (p.y>=nodes[i-1].p.y && p.z>=nodes[i-1].p.z)));
     assert.ok(water.some(o=>o.instanceName.endsWith('.PowerInput') && o.properties?.mWires?.values.length===1));
     for (const kind of ['bend','solid','water']) {
       const record=metadata(`${base}-${kind}`,'sample');

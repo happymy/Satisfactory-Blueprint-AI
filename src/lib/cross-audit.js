@@ -238,9 +238,11 @@ export function auditSpace(routes,space) {
     const fail=reason=>{throw new Error(`${intent.item}：${reason}`);};
     for (const h of holes) if (!fitsHole(space,h.position,intent.fluid)) fail('穿孔未对准可用地基');
     const legs=points.slice(1).map((p,i)=>segment(points[i],p));
-    // 首尾竖轴的高端是主干航道；端口引线和井内中继不占航道层。
+    // 孔把一根直通竖管分成多段；两端弯头和所有孔同轴时，没有水平主干占用航道。
     const axes=legs.filter(s=>s.maxZ-s.minZ>0.1);
-    if (space.lanes?.length && from && to && axes.length>=2) {
+    const directPipe=intent.fluid && holes.length>0 && points.slice(1,-1).every(p=>
+      Math.hypot(p.x-holes[0].position.x,p.y-holes[0].position.y)<0.1);
+    if (space.lanes?.length && from && to && axes.length>=2 && !directPipe) {
       for (const [port,axis] of [[from,axes[0]],[to,axes.at(-1)]]) {
         if (!space.lanes[port.entry.layer]?.some(z=>Math.abs(z-axis.maxZ)<0.1))
           fail(`第 ${port.entry.layer} 层主干高度 ${axis.maxZ} cm 不在合法航道上`);
