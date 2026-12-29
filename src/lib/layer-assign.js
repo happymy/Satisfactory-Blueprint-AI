@@ -3,10 +3,10 @@
 // 不交叉的线共享同一层，层间隔 4 米。这样避免同层内交叉/重叠侵入。
 
 import { PIPE_RADIUS, PIPE_LEAD, PIPE_BRIDGE, PUMP_RISE, pipePath } from './pipe.js';
-import { rotQ } from './ports.js';
+import { fittingPorts, rotQ } from './ports.js';
 import { sampleSpline, splinePath } from './belt.js';
 import { TILE } from './foundation.js';
-import { MAX_LIFT, validLiftHeight } from './lift.js';
+import { LIFT_RELAY, MAX_LIFT, PASSTHROUGH_PATH, PIPE_HOLE_PATH, PIPE_HOLE_OFFSET, validLiftHeight } from './lift.js';
 
 const EPS = 1;
 
@@ -26,6 +26,10 @@ export function worldNodes(o) {
 export function transportSpans(o) {
   if (!o.transform) return [];
   const {instanceName:actor,transform:t}=o;
+  if (o.typePath===PASSTHROUGH_PATH || o.typePath===PIPE_HOLE_PATH) {
+    const {x,y,z}=t.translation, half=(o.properties?.mSnappedBuildingThickness?.value??0)/2;
+    return [{...segment({x,y,z:z-half},{x,y,z:z+half}),actor,fluid:o.typePath===PIPE_HOLE_PATH,hole:true}];
+  }
   if (/Build_ConveyorLift/.test(o.typePath)) {
     const top=worldPoint(t,o.properties.mTopTransform.value.properties.Translation.value);
     return [{...segment(t.translation,top),actor,fluid:false}];
@@ -125,30 +129,51 @@ export function routeSpace(layout, game, objects) {
     tops[m.layer] = Math.max(tops[m.layer],box.maxZ);
     return {...box,instance:m.instance};
   });
-  const floors = new Map(), neighbors = new Map();
+  const floors = new Map(), neighbors = new Map(), attachments=[], poles=[];
   for (const o of objects) {
     const peer=byName.get(o.properties?.mConnectedComponent?.value.pathName)?.parentEntityName;
     if (peer) {
       if (!neighbors.has(o.parentEntityName)) neighbors.set(o.parentEntityName,new Set());
       neighbors.get(o.parentEntityName).add(peer);
     }
-    if (!o.transform || !/Build_Foundation_8x/.test(o.typePath)) continue;
+    if (!o.transform) continue;
+    if (/Build_PowerPole/.test(o.typePath)) poles.push(o.transform.translation);
+    if (/Build_ConveyorAttachment(Splitter|Merger)|Build_PipelineJunction/.test(o.typePath)) {
+      const offsets=fittingPorts(o.typePath).map(p=>rotQ(o.transform.rotation,p.offset));
+      const r=Math.max(...offsets.map(v=>Math.hypot(v.x,v.y,v.z)));
+      if (r>0) {
+        const {x,y,z}=o.transform.translation;
+        attachments.push({instance:o.instanceName,attachment:true,minX:x-r,maxX:x+r,minY:y-r,maxY:y+r,minZ:z-r,maxZ:z+r});
+      }
+    }
+    if (!/Build_Foundation_8x/.test(o.typePath)) continue;
     const {x,y,z} = o.transform.translation;
     const half = Number(o.typePath.match(/Foundation_8x(\d+)/)[1])*50;
-    const b = floors.get(z) ?? segment({x,y,z:z-half},{x,y,z:z+half});
+    const b = floors.get(z) ?? {...segment({x,y,z:z-half},{x,y,z:z+half}),tiles:[]};
+    b.minZ=Math.min(b.minZ,z-half); b.maxZ=Math.max(b.maxZ,z+half);
+    b.tiles.push(o.transform.translation);
     b.minX = Math.min(b.minX,x-400); b.maxX = Math.max(b.maxX,x+400);
     b.minY = Math.min(b.minY,y-400); b.maxY = Math.max(b.maxY,y+400);
     floors.set(z,b);
   }
-  const boxes = [...machines,...floors.values()];
+  const occupied=objects.flatMap(transportSpans);
+  const oldHoles=occupied.filter(s=>s.hole);
+  for (const floor of floors.values()) {
+    floor.cells=new Map();
+    for (const tile of floor.tiles) indexPoint(floor,tile,'tiles');
+    for (const pole of poles) if (pole.z===floor.maxZ) indexPoint(floor,pole,'poles');
+    for (const s of oldHoles) if (s.minZ<=floor.maxZ && s.maxZ>=floor.minZ)
+      indexPoint(floor,{x:s.minX,y:s.minY},'holes',s);
+  }
+  const boxes = [...machines,...attachments,...floors.values()];
   const lanes = layout.layers.map(({base,h},i) => {
     const result = [];
     for (let z = Math.ceil((tops[i]+500)/100)*100; z <= base+h-400; z += 400) result.push(z);
     return result;
   });
   return {
-    boxes,
-    occupied:objects.flatMap(transportSpans), neighbors,
+    boxes, floors, poles,
+    occupied, neighbors,
     lanes,
     minX:Math.min(0,...boxes.map(b=>b.minX)),
     maxX:Math.max(0,...boxes.map(b=>b.maxX)),
@@ -157,11 +182,40 @@ export function routeSpace(layout, game, objects) {
   };
 }
 
+const HOLE_REACH=TILE/2-100;
+const holeOffsets=[];
+for (let dy=-HOLE_REACH;dy<=HOLE_REACH;dy+=100) for (let dx=-HOLE_REACH;dx<=HOLE_REACH;dx+=100) {
+  holeOffsets.push({dx,dy,d:dx*dx+dy*dy});
+}
+holeOffsets.sort((a,b)=>a.d-b.d || Math.abs(a.dy)-Math.abs(b.dy) || b.dx-a.dx);
+
+// 砖心可能不在标准格点上。把覆盖范围登记到相邻格，再按实物坐标验距离。
+function indexPoint(floor,point,kind,value=point) {
+  const {x,y}=point;
+  for (const i of new Set([Math.floor((x-HOLE_REACH)/TILE),Math.floor((x+HOLE_REACH)/TILE)])) {
+    for (const j of new Set([Math.floor((y-HOLE_REACH)/TILE),Math.floor((y+HOLE_REACH)/TILE)])) {
+      const key=`${i},${j}`;
+      if (!floor.cells.has(key)) floor.cells.set(key,{tiles:[],poles:[],holes:[]});
+      floor.cells.get(key)[kind].push(value);
+    }
+  }
+}
+
+export function fitsHole(space,p,fluid=false) {
+  const floor=space.floors?.get(p.z);
+  const cell=floor?.cells.get(`${Math.floor(p.x/TILE)},${Math.floor(p.y/TILE)}`);
+  return floor?.maxZ-floor?.minZ===100 && cell?.tiles.some(t=>
+    Math.max(Math.abs(t.x-p.x),Math.abs(t.y-p.y))<=HOLE_REACH) &&
+    !cell.poles.some(t=>Math.hypot(t.x-p.x,t.y-p.y)<200) &&
+    !cell.holes.some(s=>Math.hypot(s.minX-p.x,s.minY-p.y)<(s.fluid===!!fluid?199.9:PIPE_BELT_GAP-0.1));
+}
+
 const atZ = (p,z) => ({x:p.x,y:p.y,z});
 const spans = pts => pts.slice(1).map((p,i) => segment(pts[i],p));
 const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 // 模板口可能在机内或紧贴机顶。只有起点所在模板的水平引线可退出该盒，竖轴一律查全盒。
 export function portExit(p,b) {
+  if (b.attachment) return b.instance===p?.host?.instanceName;
   return b.instance && p?.entry.objects.includes(b.instance) &&
     p.pos.x >= b.minX && p.pos.x <= b.maxX && p.pos.y >= b.minY && p.pos.y <= b.maxY &&
     p.pos.z >= b.minZ && p.pos.z <= b.maxZ+50;
@@ -191,7 +245,7 @@ export function portContact(p,b,space) {
 // 内嵌分合流器正前方被本机直连竖管挡住时，只生成贴边出口和绕管所需的最小偏移。
 export function* portBypasses(p,space) {
   if (!/Build_ConveyorAttachment(Splitter|Merger)/.test(p?.host?.typePath)) return;
-  const box=space.boxes.find(b=>portExit(p,b));
+  const box=space.boxes.find(b=>!b.attachment && portExit(p,b));
   if (!box || !p.entry.objects.includes(p.host.instanceName)) return;
   const [u,v]=p.facing.x ? ['x','y'] : ['y','x'];
   const {pos}=p, dir=p.facing[u];
@@ -318,7 +372,7 @@ export function planRoutes(requests, layout, game, objects) {
       }
       if (!req.fluid) for (const {box,points} of portBypasses(p,space)) {
         const pieces=splineSpans(splinePath(points),false);
-        if (pieces.some((s,i)=>space.boxes.some(b=>b!==box && intersects(s,b,50)) ||
+        if (pieces.some((s,i)=>space.boxes.some(b=>b!==box && intersects(s,b,50) && !(i===0 && b.attachment && portExit(p,b))) ||
           nearby.some(b=>clash(s,b) && (i!==0 || !portContact(p,b,space))))) continue;
         // 已逐段核验本机绕管带，竖轴仍须避开包括本机在内的全部净空盒。
         const bent=tryAxis(points,[],pieces);

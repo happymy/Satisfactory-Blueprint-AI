@@ -386,6 +386,21 @@ test('同向水口相隔 450 cm 时改用更长引线，两个弯头均不缩小
   assert.ok(splineMinRadius(pipePath(points))>=280);
 });
 
+test('既有分流器和合流器挡住首选出口，规划改用备用口，审计拒绝原路线', () => {
+  const end=(x,y,dx)=>({entry:{layer:0,objects:[]},pos:p(x,y,100),facing:p(dx,0)});
+  const first=end(0,0,1),other=end(0,800,1),to=end(2000,0,-1);
+  const req={item:'iron',from:[first,other],to:[to],fluid:false};
+  const layout={layers:[{base:0,h:4000}],machines:[]};
+  const lift=buildLift(schema,{level:6,bottom:p(200,0,100),top:p(200,0,900),serial:1});
+  for (const typePath of [ports.SPLITTER_PATH,ports.MERGER_PATH]) {
+    const objects=[{instanceName:'obstacle',typePath,transform:{translation:p(200,0,100)}}];
+    const [route]=routing.planRoutes([req],layout,{},objects);
+    assert.equal(route.from,other);
+    const bad={intent:req,actors:[lift.objects[0]],points:[lift.ports.inp.pos,lift.ports.out.pos]};
+    assert.throws(()=>cross.auditSpace([bad],routing.routeSpace(layout,{},objects)),/附件|机器/);
+  }
+});
+
 test('v46 点数和声明字节未变时仍拒绝缺失或不可写的样条属性', () => {
   const {pipes}=addPipes(schema,{serial:()=>1,links:[{points:[p(0,0),p(800,0)],item:'water'}]});
   for (const key of ['ArriveTangent','LeaveTangent','Location']) {
