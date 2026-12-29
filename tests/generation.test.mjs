@@ -134,11 +134,12 @@ test('生成命令区分参数、前置输入、CSV、模板、布局和写回�
   }
 });
 
-test('同名布局已有映射时，漏传 --dump 不得将新蓝图与旧映射混用',()=>{
+test('同名布局漏传 --dump 时保留原文件，组内布线拒绝旧产品映射并可恢复',()=>{
   fs.mkdirSync('tmp',{recursive:true});
   const dir=fs.mkdtempSync('tmp/redump-'), name=dir.slice(4), file=`${dir}/input.csv`;
-  const base=`tmp/gen/${name}`, map=`tmp/${name}-layout.json`;
+  const base=`tmp/gen/${name}`, map=`tmp/${name}-layout.json`, dest=`${dir}/export`;
   const files=[`${base}.sbp`,`${base}.sbpcfg`,map,`${base}-meta.json`];
+  const wire=(...args)=>spawnSync(process.execPath,['scripts/gen-wire.mjs',`${base}.sbp`,'--name',name,...args],{encoding:'utf8'});
   const generate=(item,...args)=>{
     fs.writeFileSync(file,`export\nItem,Items,Recipe,Machine\n${item},30,${item},smelter`);
     return spawnSync(process.execPath,['scripts/gen-group.mjs',file,'--name',name,...args],{encoding:'utf8'});
@@ -146,17 +147,35 @@ test('同名布局已有映射时，漏传 --dump 不得将新蓝图与旧映射
   try {
     const first=generate('iron-ingot','--dump');
     assert.equal(first.status,0,first.stderr);
+    const iron=fs.readFileSync(map);
+    assert.equal(JSON.parse(iron).entries[0].item,'iron-ingot');
     const previous=files.map(fingerprint);
-    const retry=generate('copper-ingot');
+    const retry=generate('copper-ingot','--dir',dest);
     assert.equal(retry.status,2,retry.stderr);
     assert.match(retry.stderr,/--dump/);
+    assert.equal(fs.existsSync(dest),false);
     assert.deepEqual(files.map(fingerprint),previous);
     const updated=generate('copper-ingot','--dump');
     assert.equal(updated.status,0,updated.stderr);
-    assert.equal(JSON.parse(fs.readFileSync(map,'utf8')).entries[0].item,'copper-ingot');
-    assert.deepEqual(metadata(base,'group').outputs.at(-1),fingerprint(map));
+    const copper=fs.readFileSync(map);
+    assert.equal(JSON.parse(copper).entries[0].item,'copper-ingot');
+    const group=metadata(base,'group');
+    assert.deepEqual(group.outputs.at(-1),fingerprint(map));
+
+    fs.writeFileSync(map,iron);
+    const stale=wire('--dir',dest);
+    assert.equal(stale.status,6,stale.stdout+stale.stderr);
+    assert.match(stale.stderr,/iron-ingot/);
+    assert.equal(fs.existsSync(`${base}-wired-meta.json`),false);
+    assert.equal(fs.existsSync(dest),false);
+
+    fs.writeFileSync(map,copper);
+    const valid=wire();
+    assert.equal(valid.status,0,valid.stderr);
+    assert.deepEqual(metadata(`${base}-wired`,'wire').inputs,group.outputs);
   } finally {
     for (const f of files) fs.rmSync(f,{force:true});
+    for (const ext of ['.sbp','.sbpcfg','-meta.json']) fs.rmSync(`${base}-wired${ext}`,{force:true});
     fs.rmSync(dir,{recursive:true,force:true});
   }
 });

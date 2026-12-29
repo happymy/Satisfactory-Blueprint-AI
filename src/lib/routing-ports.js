@@ -21,6 +21,7 @@ export function checkLayoutMap({entries,machines,layers},objects,game) {
   }
   const records = new Map(machines.map(m=>[m.instance,m]));
   const types = new Set(Object.values(game.machines).map(m=>m.buildPath));
+  const recipes = Object.values(game.recipes);
   if (!entries.length || records.size!==machines.length) throw new Error('布局为空或机器记录重复');
   for (const o of objects) {
     const name=o.instanceName, e=owner.get(name);
@@ -33,6 +34,11 @@ export function checkLayoutMap({entries,machines,layers},objects,game) {
         m.slug!==e.slug || m.layer!==e.layer || game.machines[e.slug]?.buildPath!==o.typePath ||
         o.transform.translation.z<layer.base || o.transform.translation.z>=layer.base+layer.h)
       throw new Error(`布局机器归属不符：${name}`);
+    const recipePath = o.properties?.mCurrentRecipe?.value?.pathName;
+    const matches = recipePath
+      ? recipes.some(r=>r.path===recipePath && r.producers.includes(e.slug) && r.out[e.item]>0)
+      : e.slug==='nuclear-power-plant';
+    if (!matches) throw new Error(`布局产品 ${e.item} 与 ${name} 实际配方不符，请用 --dump 重新生成配套布局`);
     groups.delete(e.group);
     records.delete(name);
   }
