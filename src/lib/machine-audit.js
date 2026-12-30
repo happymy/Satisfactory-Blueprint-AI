@@ -1,5 +1,5 @@
 import { FLUIDS } from './layout-redo.js';
-import { fittingPorts, solidDirection } from './ports.js';
+import { fittingPorts, solidDirection, SPLITTER_PATH, MERGER_PATH } from './ports.js';
 
 const short = name => name.slice(name.lastIndexOf('.')+1);
 const peer = c => c?.properties?.mConnectedComponent?.value?.pathName;
@@ -67,6 +67,62 @@ function trace(start,port,byName,terminals,open) {
 
 export const SUPPLY_TOLERANCE = 0.01 + 1e-9;
 
+// 上游额定、所有出口畅通。缓存出口流量而非遍历过的节点，分流后再合流也要逐路累加。
+export function emptyBeltRates(byName,terminals,open,template) {
+  const rates=new Map(), errors=new Set(), memo=new Map(), visiting=new Set(), buffers=new Map();
+  function arrival(id,item) {
+    const inlet=open.get(id);
+    if (inlet?.edge==='in' && inlet.item===item && !peer(byName.get(id))) return inlet.rate;
+    const output=peer(byName.get(id)), c=byName.get(output);
+    if (!c || peer(c)!==id || solidDirection(short(output))!=='out') throw new Error('断线或方向异常');
+    const source=terminals.get(output);
+    if (source) {
+      if (source.item!==item || source.dir!=='out') throw new Error('来源物料不符');
+      return source.rate;
+    }
+    const host=byName.get(c.parentEntityName);
+    if (!host?.components?.some(r=>r.pathName===output) || !(host.typePath===SPLITTER_PATH ||
+      host.typePath===MERGER_PATH || /Build_Conveyor(Belt|Lift)Mk\d+_C$/.test(host.typePath))) throw new Error('未知固体器件');
+    const key=item+'|'+host.instanceName;
+    if (memo.has(key)) return memo.get(key);
+    if (visiting.has(key)) throw new Error('传送带回路');
+    const inputs=[], outputs=[];
+    for (const {pathName:name} of host.components) {
+      const port=byName.get(name), next=peer(port);
+      if (!next && !open.has(name)) continue;
+      const dir=solidDirection(short(name));
+      if (!dir || port?.parentEntityName!==host.instanceName || port.typePath!=='/Script/FactoryGame.FGFactoryConnectionComponent' ||
+        (next && (peer(byName.get(next))!==name || solidDirection(short(next))!==(dir==='in'?'out':'in')))) throw new Error('端口异常');
+      (dir==='in'?inputs:outputs).push(name);
+    }
+    // 制造器模板在合流器上预接了一段空的进料带。
+    if (!inputs.length && /Build_ConveyorBelt/.test(host.typePath)) {
+      if (template && !template.has(output)) throw new Error('新增带子缺上游');
+      return 0;
+    }
+    if (!inputs.length || !outputs.length || (inputs.length>1 && host.typePath!==MERGER_PATH) ||
+        (outputs.length>1 && host.typePath!==SPLITTER_PATH)) throw new Error('分合流口数量异常');
+    visiting.add(key);
+    let rate;
+    try { rate=inputs.reduce((n,name)=>n+arrival(name,item),0)/outputs.length; }
+    finally { visiting.delete(key); }
+    if (!(rate>=0 && rate<=1200+SUPPLY_TOLERANCE)) throw new Error('超出单带运力或无供料');
+    for (const name of outputs) {
+      const next=byName.get(peer(byName.get(name))), belt=byName.get(next?.parentEntityName);
+      if (!belt?.typePath.includes('Build_ConveyorBelt')) continue;
+      const end=belt.instanceName+'.ConveyorAny1';
+      if (byName.has(end) && !peer(byName.get(end)) && !open.has(end)) buffers.set(end,{item,rate});
+    }
+    memo.set(key,rate);
+    return rate;
+  }
+  for (const [id,p] of terminals) if (p.item && !p.fluid && p.dir==='in' && p.targets?.length) {
+    try { rates.set(id,arrival(id,p.item)); }
+    catch (err) { errors.add(`固体分流异常：${p.item} ${err.message}`); }
+  }
+  return {rates,errors:[...errors],buffers};
+}
+
 // 空库存、空管起步：每路输入至少有一个已启动的来源，不能只看环上的额定产量。
 export function coldStartBlocked(machines) {
   const ready=new Set(), pending=new Set(machines);
@@ -105,6 +161,13 @@ export function nuclearFeedback(machines) {
 
 export function supplyReport(machines,balances,byItem) {
   const totals=new Map(), demand=new Map(), internal=new Set(), problems=new Set();
+  const beltShortfalls=[];
+  for (const m of machines) for (const p of m.ports) if (p.emptyBeltRate!==undefined) {
+    const difference=p.emptyBeltRate-p.rate;
+    if (difference < -SUPPLY_TOLERANCE) beltShortfalls.push({group:m.group,instance:m.instance,item:p.item,difference});
+    if (m.slug==='nuclear-power-plant' && Math.abs(difference)>SUPPLY_TOLERANCE)
+      problems.add(`核电燃料分流偏差：g${m.group} ${p.item} ${+p.emptyBeltRate.toFixed(5)}/${+p.rate.toFixed(5)}/min`);
+  }
   for (const m of machines) for (const {item,dir,status,rate} of m.ports) {
     if (!item) continue;
     if (!totals.has(item)) totals.set(item,{item,production:0,consumption:0});
@@ -150,7 +213,7 @@ export function supplyReport(machines,balances,byItem) {
   }
   const feedback=nuclearFeedback(machines);
   for (const {waste,group,item} of feedback) problems.add(`尚无 ${waste} 时，制棒上游 g${group} ${item} 无法启动`);
-  return {factory,raw,coldStartBlocked:blocked.map(m=>m.instance),nuclearFeedback:feedback,problems:[...problems]};
+  return {factory,raw,coldStartBlocked:blocked.map(m=>m.instance),nuclearFeedback:feedback,beltShortfalls,problems:[...problems]};
 }
 
 export function auditMachines(objects,layout,model,game,links,feeds) {
@@ -182,6 +245,15 @@ export function auditMachines(objects,layout,model,game,links,feeds) {
       missing.get(key).add(owners.get(id).group);
     }
   }
+  const template=new Map(layout.entries.flatMap(e=>e.objects.map(id=>[id,e])));
+  const {rates,errors,buffers}=emptyBeltRates(byName,terminals,open,template);
+  for (const [end,b] of buffers) {
+    const inlet=end.slice(0,-1)+'0';
+    if (!template.has(end) || template.get(end)!==template.get(peer(byName.get(inlet))))
+      errors.push(`固体分流存在未接下游的带子：${b.item} ${end}`);
+    b.sources=trace(inlet,{item:b.item,dir:'in',fluid:false},byName,terminals,open);
+  }
+  for (const [id,rate] of rates) terminals.get(id).emptyBeltRate=rate;
   // 共用一条总线的多台机器只统计一次产耗；外接端没有可核实的外部流量。
   for (const [id,p] of terminals) if (p.status==='connected') {
     const gaps=missing.get(`${p.item}:${p.dir==='in'?'out':'in'}`);
@@ -191,7 +263,7 @@ export function auditMachines(objects,layout,model,game,links,feeds) {
     }
     if (counted.has(id)) continue;
     const net=new Set([id]), producers=new Set(), consumers=new Set();
-    let production=0, consumption=0, edgeDemand=0;
+    let production=0, consumption=0, edgeDemand=0, delivered=0;
     const inlets=new Set();
     for (const name of net) {
       counted.add(name);
@@ -199,6 +271,7 @@ export function auditMachines(objects,layout,model,game,links,feeds) {
       if (q.dir==='out') {production+=q.rate; producers.add(owners.get(name).group);}
       else {
         consumption+=q.rate;
+        delivered+=q.emptyBeltRate??0;
         consumers.add(owners.get(name).group);
         if (q.status==='edge') edgeDemand+=q.rate;
       }
@@ -208,6 +281,9 @@ export function auditMachines(objects,layout,model,game,links,feeds) {
       }
     }
     const external=[...inlets].reduce((n,id)=>n+open.get(id).rate,0);
+    for (const b of buffers.values()) if (b.sources.some(id=>net.has(id))) delivered+=b.rate;
+    if (!p.fluid && Math.abs(production+external-delivered)>0.0001)
+      errors.push(`固体分流不守恒：${p.item} ${delivered}/${production+external}`);
     balances.push({item:p.item,producers:[...producers],consumers:[...consumers],production,consumption,
       external,edgeDemand,difference:production+external-consumption});
   }
@@ -215,5 +291,8 @@ export function auditMachines(objects,layout,model,game,links,feeds) {
   for (const m of machines) for (const p of m.ports) summary[p.status]++;
   const affected=dir=>machines.filter(m=>m.ports.some(p=>(!dir || p.dir===dir) && ['isolated','disconnected'].includes(p.status))).length;
   Object.assign(summary,{affected:affected(),noInput:affected('in'),noOutput:affected('out')});
-  return {summary,balances,machines,supply:supplyReport(machines,balances,model.byItem)};
+  const supply=supplyReport(machines,balances,model.byItem);
+  supply.beltBuffers=[...buffers].map(([end,{item,rate}])=>({end,item,rate}));
+  supply.problems.push(...errors);
+  return {summary,balances,machines,supply};
 }

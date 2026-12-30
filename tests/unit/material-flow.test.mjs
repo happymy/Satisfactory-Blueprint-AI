@@ -166,6 +166,20 @@ test('回水专机独占整个配方时即使总产耗相等也要拦截，其�
   assert.equal(check(),'');
 });
 
+test('燃料总量够但分配不均时按站拒绝，其他机器只记录空带缺额',()=>{
+  const stations=[0.75,0.25].map((emptyBeltRate,group)=>({instance:`n${group}`,group,slug:'nuclear-power-plant',item:'waste',
+    ports:[{item:'rod',dir:'in',rate:0.5,status:'connected',targets:['r.out'],emptyBeltRate}]}));
+  const producer={instance:'r',ports:[{item:'rod',dir:'out',rate:1,status:'connected'}]};
+  const check=()=>supplyReport([producer,...stations],[],new Map());
+  const result=check();
+  assert.equal(result.factory[0].difference,0);
+  assert.deepEqual(result.beltShortfalls,[{group:1,instance:'n1',item:'rod',difference:-0.25}]);
+  assert.equal(result.problems.filter(p=>p.includes('核电燃料分流偏差')).length,2);
+  for (const s of stations) s.slug='assembler';
+  assert.deepEqual(check().problems,[]);
+  assert.deepEqual(check().beltShortfalls,result.beltShortfalls);
+});
+
 test('多带先独供等量总线，再拆分不超过单带运力的剩余',()=>{
   const source=(id,rate)=>({id,groups:[id],rate,bus:'out'});
   const sink=(id,rate)=>({id,groups:[id],rate,bus:'in'});

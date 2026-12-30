@@ -11,7 +11,7 @@ import { assemble, write } from '../src/lib/blueprint.js';
 import { addBelts } from '../src/lib/belt.js';
 import { addPipes, splineMinRadius } from '../src/lib/pipe.js';
 import { worldNodes } from '../src/lib/layer-assign.js';
-import { publish } from '../scripts/blueprint-output.mjs';
+import { machineReportHash, publish } from '../scripts/blueprint-output.mjs';
 
 const fingerprint = file => ({name:path.basename(file),sha256:createHash('sha256').update(fs.readFileSync(file)).digest('hex')});
 const pair = base => ['.sbp','.sbpcfg'].map(ext=>fingerprint(base+ext));
@@ -331,7 +331,7 @@ function generateSameLayer(t,rows,header='Item,Items,Recipe,Machine',size=120) {
     assert.ok(fs.readFileSync(`${out}-machines.csv`,'utf8').startsWith('\uFEFF图名,'));
     return report;
   };
-  return {materials,members,lines,wired:read('wired'),cross:read('cross'),base,name,file,dir,run,inspect};
+  return {materials,members,lines,wired:read('wired'),cross:read('cross'),base,name,file,dir,run,inspect,read};
 }
 
 const ironLine=['iron-ingot,30,iron-ingot,smelter','iron-rod,30,iron-rod,constructor-id','iron-ore,30,iron-ore,miner-mk3'];
@@ -402,6 +402,11 @@ test('超单带的多对多产耗能再次合流，各段均不超带宽',t=>{
   assert.ok(links.every(l=>l.rate>0 && l.rate<=1200));
   const r=spawnSync(process.execPath,['scripts/check-machine-supply.mjs',`${dir}/${name}-edge-cross.sbp`,`${base}-edge-cross.sbp`],{encoding:'utf8'});
   assert.equal(r.status,0,r.stdout+r.stderr);
+  const result=JSON.parse(r.stdout);
+  assert.equal(result.short,0);
+  assert.ok(supply.beltShortfalls.length>0);
+  assert.equal(result.beltShortfalls,supply.beltShortfalls.length);
+  assert.equal(result.beltBuffers,supply.beltBuffers.length);
 });
 
 test('三条铜锭带按整机对齐消费组，避免两路余量争用唯一的合流口',t=>{
@@ -468,6 +473,19 @@ test('首列复制完整产线并复审，成品、线路或逐机数据变化�
   const ok=check();
   assert.equal(ok.status,0,ok.stdout+ok.stderr);
   const old=fingerprint(`${out}-逐机排查.csv`);
+  const previousReport=fs.readFileSync(out+'-machines.json');
+  for (const field of ['coldStartBlocked','beltBuffers','beltShortfalls']) {
+    const {checksum,...legacy}=JSON.parse(previousReport);
+    if (field==='coldStartBlocked') delete legacy.supply[field];
+    else legacy.supply[field].push({item:'iron-ingot'});
+    const digest=machineReportHash(...['.sbp','.sbpcfg','-links.json'].map(ext=>fs.readFileSync(out+ext)),legacy);
+    fs.writeFileSync(out+'-machines.json',JSON.stringify({...legacy,checksum:digest}));
+    const outdated=check();
+    assert.equal(outdated.status,1,field+outdated.stdout+outdated.stderr);
+    assert.match(outdated.stderr,/逐机清单/);
+    assert.deepEqual(fingerprint(`${out}-逐机排查.csv`),old);
+  }
+  fs.writeFileSync(out+'-machines.json',previousReport);
   for (const [ext,change] of [
     ['-machines.json',data=>{data.machines[0].ports.find(p=>p.item).rate++;}],
     ['-links.json',data=>{data.find(l=>l.edge).rate++;}],
@@ -681,6 +699,51 @@ test('只有自循环耗水端时副产水单独引出，按全部进水核算�
   const links=JSON.parse(fs.readFileSync(`${base}-edge-cross-links.json`));
   assert.deepEqual(links.filter(l=>l.item==='water').map(l=>[l.edge,l.rate]).sort(),[['in',60],['out',50]]);
   assert.match(inspect(true).supply.problems.join(),/首列原料不足.*water.*50/);
+});
+
+test('首列铁锭按 2:1 分给铁棒和铁板，回读实际分流与重新合流，不采用厂内清单流量',async t=>{
+  const {base,file,run,dir,name,wired,inspect}=generateSameLayer(t,[
+    'iron-ingot,45,iron-ingot,smelter','iron-ore,45,iron-ore,miner-mk3',
+    'iron-rod,30,iron-rod,constructor-id','iron-plate,10,iron-plate,constructor-id',
+  ]);
+  run('cross',`${base}-wired.sbp`,'--csv',file,'--edge-ports','--dir',dir);
+  const {machines}=inspect(true);
+  const arrivals=ms=>Object.fromEntries(ms.map(m=>[m.item,m.ports.find(p=>p.dir==='in').emptyBeltRate]));
+  const expected={'iron-ingot':45,'iron-rod':30,'iron-plate':15};
+  assert.deepEqual(arrivals(machines),expected);
+  const {auditMachines}=await import('../src/lib/machine-audit.js');
+  const {buildMaterialFlow}=await import('../src/lib/material-flow.js');
+  const game=JSON.parse(fs.readFileSync('src/data/game.json')),layout=JSON.parse(fs.readFileSync(`tmp/${name}-layout.json`));
+  const model=buildMaterialFlow(fs.readFileSync(file,'utf8'),game,layout.entries,wired);
+  const load=ext=>new Uint8Array(fs.readFileSync(`${base}-edge-cross.${ext}`)).buffer;
+  const {objects}=Parser.ParseBlueprintFiles('test',load('sbp'),load('sbpcfg'),{throwErrors:true});
+  const links=JSON.parse(fs.readFileSync(`${base}-edge-cross-links.json`));
+  for (const l of links) if (!l.edge) l.rate=1;
+  assert.deepEqual(arrivals(auditMachines(objects,layout,model,game,links).machines),expected);
+  const split=objects.find(o=>o.transform && /AttachmentSplitter_C$/.test(o.typePath) &&
+    o.components.filter(c=>/\.Output/.test(c.pathName) && objects.find(v=>v.instanceName===c.pathName).properties.mConnectedComponent).length===3);
+  const exit=objects.find(o=>o.instanceName===split.instanceName+'.Output2');
+  delete objects.find(o=>o.instanceName===exit.properties.mConnectedComponent.value.pathName).properties.mConnectedComponent;
+  delete exit.properties.mConnectedComponent;
+  assert.match(auditMachines(objects,layout,model,game,links).supply.problems.join(),/分流/);
+  const check=spawnSync(process.execPath,['scripts/check-machine-supply.mjs',`${dir}/${name}-edge-cross.sbp`,`${base}-edge-cross.sbp`],{encoding:'utf8'});
+  assert.equal(check.status,0,check.stdout+check.stderr);
+});
+
+for (const size of [24,120]) test(`快慢定子机的两种输入都按 2:1 分料，组内成品的原有接线保留（宽 ${size}）`,t=>{
+  const {base,file,run,dir,inspect,wired,read}=generateSameLayer(t,[
+    'stator,18.75,stator,assembler','steel-pipe,56.25,steel-pipe,constructor-id','wire,150,wire,constructor-id',
+    'steel-ingot,84.375,steel-ingot,foundry','copper-ingot,75,copper-ingot,smelter',
+    'iron-ore,84.375,iron-ore,miner-mk3','coal,84.375,coal,miner-mk3','copper-ore,75,copper-ore,miner-mk3',
+  ],undefined,size);
+  run('cross',`${base}-wired.sbp`,'--csv',file,'--edge-ports','--dir',dir);
+  const {machines}=inspect(true);
+  const stators=machines.filter(m=>m.item==='stator').sort((a,b)=>b.clock-a.clock);
+  for (const [item,rates] of [['steel-pipe',[37.5,18.75]],['wire',[100,50]]])
+    assert.deepEqual(stators.map(m=>m.ports.find(p=>p.item===item).emptyBeltRate),rates);
+  const byName=new Map(read('edge-cross').map(o=>[o.instanceName,o]));
+  for (const o of wired) if (o.properties?.mConnectedComponent)
+    assert.deepEqual(byName.get(o.instanceName)?.properties.mConnectedComponent,o.properties.mConnectedComponent);
 });
 
 test('多台核电串联供棒、合并废料，每台均能沿实物带追到厂内两端',t=>{

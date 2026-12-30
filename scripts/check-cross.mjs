@@ -127,11 +127,12 @@ const s=result.summary;
 console.log(`6 逐机检查：${s.machines} 台，配方用口 ${s.required}，直接断口 ${s.disconnected}，仅本组 ${s.isolated}，另缺支路 ${s.partial}，备用 ${s.spare}`);
 console.log(`  缺来源 ${s.noInput} 台，缺去向 ${s.noOutput} 台，去重 ${s.affected} 台；空库存启动受阻 ${result.supply.coldStartBlocked.length} 台`);
 if (edge) console.log(`  制棒上游依赖本级核废料 ${result.supply.nuclearFeedback.length} 项`);
+if (edge) console.log(`  上游满产、出口全畅通时，${result.supply.beltShortfalls.length} 个固体入口低于额定需求（不代表持续缺料）`);
 if (flags.includes('--machines') || requireSupply) {
   const file=crossArg.replace(/\.sbp$/i,'-machines'), blueprint=path.basename(crossArg,'.sbp');
   const zh=JSON.parse(fs.readFileSync('src/data/item-zh.json','utf8'));
-  const labels={spare:'备用',manual:'核电手接',disconnected:'直接断口',isolated:'仅本组',partial:'已接，另缺支路',edge:'首列',connected:'已接'};
-  const rows=['图名,层,组,产品,机器,实例,X(m),Y(m),Z(m),配方,时钟(%),方向,端口,物料,每分钟,状态,直接对端,实际来源或去向,未接对侧组,同层电杆,总进线'];
+  const labels={spare:'备用',disconnected:'直接断口',isolated:'仅本组',partial:'已接，另缺支路',edge:'首列',connected:'已接'};
+  const rows=['图名,层,组,产品,机器,实例,X(m),Y(m),Z(m),配方,时钟(%),方向,端口,物料,每分钟,状态,直接对端,实际来源或去向,未接对侧组,同层电杆,总进线,固体畅通分得/分,分得减需求/分'];
   const cell=v=>`"${String(v??'').replaceAll('"','""')}"`;
   const targets=new Map(result.machines.map(m=>[m.instance,`g${m.group} ${zh[m.item]??m.item}`]));
   for (const m of result.machines) for (const p of m.ports) {
@@ -139,7 +140,8 @@ if (flags.includes('--machines') || requireSupply) {
     rows.push([blueprint,m.layer,`g${m.group}`,zh[m.item]??m.item,m.slug,m.instance,
       ...['x','y','z'].map(k=>+(m.pos[k]/100).toFixed(3)),m.recipe,+(m.clock*100).toFixed(4),
       p.dir==='in'?'输入':'输出',p.name,zh[p.item]??p.item,p.rate?.toFixed(4),labels[p.status],p.peer,ends?.join('；'),
-      p.missingGroups?.map(g=>`g${g}`).join('；'),m.pole,power.main??'按层接电'].map(cell).join(','));
+      p.missingGroups?.map(g=>`g${g}`).join('；'),m.pole,power.main??'按层接电',p.emptyBeltRate?.toFixed(5),
+      p.emptyBeltRate===undefined?'':(p.emptyBeltRate-p.rate).toFixed(5)].map(cell).join(','));
   }
   const report={blueprint,power:grid,...result};
   const checksum=machineReportHash(sbpBytes,cfgBytes,linkBytes,report);
