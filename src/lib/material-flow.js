@@ -36,6 +36,7 @@ export function buildMaterialFlow(csvText, game, entries, objects) {
       problems.push(`${item}: 布局中存在 CSV 未声明的工段`);
       continue;
     }
+    const actual = [];
     for (const e of es) {
       if (e.slug && e.slug !== s.machine)
         problems.push(`${item}: 布局机器 ${e.slug} 与 CSV 不符（应为 ${s.machine}）`);
@@ -46,13 +47,22 @@ export function buildMaterialFlow(csvText, game, entries, objects) {
         problems.push(`${item}: g${e.group} 缺少 ${s.machine} 机器或布局对象`);
         continue;
       }
-      clocks.set(e, machines.reduce((sum,m) => sum + (m.properties?.mPendingPotential?.value ?? 1), 0));
+      const values = machines.map(m => m.properties?.mPendingPotential?.value ?? 1);
+      actual.push(...values);
+      clocks.set(e, values.reduce((sum,c) => sum + c, 0));
       for (const machine of machines) {
         const recipe = machine.properties?.mCurrentRecipe?.value?.pathName;
         if (!recipe && s.machine === 'nuclear-power-plant') continue;
         if (recipe !== s.recipePath)
           problems.push(`${item}: g${e.group} ${machine.instanceName} 实际配方与 CSV 不符`);
       }
+    }
+    if (byName) {
+      // 同产品可能拆成多个模板块，CSV 计划按满频在前、余量在后排列。
+      actual.sort((a,b) => b-a);
+      if (actual.length !== s.count) problems.push(`${item}: 实际台数 ${actual.length} 与 CSV 不符（应为 ${s.count}）`);
+      else if (actual.some((c,i) => !Number.isFinite(c) || Math.abs(c-s.clocks[i]) > 1e-5))
+        problems.push(`${item}: 实际时钟分布与 CSV 产量不符`);
     }
     // 该 step 消费的物料 → 这些 entry 是 consumer；产出的物料 → producer
     for (const inp of s.inputs ?? []) for (const e of es) put(inp.item, 'consumers', e);

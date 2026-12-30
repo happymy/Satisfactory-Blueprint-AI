@@ -10,6 +10,44 @@ const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const game = JSON.parse(read('../../src/data/game.json'));
 const rows = read('../../doc/factoriolab_list.csv').split(/\r?\n/);
 const csvFor = (...items) => rows.filter((row, i) => i < 2 || items.includes(row.split(',', 1)[0])).join('\n');
+const ironPlan = `export\nItem,Items,Recipe,Machine\niron-ingot,90,iron-ingot,smelter`;
+
+test('同一产品出现多个主行时不能用最后一行覆盖计划', () => {
+  const csv = parseFactoriolabCsv(ironPlan+'\niron-ingot,30,iron-ingot-pure,refinery');
+  assert.match(buildSpec(csv,game).problems.join(), /iron-ingot.*重复/);
+});
+
+test('缺失、非正或非有限的原料声明不能通过供需核对', () => {
+  for (const rate of ['', '0', '-1', '1/0']) {
+    const csv = parseFactoriolabCsv(`${ironPlan}\niron-ore,${rate},iron-ore,miner-mk3`);
+    assert.match(buildSpec(csv,game).problems.join(), /iron-ore.*产量/);
+  }
+});
+
+test('同配方要核对跨块台数和时钟分布，换序有效、总量相同不能掩盖错频', () => {
+  const check = (values, csv=ironPlan) => {
+    const objects = values.map((value,i)=>({instanceName:`m${i}`,typePath:game.machines.smelter.buildPath,
+      properties:{mCurrentRecipe:{value:{pathName:game.recipes['iron-ingot'].path}},mPendingPotential:{value}}}));
+    const entries = objects.map(({instanceName},group)=>({group,item:'iron-ingot',objects:[instanceName]}));
+    return buildMaterialFlow(csv,game,entries,objects).problems.join();
+  };
+  assert.equal(check([0.50000001,2.5]),'');
+  assert.match(check([0.5,2.5],ironPlan.replace(',90,',',95,')), /iron-ingot.*时钟/);
+  assert.match(check([1.5,1.5]), /iron-ingot.*时钟/);
+  assert.match(check([NaN,2.5]), /iron-ingot.*时钟/);
+  assert.match(check([2.5]), /iron-ingot.*台数/);
+});
+
+test('空 Item 的补充配方与普通副产行分开记录，保留主行 Outputs 份额', () => {
+  const csv=parseFactoriolabCsv(read('../../demo/factoriolab_list 核电优化配方.csv'));
+  assert.deepEqual(csv.supplements?.map(s=>[s.item,s.recipe]),[
+    ['rubber','rubber-residual'],['alumina-solution','alumina-solution-sloppy'],
+  ]);
+  assert.deepEqual(csv.byproducts.map(b=>b.item).sort(),['polymer-resin','silica']);
+  assert.equal(csv.steps.find(s=>s.item==='rubber').outputShare,305950/395911);
+  assert.equal(csv.skipped.length,0);
+});
+
 
 function materialFlow(entries, ...raw) {
   const csv = csvFor(...entries.map(e => e.item), ...raw);

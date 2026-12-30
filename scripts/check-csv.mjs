@@ -27,6 +27,12 @@ assert(parseNumber('abc') === null, '非法值应解析为 null');
 
 const { steps, problems } = buildSpec(csv, game);
 for (const p of problems) fails.push(p);
+const shared = csv.steps.filter(s => s.outputShare < 1).map(s => s.item);
+if (shared.length || csv.supplements.length) {
+  console.warn('换算风险：生成器按主行配方折算全部 Items，未按 Outputs 分摊主副产量。');
+  if (shared.length) console.warn(`  主行份额不足 100%：${shared.join('、')}`);
+  for (const {item,recipe} of csv.supplements) console.warn(`  ${item}：空 Item 补充配方 ${recipe} 未单独布置`);
+}
 
 for (const s of steps) {
   assert(s.count >= 1, `${s.item}: 台数 ${s.count} 非法`);

@@ -23,7 +23,6 @@ if (process.argv[1]?.endsWith('gen-cross.mjs')) runGenerator('cross', ({input,ou
   stage('CSV');
   const model = buildMaterialFlow(read(csv).toString('utf8'),game,layout.entries,objects);
   const {problems} = model;
-  for (const s of model.specs) if (!Number.isFinite(s.rate) || s.rate <= 0) throw new Error(`${s.item} 产量无效`);
   if (problems.length) throw new Error(problems.slice(0,5).join('；'));
   stage('跨组布线');
   problems.push(...connectionIssues(objects));

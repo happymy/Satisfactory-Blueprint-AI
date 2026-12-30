@@ -61,7 +61,6 @@ const TEMPLATES = {
 stage('CSV');
 const csv = parseFactoriolabCsv(read(csvFile).toString('utf8'));
 if (!csv.steps.length || csv.skipped.length) throw new Error('CSV 工段缺失或存在未解析行');
-for (const s of csv.steps) if (!Number.isFinite(s.rate) || s.rate <= 0) throw new Error(`${s.item} 产量无效`);
 const spec = buildSpec(csv, game);
 if (spec.problems.length) throw new Error(spec.problems.slice(0,10).join('；'));
 stage('布局');

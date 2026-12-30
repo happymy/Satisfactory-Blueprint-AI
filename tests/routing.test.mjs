@@ -26,7 +26,7 @@ const p = (x, y, z = 0) => ({x, y, z});
 const ironCsv = `export
 Item,Items,Recipe,Machine
 iron-ore,30,iron-ore,miner-mk3
-iron-ingot,30,iron-ingot-pure,refinery`;
+iron-ingot,65,iron-ingot-pure,refinery`;
 const ironBlock = {item:'iron-ingot',slug:'refinery',group:0,objects:['machine']};
 
 test('CSV 工段与布局双向核对，原矿免建，同一工段允许拆块', () => {
@@ -53,8 +53,10 @@ test('模板先列管道时仍能找到机器，且逐台核对同块配方', ()
   const machine = (instanceName,recipe) => ({instanceName,typePath:game.machines.refinery.buildPath,transform:{},
     properties:{mCurrentRecipe:{value:{pathName:game.recipes[recipe].path}}}});
   const first = machine('first','iron-ingot-pure');
+  first.properties.mPendingPotential={value:2.5};
   const second = machine('second','iron-ingot-pure');
-  const check = objects => buildMaterialFlow(ironCsv,game,[{...ironBlock,objects:objects.map(o=>o.instanceName)}],objects).problems;
+  const csv = ironCsv.replace(',65,',',227.5,');
+  const check = objects => buildMaterialFlow(csv,game,[{...ironBlock,objects:objects.map(o=>o.instanceName)}],objects).problems;
   assert.deepEqual(check([pipe,first,second]),[]);
   assert.ok(check([first,machine('second','copper-ingot-pure')]).some(s=>s.includes('iron-ingot')));
   assert.ok(check([pipe]).length);
@@ -62,7 +64,7 @@ test('模板先列管道时仍能找到机器，且逐台核对同块配方', ()
 
 test('无配方裸机工段不因缺少 mCurrentRecipe 被误判', () => {
   const game = JSON.parse(fs.readFileSync('src/data/game.json','utf8'));
-  const csv = fs.readFileSync('demo/factoriolab_list 核电优化配方.csv','utf8');
+  const csv = 'export\nItem,Items,Recipe,Machine\nuranium-waste,10,uranium-waste,nuclear-power-plant';
   const entry = {item:'uranium-waste',slug:'nuclear-power-plant',objects:['nuclear']};
   const check = objects => buildMaterialFlow(csv,game,[entry],objects).problems.some(s=>s.startsWith('uranium-waste:'));
   assert.equal(check([{instanceName:'nuclear',typePath:game.machines[entry.slug].buildPath,transform:{}}]),false);

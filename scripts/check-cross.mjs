@@ -29,7 +29,7 @@ const bn = new Set(wired.objects.map((o) => o.instanceName));
 checkLayoutMap(layout,wired.objects,game);
 const model=buildMaterialFlow(fs.readFileSync(csvArg, 'utf8'), game, layout.entries, wired.objects);
 const {flow}=model;
-problems.push(...model.problems);
+if (model.problems.length) { console.error('跨组审计失败:',model.problems.join(' | ')); process.exit(1); }
 const {requests,space}=crossPlan(model,layout,wired.objects,game,allLayers,edge);
 
 const added = cross.objects.filter((o) => !bn.has(o.instanceName));

@@ -16,8 +16,19 @@ export const MAX_CLOCK = 2.5; // 游戏时钟上限 250%（3 片能量碎片）
 export function buildSpec(csv, game) {
   const problems = [];
   const steps = [];
+  const seen = new Set();
 
   for (const s of csv.steps) {
+    if (seen.has(s.item)) {
+      problems.push(`${s.item}: CSV 主工段重复，无法按产品唯一匹配布局`);
+      continue;
+    }
+    seen.add(s.item);
+    const rate = s.rate;
+    if (!Number.isFinite(rate) || rate <= 0) {
+      problems.push(`${s.item}: 产量无效`);
+      continue;
+    }
     const recipe = game.recipes[s.recipe];
     if (!recipe) {
       problems.push(`${s.item}: 配方 ${s.recipe} 不在 game.json 里`);
@@ -37,7 +48,6 @@ export function buildSpec(csv, game) {
       problems.push(`${s.item}: 机器 ${s.machine} 不能生产 ${s.recipe}（可用 ${recipe.producers.join('/')}）`);
       continue;
     }
-    const rate = s.rate ?? 0;
     const base = (perCraft * 60) / recipe.time;
     // 台数按 250% 算：前 N-1 台满 250%，最后一台吃余数（余数满 250% 就等于全是 250%）。
     // 计算器给的台数也按超频算，只记录下来供报告对比。

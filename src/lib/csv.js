@@ -55,7 +55,7 @@ function parseRates(raw) {
 
 /**
  * @param {string} text CSV 全文
- * @returns {{version: number|null, targets: {item: string, rate: number|null}[], steps: object[], byproducts: {item: string, surplus: number|null}[], skipped: string[]}}
+ * @returns {{version: number|null, targets: {item: string, rate: number|null}[], steps: object[], byproducts: {item: string, surplus: number|null}[], supplements: object[], skipped: string[]}}
  */
 export function parseFactoriolabCsv(text) {
   const lines = text.split(/\r?\n/).filter((l) => l.trim());
@@ -80,19 +80,22 @@ export function parseFactoriolabCsv(text) {
 
   const steps = [];
   const byproducts = [];
+  const supplements = [];
   const skipped = [];
   for (const line of lines.slice(2)) {
     const cells = splitCsvLine(line);
     const item = at(cells, 'Item')?.trim();
+    const recipe = at(cells, 'Recipe')?.trim();
+    const outputs = parseRates(at(cells, 'Outputs'));
     if (!item) {
-      // Item 列为空 = 只有余量/副产物支路的行（如在别处已生产的橡胶、氧化铝溶液），
-      // Items 产量也是空的，不能当生产工段（否则会多摆一批 0 产量的机器）
-      const out = [...parseRates(at(cells, 'Outputs')).keys()];
-      if (out.length) byproducts.push({ item: out[0], surplus: parseNumber(at(cells, 'Surplus')) });
-      else skipped.push(line.slice(0, 60));
+      // 补充配方只有 Outputs 份额，没有独立产量，不能再摆一批机器。
+      if (!outputs.size || at(cells, 'Items')?.trim()) skipped.push(line.slice(0, 60));
+      else for (const [product, share] of outputs) {
+        if (recipe) supplements.push({ item: product, recipe, share });
+        else byproducts.push({ item: product, surplus: parseNumber(at(cells, 'Surplus')) });
+      }
       continue;
     }
-    const recipe = at(cells, 'Recipe')?.trim();
     if (!recipe) {
       // 没有配方但有余量的行 = 副产物（如重油残渣），不是生产工段
       byproducts.push({ item, surplus: parseNumber(at(cells, 'Surplus')) });
@@ -101,6 +104,7 @@ export function parseFactoriolabCsv(text) {
     steps.push({
       item,
       recipe,
+      outputShare: outputs.get(item),
       machine: at(cells, 'Machine')?.trim() || null,
       rate: parseNumber(at(cells, 'Items')), // 该物品产量 /min
       machineCount: parseNumber(at(cells, 'Machines')), // 计算器给的连续台数
@@ -113,5 +117,5 @@ export function parseFactoriolabCsv(text) {
   }
 
   if (!targets.length) targets = steps.filter((s) => !s.targets.size).map((s) => ({ item: s.item, rate: s.rate }));
-  return { version, targets, steps, byproducts, skipped };
+  return { version, targets, steps, byproducts, supplements, skipped };
 }
