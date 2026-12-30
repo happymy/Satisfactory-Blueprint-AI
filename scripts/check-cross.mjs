@@ -96,8 +96,10 @@ console.log(`  意图液体线 ${intentFluid}，新增管段 ${addedPipes}（段
 if (addedPipes < intentFluid) problems.push(`新增管段数<意图液体线数(${addedPipes}<${intentFluid})`);
 
 try {
-  const {pumps,poles,maxLoad}=auditPower(cross.objects,layout.layers);
-  console.log(`5 同层供电：泵 ${pumps}，电杆 ${poles}，最大接线数 ${maxLoad}`);
+  const power=auditPower(cross.objects,layout.layers,undefined,{mainPole:layout.mainPole,machines:layout.machines});
+  const {pumps,poles,maxLoad}=power;
+  console.log(`5 同层供电：泵 ${pumps}，电杆 ${poles}，最大接线数 ${maxLoad}，最长电线 ${(power.maxLength/100).toFixed(2)} m`);
+  if (power.main) console.log(`  红砖总杆 ${power.main}，剩余 ${power.free} 位，可达机器 ${power.reachedMachines} 台、泵 ${power.reachedPumps} 台`);
 } catch (error) {
   problems.push(`5 供电审计=${error.message}`);
 }

@@ -523,7 +523,7 @@ test('真实布局：五联接三联冶炼器，铀和钚共用核电机型', as
       assert.equal(group.parameters.tplDir,'blueprints/satble test2');
       const templates=['1-4阶段黑盒超市','1 冶炼器x5','1 冶炼器x3'];
       assert.deepEqual(group.templates,templates.flatMap(file=>pair(`blueprints/satble test2/${file}`)));
-      assert.deepEqual(group.audits,['verify','check-blueprint','check-layout','audit-redo']);
+      assert.deepEqual(group.audits,['verify','auditPower','check-blueprint','check-layout','audit-redo']);
       const map=fingerprint(`tmp/${name}-layout.json`);
       assert.deepEqual(group.outputs,[...pair(base),map]);
       assert.deepEqual(wire.inputs,[...pair(base),map]);

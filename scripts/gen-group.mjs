@@ -8,7 +8,7 @@ import { parseFactoriolabCsv } from '../src/lib/csv.js';
 import { buildSpec } from '../src/lib/spec.js';
 import { assemble, write, verify, buildMachine } from '../src/lib/blueprint.js';
 import { addFloor, TILE } from '../src/lib/foundation.js';
-import { addPower } from '../src/lib/power.js';
+import { addPower, linkFloors, auditPower } from '../src/lib/power.js';
 import { paintPipe } from '../src/lib/pipe.js';
 import { paintEntryPipes } from '../src/lib/paint-fluids.js';
 import { findEmptyNetActors } from '../src/lib/prune-empty-nets.js';
@@ -530,7 +530,7 @@ for (const pole of power.poles) {
     if (Math.abs(p.z - layer.base) < 400) { if (!polesByLayer.has(li)) polesByLayer.set(li, []); polesByLayer.get(li).push(p); break; }
   }
 }
-const floors = [];
+const floors = [], corners = [];
 for (const [li, layer] of layers.entries()) {
   const es = placed.filter((g) => g.layerIdx === li);
   if (!es.length && !polesByLayer.has(li)) continue;
@@ -560,16 +560,12 @@ for (const [li, layer] of layers.entries()) {
     floors.push(tile);
   }
   // 方向验证防护：游戏里方向是相对的，把每层第一行第一列（x 最小、y 最小）的地基涂红作为固定参照。
-  if (layerTiles.length) {
-    let marker = layerTiles[0];
-    const mp = marker.objects[0].transform.translation;
-    for (const tile of layerTiles) {
-      const p = tile.objects[0].transform.translation;
-      if (p.x < mp.x - 1 || (Math.abs(p.x - mp.x) < 1 && p.y < mp.y - 1)) { marker = tile; mp.x = p.x; mp.y = p.y; }
-    }
-    paintPipe(marker.objects[0], [1, 0, 0]); // 红色
-  }
+  if (!layerTiles.length) throw new Error(`第 ${li} 层没有可用红砖`);
+  const marker=layerTiles[0].objects[0];
+  paintPipe(marker,[1,0,0]);
+  corners.push({...marker.transform.translation,z:layer.base});
 }
+const mainPole=linkFloors(schema,power,corners,serial);
 // 自检用的砖集合：新铺的地板 + 模板自带的地砖（后者被 addFloor 去重跳过，但确实存在）
 const allFloorKeys = new Set(floors.map((f) => { const p = f.objects[0].transform.translation; return `${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)}`; }));
 for (const g of placed) {
@@ -598,6 +594,9 @@ const { sbp, cfg } = write(blueprint);
 stage('审计');
 const verifyProblems = verify(schema, game, sbp, cfg, [], [...placed.flatMap((g) => g.objects.map((o) => ({ objects: [o] }))), ...floors, ...power.poles, ...power.wires, ...signs.map((s) => ({ objects: s.objects }))]);
 const back = Parser.ParseBlueprintFiles('v', toAB(sbp), toAB(cfg), { throwErrors: true });
+const grid=auditPower(back.objects,layers,undefined,{mainPole,pendingPumps:true,
+  machines:powerMachines.map(m=>({instance:m.objects[0].instanceName}))});
+console.log(`  总进线杆 ${mainPole}，可达机器 ${grid.reachedMachines}，剩余接口 ${grid.free}`);
 const issues = [...verifyProblems, ...broken, ...settings];
 // 自检：每根电线杆脚下必须有地板砖。
 // 杆原点 z = 站立平面（砖顶面），砖原点 z = 砖顶面-50（厚 100 的砖，原点在中心），故杆 z = 砖 z + 50。
@@ -632,6 +631,7 @@ if (dump) {
     objects: g.objects.map((o) => o.instanceName),
   }));
   fs.writeFileSync(layoutPath, JSON.stringify({
+    mainPole,
     layers: layers.map((l) => ({ tier: l.tier, base: l.base, h: l.h, rows: l.rows.length })),
     groups: placed.map((g) => ({ item: g.step.item, count: g.clocks.length, bottom: g.bottom, layer: g.layerIdx, runGroup: g.runGroup ?? 0, row: g.rowIdx })),
     machines: machineMap,
@@ -642,6 +642,6 @@ if (dump) {
 console.log(`${name}: ${plan.length} 产品 / ${groups.length} 组 / ${layers.length} 层 → ${Math.round((bounds.maxX - bounds.minX) / 100)}×${Math.round((bounds.maxY - bounds.minY) / 100)} m`);
 for (const [i, l] of layers.entries()) console.log(`  第 ${i} 层 z=${l.base / 100}..${(l.base + l.h) / 100} m / ${l.tier === 0 ? '液体(最底)' : '其余'} / ${l.rows.length} 排`);
 console.log(`  对象 ${back.objects.length} / 地板 ${floors.length} / 电线杆 ${power.poles.length} / 电线 ${power.wires.length} / 删除空网 ${pruned} / 提示牌 ${signs.length}`);
-return {blueprint:back,gameVersion:game.version,templates,audits:['verify'],
+return {blueprint:back,gameVersion:game.version,templates,audits:['verify','auditPower'],
   checks:[['check-blueprint',out],['check-layout',out],['audit-redo',csvFile,out]]};
 });

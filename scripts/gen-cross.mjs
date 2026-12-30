@@ -62,7 +62,7 @@ if (process.argv[1]?.endsWith('gen-cross.mjs')) runGenerator('cross', ({input,ou
   for (const o of objects) if (o.transform && /Build_PipelinePump/.test(o.typePath)) {
     pumps.push({instanceName:o.instanceName,objects:[o,byName.get(`${o.instanceName}.PowerInput`)]});
   }
-  const wires = powerPumps(schema,pumps,objects,layout.layers,serial);
+  const wires = powerPumps(schema,pumps,objects,layout.layers,serial,undefined,layout.mainPole);
   added.push(...wires);
   const points = [...objects.filter(o=>o.transform).map(o=>o.transform.translation),...routes.flatMap(r=>r.points)];
   const xs = points.map(p=>p.x), ys = points.map(p=>p.y);

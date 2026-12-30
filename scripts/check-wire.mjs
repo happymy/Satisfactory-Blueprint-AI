@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { FLUID_COLOR } from '../src/lib/paint-fluids.js';
 import { connectionIssues } from '../src/lib/ports.js';
+import { auditPower } from '../src/lib/power.js';
 import { adjacentLinks, checkLayoutMap, portId, wiredPorts } from '../src/lib/routing-ports.js';
 import { intersects, portExit, routeSpace, segment, worldNodes } from '../src/lib/layer-assign.js';
 import { v46SplineIssue } from '../src/lib/version-normalize.js';
@@ -39,6 +40,7 @@ try {
   if (original.size!==base.objects.length) throw new Error('布局对象名重复');
   owner = checkLayoutMap(layout,base.objects,game);
   checkLayoutMap(layout,wired.objects,game);
+  if (layout.mainPole) auditPower(wired.objects,layout.layers,undefined,{...layout,pendingPumps:true});
   links = adjacentLinks(layout.entries,original,game);
   // 只需机器净空，避免重复采样整套模板物流。
   boxes = routeSpace(layout,game,layout.machines.map(m=>byName.get(m.instance))).boxes;

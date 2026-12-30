@@ -10,6 +10,12 @@ export const FOUNDATION_PATH =
 export const TILE = 800; // 8 m，一块地基的边长
 const TOP_OFFSET = 50; // 顶面相对原点的偏移
 
+export function isRedTile(o) {
+  if (!o.transform || !/Build_Foundation_8x1_/.test(o.typePath)) return false;
+  const rgb=o.properties?.mCustomizationData?.value.properties.OverrideColorData?.value.properties.PrimaryColor?.value;
+  return rgb?.r===1 && rgb.g===0 && rgb.b===0;
+}
+
 /**
  * 一层地板。base = 该层机器站立的 z（第 0 层是 0，往上每层加层高）。
  * @param {{bounds: {minX:number,minY:number,maxX:number,maxY:number}, base?: number, serial: () => number}} opts
