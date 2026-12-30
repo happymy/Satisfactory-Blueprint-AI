@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { parseFactoriolabCsv } from '../../src/lib/csv.js';
 import { buildMaterialFlow, primaryLinks } from '../../src/lib/material-flow.js';
 import { buildSpec } from '../../src/lib/spec.js';
+import { supplyReport } from '../../src/lib/machine-audit.js';
 import * as routing from '../../src/lib/routing-ports.js';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -48,6 +49,30 @@ test('空 Item 的补充配方与普通副产行分开记录，保留主行 Outp
   assert.equal(csv.skipped.length,0);
 });
 
+test('首列需求按用口加总，未接副产水不能抵扣原料，手接与备用不报缺口', () => {
+  const ports=[{item:'water',dir:'in',rate:120,status:'edge'},{item:'water',dir:'in',rate:60,status:'edge'},
+    {item:'water',dir:'out',rate:80,status:'isolated'},{item:'uranium-fuel-rod',dir:'in',rate:1,status:'manual'},
+    {status:'spare'}];
+  const result=supplyReport([{group:1,ports}],[],new Map([['water',{raw:true,rate:110}]]));
+  assert.deepEqual(result.raw,[{item:'water',declared:110,demand:180,difference:-70}]);
+  assert.equal(result.problems.length,2);
+  assert.match(result.problems.join(), /缺去向.*water/);
+  assert.match(result.problems.join(), /首列原料不足.*water.*70/);
+});
+
+test('主干不足与全厂不足独立核算，未接产量也计入全厂，恰差 0.01 不拒绝', () => {
+  const ports=[{item:'iron-ingot',dir:'out',rate:30,status:'connected'},
+    {item:'iron-ingot',dir:'out',rate:15,status:'isolated'},
+    {item:'iron-ingot',dir:'in',rate:45.01,status:'partial'}];
+  const check=()=>supplyReport([{group:1,ports}],
+    [{item:'iron-ingot',production:30,consumption:45.01,difference:-15.01}],new Map());
+  const result=check();
+  assert.equal(result.factory[0].production,45);
+  assert.match(result.problems.join(),/主干供给不足.*iron-ingot.*15.01/);
+  assert.doesNotMatch(result.problems.join(),/全厂供给不足/);
+  ports[1].rate=10;
+  assert.match(check().problems.join(),/全厂供给不足.*iron-ingot.*5.01/);
+});
 
 function materialFlow(entries, ...raw) {
   const csv = csvFor(...entries.map(e => e.item), ...raw);

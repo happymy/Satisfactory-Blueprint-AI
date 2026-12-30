@@ -6,8 +6,13 @@ import { createHash } from 'node:crypto';
 
 const exits = {'参数或前置输入':2, CSV:3, '模板':4, '布局':5, '组内布线':6, '跨组布线':7, '写回或复制':8, '审计':9};
 
-const fingerprint = (file,bytes) => ({name:path.basename(file),sha256:createHash('sha256').update(bytes).digest('hex')});
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+const fingerprint = (file,bytes) => ({name:path.basename(file),sha256:sha256(bytes)});
 const pair = file => [file,file.replace(/\.sbp$/i,'.sbpcfg')];
+
+export function machineReportHash(sbp,cfg,links,report) {
+  return sha256(JSON.stringify([sha256(sbp),sha256(cfg),sha256(links),report]));
+}
 
 function directoryName(dir) {
   const relative = path.relative('.',dir);

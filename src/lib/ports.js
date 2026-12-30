@@ -60,7 +60,7 @@ function port(name, host, localOffset, kind, dir) {
 }
 const rotateVec = (host, v) => rotQ(host.transform.rotation, v);
 const isFree = (comp) => !comp?.properties?.mConnectedComponent?.value?.pathName;
-const solidDirection = name => /^(Input\d*|ConveyorAny0)$/i.test(name) ? 'in' :
+export const solidDirection = name => /^(Input\d*|ConveyorAny0)$/i.test(name) ? 'in' :
   /^(Output\d*|ConveyorAny1)$/i.test(name) ? 'out' : null;
 
 export function connectionIssues(objects) {

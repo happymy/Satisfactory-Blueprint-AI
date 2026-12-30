@@ -290,7 +290,7 @@ function removeRun(dir,name) {
   fs.rmSync(dir,{recursive:true,force:true});
   fs.rmSync(`tmp/${name}-layout.json`,{force:true});
   for (const suffix of ['','-wired','-cross','-all-cross','-edge-cross']) {
-    for (const ext of ['.sbp','.sbpcfg','-links.json','-flow.json','-meta.json']) fs.rmSync(`tmp/gen/${name}${suffix}${ext}`,{force:true});
+    for (const ext of ['.sbp','.sbpcfg','-links.json','-flow.json','-meta.json','-machines.json','-machines.csv','-缺口.csv','-逐机排查.csv','-主干供需.csv']) fs.rmSync(`tmp/gen/${name}${suffix}${ext}`,{force:true});
   }
 }
 
@@ -316,17 +316,38 @@ function generateSameLayer(t,rows) {
     return Parser.ParseBlueprintFiles('test',bytes('sbp'),bytes('sbpcfg'),{throwErrors:true}).objects;
   };
   const members=bus=>machines.filter(m=>bus.groups.includes(m.group)).map(m=>m.instance).sort();
-  return {materials,members,lines,wired:read('wired'),cross:read('cross'),base,name,file,dir,run};
+  const inspect=(edge=false)=>{
+    const out=`${base}-${edge?'edge-':''}cross`;
+    const result=spawnSync(process.execPath,['scripts/check-cross.mjs',`${out}.sbp`,`${base}-wired.sbp`,
+      `tmp/${name}-layout.json`,file,'--machines',...(edge?['--edge-ports']:[])],{encoding:'utf8'});
+    assert.equal(result.status,0,result.stdout+result.stderr);
+    assert.ok(fs.existsSync(`${out}-machines.json`),'缺少逐机审计结果');
+    const report=JSON.parse(fs.readFileSync(`${out}-machines.json`));
+    assert.equal(report.machines.length,machines.length);
+    assert.ok(report.power.main && report.power.free>=1,'应能从红砖总杆接入');
+    assert.equal(report.power.reachedMachines,machines.length);
+    assert.equal(report.power.reachedPumps,report.power.pumps);
+    assert.ok(report.machines.every(m=>m.pole && m.pos && m.instance));
+    assert.ok(fs.readFileSync(`${out}-machines.csv`,'utf8').startsWith('\uFEFF图名,'));
+    return report;
+  };
+  return {materials,members,lines,wired:read('wired'),cross:read('cross'),base,name,file,dir,run,inspect};
 }
 
 test('首列接线独立生成：同一原料分组、末端产品和副产物均有真实开放端和朝左小牌',t=>{
-  const {base,name,file,dir,run}=generateSameLayer(t,[
+  const {base,name,file,dir,run,inspect}=generateSameLayer(t,[
     'alumina-solution,630,alumina-solution,refinery',
     'water,945,water,water-extractor',
     'bauxite,630,bauxite,miner-mk3',
   ]);
   const old=pair(`${base}-cross`), wired=`${base}-wired`, out=`${base}-edge-cross`;
   const log=run('cross',`${wired}.sbp`,'--csv',file,'--edge-ports');
+  const inspected=inspect(true);
+  assert.equal(inspected.summary.edge,12);
+  for (const m of inspected.machines) {
+    assert.equal(m.ports.find(p=>p.item==='silica').name,'Output1');
+    assert.equal(m.ports.find(p=>p.item==='bauxite').name,'Input0');
+  }
   assert.deepEqual(pair(`${base}-cross`),old);
   const meta=metadata(out,'cross');
   assert.ok(meta.experimental && meta.parameters.allLayers && meta.parameters.edgePorts);
@@ -436,6 +457,46 @@ test('首列接线独立生成：同一原料分组、末端产品和副产物�
   assert.match(log,/同层 0，跨层 0/);
 });
 
+test('首列同一台搅拌器的水入口有泵，氮气入口和硝酸出口不加泵',async t=>{
+  const {base,file,run,wired,name,inspect}=generateSameLayer(t,[
+    'nitric-acid,30,nitric-acid,blender',
+    'water,30,water,water-extractor',
+    'nitrogen-gas,120,nitrogen-gas,resource-well-extractor',
+  ]);
+  run('cross',`${base}-wired.sbp`,'--csv',file,'--edge-ports');
+  const load=ext=>new Uint8Array(fs.readFileSync(`${base}-edge-cross.${ext}`)).buffer;
+  const {objects}=Parser.ParseBlueprintFiles('test',load('sbp'),load('sbpcfg'),{throwErrors:true});
+  const nets=pipeNets(objects), original=new Set(wired.map(o=>o.instanceName));
+  const links=JSON.parse(fs.readFileSync(`${base}-edge-cross-links.json`));
+  const counts={};
+  for (const {openPort,item} of links) {
+    const net=nets.find(n=>n.comps.some(c=>c.instanceName===openPort));
+    counts[item]=net.comps.filter(c=>!original.has(c.instanceName) && c.parentEntityName.includes('PipelinePump') &&
+      c.instanceName.endsWith('.Connection0')).length;
+  }
+  assert.deepEqual(counts,{water:1,'nitrogen-gas':0,'nitric-acid':0});
+  const {machines:[machine]}=inspect(true);
+  assert.equal(machine.ports.filter(p=>p.status==='spare').length,2);
+  for (const link of links) assert.deepEqual(machine.ports.find(p=>p.item===link.item).targets,[link.openPort]);
+  const {auditMachines}=await import('../src/lib/machine-audit.js');
+  const {buildMaterialFlow}=await import('../src/lib/material-flow.js');
+  const game=JSON.parse(fs.readFileSync('src/data/game.json')),layout=JSON.parse(fs.readFileSync(`tmp/${name}-layout.json`));
+  const model=buildMaterialFlow(fs.readFileSync(file,'utf8'),game,layout.entries,wired);
+  const ends=objects.filter(o=>!original.has(o.instanceName) && /PipelinePump.*\.Connection[01]$/.test(o.instanceName));
+  assert.equal(ends.length,2);
+  const [a,b]=ends.map(o=>o.properties.mConnectedComponent.value);
+  const [c,d]=[a,b].map(r=>objects.find(o=>o.instanceName===r.pathName).properties.mConnectedComponent.value);
+  [a.pathName,b.pathName]=[b.pathName,a.pathName];
+  [c.pathName,d.pathName]=[d.pathName,c.pathName];
+  const reversed=auditMachines(objects,layout,model,game,links);
+  assert.equal(reversed.machines[0].ports.find(p=>p.item==='water').status,'isolated');
+  const inlet=objects.find(o=>o.instanceName===`${machine.instance}.PipeInputFactory`);
+  const remote=objects.find(o=>o.instanceName===inlet.properties.mConnectedComponent.value.pathName);
+  for (const o of [inlet,remote]) delete o.properties.mConnectedComponent;
+  const broken=auditMachines(objects,layout,model,game,links);
+  assert.equal(broken.machines[0].ports.find(p=>p.item==='nitrogen-gas').status,'disconnected');
+});
+
 test('首列接线保留无下游的副产水出口，即使 CSV 也声明了原料水',t=>{
   const {base,file,run}=generateSameLayer(t,[
     'aluminum-scrap,360,aluminum-scrap,refinery',
@@ -447,7 +508,7 @@ test('首列接线保留无下游的副产水出口，即使 CSV 也声明了原
 });
 
 test('首列接线按裸机实际水口接入冷却水，核燃料和无下游废料留给玩家',t=>{
-  const {base,name,file,run,dir}=generateSameLayer(t,[
+  const {base,name,file,run,dir,inspect}=generateSameLayer(t,[
     'uranium-waste,62.5,uranium-waste,nuclear-power-plant',
     'water,1500,water,water-extractor',
   ]);
@@ -455,6 +516,21 @@ test('首列接线按裸机实际水口接入冷却水，核燃料和无下游�
   const links=JSON.parse(fs.readFileSync(`${base}-edge-cross-links.json`));
   assert.deepEqual(links.map(l=>l.rate).sort(),[300,600,600]);
   assert.ok(links.every(l=>l.edge==='in' && l.item==='water' && l.toPort.endsWith('.FGPipeConnectionFactory')));
+  const {machines,summary}=inspect(true);
+  assert.equal(summary.manual,6);
+  assert.equal(summary.disconnected,0);
+  for (const {ports} of machines) {
+    assert.deepEqual(ports.filter(p=>p.status==='manual').map(p=>p.item).sort(),['uranium-fuel-rod','uranium-waste']);
+    assert.equal(ports.find(p=>p.item==='water').status,'edge');
+  }
+  assert.deepEqual(machines.map(m=>m.ports.find(p=>p.item==='water').rate).sort(),[300,600,600]);
+  const load=ext=>new Uint8Array(fs.readFileSync(`${base}-edge-cross.${ext}`)).buffer;
+  const {objects}=Parser.ParseBlueprintFiles('test',load('sbp'),load('sbpcfg'),{throwErrors:true});
+  for (const l of links) {
+    const net=pipeNets(objects).find(n=>n.comps.some(c=>c.instanceName===l.openPort));
+    assert.ok(net.comps.some(c=>c.instanceName===l.toPort));
+    assert.ok(net.comps.some(c=>c.parentEntityName.includes('Build_PipelinePumpMk2')));
+  }
   const read=ext=>new Uint8Array(fs.readFileSync(`${base}-wired.${ext}`)).buffer;
   const wired=Parser.ParseBlueprintFiles('test',read('sbp'),read('sbpcfg'),{throwErrors:true});
   const port=wired.objects.find(o=>o.instanceName===links[0].toPort);
@@ -478,9 +554,9 @@ test('首列接线按裸机实际水口接入冷却水，核燃料和无下游�
 const pipeMachines=net=>net.comps.filter(c=>c.typePath.endsWith('FGPipeConnectionFactory')).map(c=>c.parentEntityName).sort();
 
 test('按进水运力和铜锭带宽拆组后，组内网络隔离，同层溶液主干只接首组', t => {
-  const {materials,members,lines,wired,cross}=generateSameLayer(t,[
+  const {materials,members,lines,wired,cross,inspect}=generateSameLayer(t,[
     'alumina-solution,630,alumina-solution,refinery',
-    'aluminum-scrap,900,aluminum-scrap,refinery',
+    'aluminum-scrap,1050,aluminum-scrap-electrode,refinery',
     'copper-powder,325,copper-powder,constructor-id',
     'water,945,water,water-extractor',
   ]);
@@ -504,6 +580,14 @@ test('按进水运力和铜锭带宽拆组后，组内网络隔离，同层溶�
   assert.ok(consumers[0].groups.includes(line.toGroup));
   const connected=pipeNets(cross).filter(n=>n.dir==='either').map(pipeMachines).filter(net=>net.length);
   assert.deepEqual(connected,[[...members(producers[0]),...members(consumers[0])].sort()]);
+  const {machines,balances}=inspect();
+  const ports=bus=>machines.filter(m=>bus.groups.includes(m.group)).map(m=>m.ports.find(p=>p.item===line.item));
+  assert.deepEqual(ports(producers[0])[0].missingGroups,consumers[1].groups);
+  assert.deepEqual(ports(consumers[0])[0].missingGroups,producers[1].groups);
+  for (const bus of [producers[1],consumers[1]]) assert.ok(ports(bus).every(p=>p.status==='isolated' && p.peer));
+  const balance=balances.find(b=>b.item===line.item);
+  assert.equal(balance.production,300);
+  assert.equal(balance.consumption,450);
 });
 
 test('同层副产硫酸送往非裂变铀，回收工段不自连，新增泵已接电', t => {
