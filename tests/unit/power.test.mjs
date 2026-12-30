@@ -20,7 +20,7 @@ function supply(slots) {
   }));
   const layout = { layers, machines: machines.map((m, i) => ({ instance: m.instanceName, slug: m.slug, layer: slots[i].layer })) };
   const { boxes } = routeSpace(layout, game, machines.flatMap(m => m.objects));
-  const placements = slots.map(({ layer, row }, i) => ({ layer, row, baseZ: layers[layer].base, aabb: boxes[i] }));
+  const placements = slots.map(({ layer, row, pumps }, i) => ({ layer, row, pumps, baseZ: layers[layer].base, aabb: boxes[i] }));
   const bounds = { minX: 0, maxX: 1600, minY: -800, maxY: 4000 };
   const result = addPower(schema, { machines, placements, bounds, game, serial });
   assert.deepEqual(result.problems, []);
@@ -34,6 +34,12 @@ test('吸附后的原砖心落入旋转 90° 的冶炼器，电杆移到净空�
   const { x, y } = poles[0].objects[0].transform.translation;
   assert.equal(inside(x, y), false);
   assert.ok(Number.isInteger((x - 400) / 800) && Number.isInteger((y - 400) / 800));
+});
+
+test('同排五台机器各带一台模板泵时，提前分杆保留泵和杆间接线位',()=>{
+  const {poles}=supply(Array(5).fill({layer:0,row:0,pumps:1}));
+  assert.equal(poles.length,2);
+  assert.notDeepEqual(poles[0].objects[0].transform.translation,poles[1].objects[0].transform.translation);
 });
 
 test('同层两行电杆互联，上层同排独立供电，每台机器只接本层一根引线', () => {

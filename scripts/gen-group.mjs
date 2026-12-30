@@ -489,9 +489,11 @@ const bounds = { minX, minY, maxX, maxY };
 const powerMachines = [];
 const powerPlacements = [];
 for (const g of placed) {
+  const pumps = g.objects.filter(o => o.transform && /Build_PipelinePump/.test(o.typePath)).length;
   for (const m of g.machineEntities) {
     powerMachines.push(m);
-    powerPlacements.push({ aabb: { minX: g.dx, minY: g.south, maxX: g.dx + g.w, maxY: g.south + g.d }, layer: g.layerIdx, row: g.rowIdx, baseZ: g.baseZ });
+    powerPlacements.push({ aabb: { minX: g.dx, minY: g.south, maxX: g.dx + g.w, maxY: g.south + g.d }, layer: g.layerIdx, row: g.rowIdx, baseZ: g.baseZ,
+      pumps: m === g.machineEntities[0] ? pumps : 0 });
   }
 }
 const power = addPower(schema, { machines: powerMachines, placements: powerPlacements, bounds, game, serial });

@@ -13,7 +13,7 @@ const PREFIX = 'Persistent_Level:PersistentLevel.';
 // Mk3 标称引线长度不到 100 m，取 40 m 留余量（高机器的接口位置还要往里够）
 const WIRE_RANGE = 4000;
 // Mk3 单杆 10 个接口，留出杆间串联的余量
-const MAX_MACHINES_PER_POLE = 7;
+const MAX_LOADS_PER_POLE = 7;
 const MAX_POLE_CONNECTIONS = 10;
 const MAX_WIRE = 10000;
 const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
@@ -53,26 +53,29 @@ export function addPower(schema, { machines, placements, bounds, game, aisle = 6
     }
     machineBoxes.push({ x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), z: t.z, cx: (xs[0]+xs[3])/2, cy: (ys[0]+ys[3])/2 });
   }
-  const inside = (x, y, z, pad = 100) => machineBoxes.find((b) =>
+  const occupied = (x, y, z, pad = 100) => poles.some(p => {
+    const t = p.objects[0].transform.translation;
+    return t.x === x && t.y === y && t.z === z;
+  }) || machineBoxes.some((b) =>
     Math.abs(b.z - z) < 200 && x > b.x0-pad && x < b.x1+pad && y > b.y0-pad && y < b.y1+pad);
   // 就近避让：螺旋搜索最近的空地砖格点（沿边挪会在紧贴的机器间来回跳）。
   const onTile = (v) => Math.round((v - 400) / 800) * 800 + 400;
   const freePolePos = (x, y, z) => {
     const px = onTile(x), py = onTile(y);
-    if (!inside(px, py, z)) return { x: px, y: py, z };
+    if (!occupied(px, py, z)) return { x: px, y: py, z };
     // 从原落点向外一圈圈找最近的空格点（8 邻域螺旋，半径最大 6 格 = 48 m）
     for (let ring = 1; ring <= 6; ring++) {
       let best = null;
       for (let dx = -ring; dx <= ring; dx++) for (let dy = -ring; dy <= ring; dy++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
         const cx = px + dx*800, cy = py + dy*800;
-        if (inside(cx, cy, z)) continue;
+        if (occupied(cx, cy, z)) continue;
         const d = dx*dx + dy*dy;
         if (!best || d < best.d) best = { x: cx, y: cy, d };
       }
       if (best) return { x: best.x, y: best.y, z };
     }
-    return { x: px, y: py, z }; // 实在找不到，保持原位（极端情况）
+    throw new Error(`电杆 (${px},${py},${z}) 周围没有空闲砖心`);
   };
 
   const {connect,wireCount} = wiring(schema,serial,problems,wires);
@@ -115,7 +118,8 @@ export function addPower(schema, { machines, placements, bounds, game, aisle = 6
         const my = (x.p.aabb.minY + x.p.aabb.maxY) / 2;
         return Math.hypot(centerX - mx, poleY - my, poleZ - zOf(x.p)) > WIRE_RANGE;
       });
-      if (group.length && (tooFar || probe.length > MAX_MACHINES_PER_POLE)) {
+      const loads = probe.reduce((sum, x) => sum + 1 + (x.p.pumps ?? 0), 0);
+      if (group.length && (tooFar || loads > MAX_LOADS_PER_POLE)) {
         flush();
         group = [item];
       } else {
