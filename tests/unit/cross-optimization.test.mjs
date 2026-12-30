@@ -49,6 +49,30 @@ test('最东输出挡住唯一输入时释放预占，改用同一总线的备�
   assert.throws(()=>planRoutes([{...req,from:[first]}],layout(1300),game,[]),/iron.*引出/);
 });
 
+test('先布的分支须改用备用口，给后续唯一输入留出引线',()=>{
+  const spare=port(2,-1600,0,0,1), input=port(4,100,-100,1);
+  const requests=[
+    {item:'iron',fluid:false,from:[port(1,0,0,0,1),spare],to:[port(3,-1600,2400,0,-1)]},
+    {item:'iron',fluid:false,from:[port(5,2400,-100,-1)],to:[input]},
+  ];
+  const plans=planRoutes(requests,layout(1300),game,[]);
+  assert.equal(plans[0].from,spare);
+  assert.equal(plans[1].to,input);
+  check(requests,plans,layout(1300));
+});
+
+test('单层航道两端只能沿反向开口离开竖轴时，能绕过两排障碍',()=>{
+  const req={item:'iron',fluid:false,from:[port(1,-200,0,1)],to:[port(2,2600,0,-1)]};
+  const old=[];
+  for(const [x,dir] of [[0,1],[2400,-1]]) {
+    for(const [dx,dy,z] of [[200*dir,0,100],[200,0,500],[-200,0,500],[0,200,100],[0,-200,100],[0,-200*dir,500]]) {
+      old.push(buildLift(schema,{level:6,bottom:p(x+dx,dy,z),top:p(x+dx,dy,z+400),serial:old.length+1}).objects[0]);
+    }
+  }
+  const plans=planRoutes([req],layout(1300),game,old);
+  check([req],plans,layout(1300),old);
+});
+
 test('单层唯一航道两端的首选竖轴各被四面包围，必须同时延长两端引线',()=>{
   const req={item:'iron',fluid:false,from:[port(1,0,0,1)],to:[port(2,2400,0,-1)]};
   let id=0;

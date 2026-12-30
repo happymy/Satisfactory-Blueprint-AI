@@ -298,6 +298,66 @@ function* horizontal(a,b,space,min) {
   }
 }
 
+// 简单折线走不通时，按转弯次数扩展可见行列。两端保留实测坐标，中间转弯位取整米。
+function detour(a,b,blocked,boxes,fluid,min,space,avoid) {
+  const coords=k=>{
+    const axis=k.toUpperCase();
+    const lo=Math.floor(Math.min(a[k],b[k],space?.['min'+axis]??a[k])/100)-12;
+    const hi=Math.ceil(Math.max(a[k],b[k],space?.['max'+axis]??b[k])/100)+12;
+    const values=[a[k],b[k]];
+    for (let i=lo;i<=hi;i++) if (Math.min(Math.abs(i*100-a[k]),Math.abs(i*100-b[k]))>1) values.push(i*100);
+    return [...new Set(values)].sort((u,v)=>u-v);
+  };
+  const xs=coords('x'),ys=coords('y'),w=xs.length, size=w*ys.length;
+  const cell=p=>ys.indexOf(p.y)*w+xs.indexOf(p.x);
+  const start=cell(a),end=cell(b), walls=new Uint8Array(size);
+  function mark(s,r,round=false) {
+    if (s.minX-r>xs.at(-1) || s.maxX+r<xs[0] || s.minY-r>ys.at(-1) || s.maxY+r<ys[0]) return;
+    const x=xs.findIndex(v=>v>=s.minX-r),y=ys.findIndex(v=>v>=s.minY-r);
+    let right=x;
+    while (xs[right]<=s.maxX+r) right++;
+    for (let j=y;ys[j]<=s.maxY+r;j++) {
+      let lo=x,hi=right;
+      if (round) {
+        const dy=Math.max(0,s.minY-ys[j],ys[j]-s.maxY);
+        const dx=Math.sqrt(Math.max(0,r*r-dy*dy));
+        while (lo<hi && xs[lo]<s.minX-dx) lo++;
+        while (lo<hi && xs[hi-1]>s.maxX+dx) hi--;
+      }
+      walls.fill(1,j*w+lo,j*w+hi);
+    }
+  }
+  for (const s of blocked) mark(s,(fluid!==!!s.fluid?PIPE_BELT_GAP:200)-0.1,true);
+  for (const box of boxes) mark(box,50);
+  for (const p of avoid) mark(segment(p,p),50);
+  if (walls[start] || walls[end]) return;
+  const prev=new Int32Array(size*2).fill(-1), queue=[start,start+size];
+  prev[start]=prev[start+size]=-2;
+  for (let i=0;i<queue.length;i++) {
+    const state=queue[i], id=state%size, alongX=state<size;
+    const line=alongX?xs:ys, origin=alongX?id%w:Math.floor(id/w);
+    for (const sign of [-1,1]) {
+      const flag=sign>0?2:4, bit=alongX?flag:flag<<2;
+      for(let j=origin+sign;j>=0 && j<line.length;j+=sign) {
+        const next=id+(j-origin)*(alongX?1:w);
+        if (walls[next]&1) break;
+        if (Math.abs(line[j]-line[origin])<min) continue;
+        if (walls[next]&bit) break;
+        walls[next]|=bit;
+        const key=next+(alongX?size:0);
+        if (prev[key]!==-1) continue;
+        prev[key]=state;
+        if (next===end) {
+          const path=[];
+          for(let n=key;n>=0;n=prev[n]) path.push({x:xs[(n%size)%w],y:ys[Math.floor((n%size)/w)],z:a.z});
+          return path.reverse();
+        }
+        queue.push(key);
+      }
+    }
+  }
+}
+
 // 仅在相邻楼板之间错轴；穿孔接缝落在板中心，普通中继落整米。
 function shaftPath(start,z,{planes,outward,axis='x'},fluid) {
   const path=[start];
@@ -428,28 +488,63 @@ export function planRoutes(requests, layout, game, objects, space=routeSpace(lay
   }
   function first(req,side) {
     const {done,value}=leads(req,side).next();
-    if (done) throw new Error(`${req.item}: ${side} ${value}`);
+    if (done) throw new Error(`${req.item}: ${side} ${value} (${req[side].map(p=>`g${p.entry.group}.${p.name}`).join(',')})`);
     return value;
   }
-  const jobs = requests.map(req => {
-    let a=first(req,'from');
-    reserve(a);
-    const target=leads(req,'to').next();
-    let b=target.value;
-    if (!target.done) reserve(b);
-    else {
-      release(a);
-      b=first(req,'to');
-      const pair=retry(req,a,b,true);
-      if (!pair) throw new Error(`${req.item}: to ${target.value}`);
-      ({a,b}=pair);
+  function planBatch(batch) {
+    const guards=new Map(),uses=new Map();
+    for(const req of batch) for(const side of ['from','to']) {
+      const options=req[side].map(p=>leads(req,side,[p]).next().value).filter(t=>t.q);
+      for(const t of options) {
+        const record=uses.get(t.port)??{count:0,options,lead:t};
+        record.count++;
+        uses.set(t.port,record);
+      }
     }
-    if (req.fluid && a.port.entry.layer===b.port.entry.layer) {
-      const low=a.lanes.find(z=>b.lanes.includes(z));
-      if (low!==undefined) a.shaft.maxZ=b.shaft.maxZ=low;
+    for(const [port,{count,options,lead}] of uses) if(count>=options.length) {
+      const guard=lead.reserved[0];
+      guards.set(port,guard);
+      occupied.push(guard);
     }
-    return {req,a,b};
-  });
+    const jobs=batch.map(req => {
+      for(const p of [...req.from,...req.to]) if(guards.has(p)) {
+        occupied.splice(occupied.indexOf(guards.get(p)),1);
+        guards.delete(p);
+      }
+      let a=first(req,'from');
+      reserve(a);
+      const target=leads(req,'to').next();
+      let b=target.value;
+      if (!target.done) reserve(b);
+      else {
+        release(a);
+        b=first(req,'to');
+        const pair=retry(req,a,b,true);
+        if (!pair) throw new Error(`${req.item}: to ${target.value}`);
+        ({a,b}=pair);
+      }
+      if (req.fluid && a.port.entry.layer===b.port.entry.layer) {
+        const low=a.lanes.find(z=>b.lanes.includes(z));
+        if (low!==undefined) a.shaft.maxZ=b.shaft.maxZ=low;
+      }
+      return {req,a,b};
+    });
+    return jobs.map(({req,a,b})=>{
+      let route = bridge(a,b,req.fluid);
+      if (!route) {
+        release(b);
+        release(a);
+        const pair=retry(req,a,b);
+        if (!pair) throw new Error(`${req.item}: 无安全航道或外围竖井 (${a.port.entry.layer}→${b.port.entry.layer}) g${a.port.entry.group}→g${b.port.entry.group} ${JSON.stringify([a.q,b.q,a.lanes,b.lanes])}`);
+        ({a,b,route}=pair);
+      }
+      const {path,pieces}=route;
+      a.shaft.maxZ = path[0].z;
+      b.shaft.maxZ = path.at(-1).z;
+      occupied.push(...pieces);
+      return {...req,from:a.port,to:b.port,points:[...a.points,...path,...b.points.reverse()],passthroughs:route.passthroughs??[]};
+    });
+  }
   function deck(start,end,fluid) {
     const reach=fluid ? PIPE_RADIUS : 0;
     for (const z of start.lanes) {
@@ -466,13 +561,34 @@ export function planRoutes(requests, layout, game, objects, space=routeSpace(lay
       const boxes = space.boxes.filter(s => s.maxZ+50>=z-reach && s.minZ-50<=z+reach);
       const min = fluid ? PIPE_BRIDGE : 200;
       const obstructed = s => boxes.some(o=>intersects(s,o,50)) || blocked.some(o=>clash(s,o));
-      for (const path of horizontal(a,b,space,min)) {
-        if (path.some((p,i) => i && distance(p,path[i-1]) < min)) continue;
-        if (spans(path).some(s=>obstructed({...s,fluid}))) continue;
+      function tryPath(path,avoid) {
+        if (path.some((p,i) => i && distance(p,path[i-1]) < min)) return;
+        const legs=spans(path);
+        if (legs.some(s=>obstructed({...s,fluid}))) return;
+        if (avoid) for (let i=2;i<legs.length;i++) for (let j=0;j<i-1;j++) {
+          if (intersects(legs[i],legs[j],0.01)) { avoid.push(path[i]); return; }
+        }
         // 管道两端还要转入竖井；竖井直段已单独检查和占位。
         const pieces=fluid ? splineSpans(pipePath([start.q,...path,end.q]),true).slice(1,-1)
           : splineSpans(splinePath(path),false);
-        if (!pieces.some(obstructed)) return {path,pieces};
+        const bad=pieces.find(obstructed);
+        if (!bad) return {path,pieces};
+        if (avoid) {
+          const center={x:(bad.minX+bad.maxX)/2,y:(bad.minY+bad.maxY)/2,z};
+          avoid.push(path.slice(1,-1).sort((p,q)=>distance(p,center)-distance(q,center))[0]);
+        }
+      }
+      for (const path of horizontal(a,b,space,min)) {
+        const route=tryPath(path);
+        if (route) return route;
+      }
+      const avoid=[];
+      for (let i=0;i<5;i++) {
+        const path=detour(a,b,blocked,boxes,fluid,min,i?space:null,avoid);
+        if (!path) { if (i) break; continue; }
+        const route=tryPath(path,avoid);
+        if (route) return route;
+        if (!avoid.at(-1)) break;
       }
     }
   }
@@ -553,19 +669,5 @@ export function planRoutes(requests, layout, game, objects, space=routeSpace(lay
       release(x);
     }
   }
-  return jobs.map(({req,a,b}) => {
-    let route = bridge(a,b,req.fluid);
-    if (!route) {
-      release(b);
-      release(a);
-      const pair=retry(req,a,b);
-      if (!pair) throw new Error(`${req.item}: 无安全航道或外围竖井 (${a.port.entry.layer}→${b.port.entry.layer})`);
-      ({a,b,route}=pair);
-    }
-    const {path,pieces}=route;
-    a.shaft.maxZ = path[0].z;
-    b.shaft.maxZ = path.at(-1).z;
-    occupied.push(...pieces);
-    return {...req,from:a.port,to:b.port,points:[...a.points,...path,...b.points.reverse()],passthroughs:route.passthroughs??[]};
-  });
+  return planBatch(requests);
 }
