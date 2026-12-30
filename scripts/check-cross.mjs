@@ -124,8 +124,9 @@ if (problems.length) { console.error('\n跨组审计失败:', problems.join(' | 
 const {feeds,...grid}=power;
 const result=auditMachines(cross.objects,layout,model,game,routes.map(r=>r.intent),feeds);
 const s=result.summary;
-console.log(`6 逐机检查：${s.machines} 台，配方用口 ${s.required}，直接断口 ${s.disconnected}，仅本组 ${s.isolated}，另缺支路 ${s.partial}，核电手接 ${s.manual}，备用 ${s.spare}`);
-console.log(`  缺来源 ${s.noInput} 台，缺去向 ${s.noOutput} 台，去重 ${s.affected} 台（不含核电手接）；连通不代表供需平衡`);
+console.log(`6 逐机检查：${s.machines} 台，配方用口 ${s.required}，直接断口 ${s.disconnected}，仅本组 ${s.isolated}，另缺支路 ${s.partial}，备用 ${s.spare}`);
+console.log(`  缺来源 ${s.noInput} 台，缺去向 ${s.noOutput} 台，去重 ${s.affected} 台；空库存启动受阻 ${result.supply.coldStartBlocked.length} 台`);
+if (edge) console.log(`  制棒上游依赖本级核废料 ${result.supply.nuclearFeedback.length} 项`);
 if (flags.includes('--machines') || requireSupply) {
   const file=crossArg.replace(/\.sbp$/i,'-machines'), blueprint=path.basename(crossArg,'.sbp');
   const zh=JSON.parse(fs.readFileSync('src/data/item-zh.json','utf8'));

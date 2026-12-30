@@ -67,6 +67,42 @@ function trace(start,port,byName,terminals,open) {
 
 export const SUPPLY_TOLERANCE = 0.01 + 1e-9;
 
+// 空库存、空管起步：每路输入至少有一个已启动的来源，不能只看环上的额定产量。
+export function coldStartBlocked(machines) {
+  const ready=new Set(), pending=new Set(machines);
+  let before;
+  do {
+    before=pending.size;
+    for (const m of pending) if (m.ports.every(p=>!p.item || p.dir!=='in' || p.status==='edge' ||
+      p.targets?.some(id=>ready.has(id.slice(0,id.lastIndexOf('.')))))) {
+      pending.delete(m);
+      ready.add(m.instance);
+    }
+  } while (pending.size<before);
+  return [...pending];
+}
+
+// 同燃料的电站一起停供废料。逐台检查制棒上游，防止并联时一台可启动掩盖其余机器断供。
+export function nuclearFeedback(machines) {
+  const plants=machines.filter(m=>m.slug==='nuclear-power-plant');
+  const byName=new Map(machines.map(m=>[m.instance,m])), risks=[];
+  for (const waste of new Set(plants.map(m=>m.item))) {
+    const off=new Set(plants.filter(m=>m.item===waste));
+    const upstream=new Set(off);
+    for (const m of upstream) for (const p of m.ports) {
+      if (p.dir!=='in' || !p.item || p.item==='water') continue;
+      for (const id of p.targets) {
+        const producer=byName.get(id.slice(0,id.lastIndexOf('.')));
+        if (producer) upstream.add(producer);
+      }
+    }
+    for (const m of coldStartBlocked(machines.filter(m=>!off.has(m)))) {
+      if (upstream.has(m)) risks.push({waste,instance:m.instance,group:m.group,item:m.item});
+    }
+  }
+  return risks;
+}
+
 export function supplyReport(machines,balances,byItem) {
   const totals=new Map(), demand=new Map(), internal=new Set(), problems=new Set();
   for (const m of machines) for (const {item,dir,status,rate} of m.ports) {
@@ -102,7 +138,19 @@ export function supplyReport(machines,balances,byItem) {
     raw.push({item,declared,demand:rate,difference});
     check('首列原料不足',item,difference);
   }
-  return {factory,raw,problems:[...problems]};
+  const blocked=coldStartBlocked(machines);
+  if (blocked.length) problems.add(`无法冷启动：${[...new Set(blocked.map(m=>`g${m.group}`))].join('、')}`);
+  if (byItem.get('water')?.raw) {
+    const external=new Set(), recycled=new Set();
+    for (const m of machines) for (const p of m.ports) if (p.item==='water' && p.dir==='in') {
+      if (p.status==='edge') external.add(m.recipe);
+      if (p.status==='connected') recycled.add(m.recipe);
+    }
+    for (const recipe of recycled) if (!external.has(recipe)) problems.add(`${recipe} 仅靠回水，缺少独立外供机`);
+  }
+  const feedback=nuclearFeedback(machines);
+  for (const {waste,group,item} of feedback) problems.add(`尚无 ${waste} 时，制棒上游 g${group} ${item} 无法启动`);
+  return {factory,raw,coldStartBlocked:blocked.map(m=>m.instance),nuclearFeedback:feedback,problems:[...problems]};
 }
 
 export function auditMachines(objects,layout,model,game,links,feeds) {

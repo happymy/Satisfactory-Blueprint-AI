@@ -156,6 +156,45 @@ water,1.3,water,water-extractor`),game).steps.filter(s=>s.inputs.some(p=>p.item=
   assert.ok(plan(36.075).every(s=>!s.recycle),'仅余 1.1 时须整路引出');
 });
 
+test('回水专机独占整个配方时即使总产耗相等也要拦截，其他配方外供无效',()=>{
+  const water=status=>({item:'water',dir:'in',status,rate:10,targets:['s.out']});
+  const ms=[{instance:'s',ports:[]},{recipe:'a',group:7,ports:[water('connected')]},{recipe:'b',ports:[water('edge')]}];
+  const check=()=>supplyReport(ms,[],new Map([['water',{raw:true,rate:10}]])).problems.join();
+  assert.match(check(),/a.*外供/);
+  ms[2].recipe='a';
+  assert.equal(check(),'');
+});
+
+test('同类核电未产废料时，不能由少量独立供料掩盖并联的制棒上游受阻',()=>{
+  const input=(item,...targets)=>({dir:'in',item,status:targets.length?'connected':'edge',targets:targets.map(t=>t+'.out'),rate:1});
+  const machines=[
+    {instance:'n1',slug:'nuclear-power-plant',item:'uranium-waste',ports:[input('rod','r')]},
+    {instance:'n2',slug:'nuclear-power-plant',item:'uranium-waste',ports:[input('rod','r')]},
+    {instance:'r',item:'rod',ports:[input('component','part')]},
+    {instance:'part',item:'component',ports:[input('metal','a','b')]},
+    {instance:'a',item:'metal',ports:[input('water')]},
+    {instance:'b',item:'metal',group:9,ports:[input('water','recovery')]},
+    {instance:'recovery',item:'recovery',ports:[input('uranium-waste','n1','n2')]},
+    {instance:'tail',item:'end',ports:[input('water','recovery')]},
+  ];
+  const report=()=>supplyReport(machines,[],new Map());
+  const slow=report();
+  assert.deepEqual(slow.coldStartBlocked,[]);
+  assert.match(slow.problems.join(),/uranium-waste.*g9.*metal/);
+  assert.deepEqual(slow.nuclearFeedback.map(m=>m.instance),['b']);
+  machines[5].ports=[input('water')];
+  assert.deepEqual(report().nuclearFeedback,[]);
+});
+
+test('空管启动：只有铝渣和回水专机互供会卡住，接入独立溶液来源后可启动',()=>{
+  const source={instance:'a',group:1,ports:[{dir:'in',item:'water',status:'connected',targets:['b.out'],rate:60}]};
+  const sink={instance:'b',group:2,ports:[{dir:'in',item:'alumina-solution',status:'connected',targets:['a.out'],rate:40}]};
+  const check=()=>supplyReport([source,sink,{instance:'c',ports:[]}],[],new Map()).problems.join();
+  assert.match(check(),/冷启动/);
+  sink.ports[0].targets.push('c.out');
+  assert.doesNotMatch(check(),/冷启动/);
+});
+
 test('主干不足与全厂不足独立核算，未接产量也计入全厂，恰差 0.01 不拒绝', () => {
   const ports=[{item:'iron-ingot',dir:'out',rate:30,status:'connected'},
     {item:'iron-ingot',dir:'out',rate:15,status:'isolated'},
