@@ -8,6 +8,7 @@ import { buildMaterialFlow } from '../src/lib/material-flow.js';
 import { checkLayoutMap, crossPlan } from '../src/lib/routing-ports.js';
 import { auditProduct, auditSpace } from '../src/lib/cross-audit.js';
 import { auditPower } from '../src/lib/power.js';
+import { PUMP_PATH } from '../src/lib/pipe.js';
 
 const toAB = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const [crossArg, wiredArg, layoutArg, csvArg] = process.argv.slice(2);
@@ -62,12 +63,19 @@ let wrongItem = 0, selfLoop = 0, dupEdge = 0, checked = 0;
 if (!fs.existsSync(intentPath)) {
   console.error('缺少生成意图清单:', intentPath); process.exit(2);
 }
-const intent = JSON.parse(fs.readFileSync(intentPath, 'utf8'));
+const linkBytes = fs.readFileSync(intentPath);
+const intent = JSON.parse(linkBytes);
+const inletPumps=new Set();
 try {
   const result = auditProduct(requests, intent, wired.objects, cross.objects);
   console.log(`  核对真实链路 ${result.checked} 条`);
   const checkedSpace=auditSpace(result.routes,space);
-  if (edge) console.log(`  首列开放端与标牌：${intent.filter(l=>l.edge==='in').length} 进，${intent.filter(l=>l.edge==='out').length} 出`);
+  if (edge) {
+    const liquids=result.routes.filter(r=>r.want.edge==='in' && r.want.pump);
+    for (const {actors} of liquids) for (const o of actors) if (o.typePath===PUMP_PATH) inletPumps.add(o.instanceName);
+    console.log(`  首列开放端与标牌：${intent.filter(l=>l.edge==='in').length} 进，${intent.filter(l=>l.edge==='out').length} 出`);
+    console.log(`  原料液体 ${liquids.length} 路，首泵 ${liquids.length} 台，接力泵 ${inletPumps.size-liquids.length} 台`);
+  }
   const holes=result.routes.reduce((n,r)=>n+r.holes.length,0);
   console.log(`4 实际空间：${checkedSpace} 条，穿孔 ${holes} 个，物流交叉、管带重叠、穿机器及无孔穿板均为 0`);
 } catch (error) {
@@ -96,7 +104,7 @@ console.log(`  意图液体线 ${intentFluid}，新增管段 ${addedPipes}（段
 if (addedPipes < intentFluid) problems.push(`新增管段数<意图液体线数(${addedPipes}<${intentFluid})`);
 
 try {
-  const power=auditPower(cross.objects,layout.layers,undefined,{mainPole:layout.mainPole,machines:layout.machines});
+  const power=auditPower(cross.objects,layout.layers,inletPumps,{mainPole:layout.mainPole,machines:layout.machines});
   const {pumps,poles,maxLoad}=power;
   console.log(`5 同层供电：泵 ${pumps}，电杆 ${poles}，最大接线数 ${maxLoad}，最长电线 ${(power.maxLength/100).toFixed(2)} m`);
   if (power.main) console.log(`  红砖总杆 ${power.main}，剩余 ${power.free} 位，可达机器 ${power.reachedMachines} 台、泵 ${power.reachedPumps} 台`);

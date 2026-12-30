@@ -16,11 +16,14 @@ const M = 100; // m → cm
 // 注意：polymer-resin 是固体、liquid-turbofuel 在 game.json 里叫 turbofuel；
 // dark-matter-residue / excited-photonic-matter 是气体，必须算流体（管道运，不是带子）。
 // 改这里要同步 pipe.js 的 FLUID_RGB。
+// 游戏 CommunityResources/Docs/en-US.json 中 mForm=RF_GAS 的管道物料不需要扬程。
+export const GASES = new Set([
+  'nitrogen-gas', 'excited-photonic-matter', 'dark-matter-residue', 'rocket-fuel', 'ionized-fuel',
+]);
 export const FLUIDS = new Set([
-  'water', 'crude-oil', 'nitrogen-gas', 'fuel', 'heavy-oil-residue',
+  'water', 'crude-oil', 'fuel', 'heavy-oil-residue',
   'liquid-biofuel', 'alumina-solution', 'sulfuric-acid', 'nitric-acid',
-  'excited-photonic-matter', 'dark-matter-residue', 'dissolved-silica',
-  'turbofuel', 'rocket-fuel', 'ionized-fuel',
+  'dissolved-silica', 'turbofuel', ...GASES,
 ]);
 // 地图直接抽取的三种液体（抽水机/油井/资源井）
 export const MAP_FLUIDS = new Set(['water', 'crude-oil', 'nitrogen-gas']);

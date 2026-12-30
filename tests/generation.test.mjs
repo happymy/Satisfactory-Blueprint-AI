@@ -340,6 +340,16 @@ test('首列接线独立生成：同一原料分组、末端产品和副产物�
     return Parser.ParseBlueprintFiles('test',bytes('sbp'),bytes('sbpcfg'),{throwErrors:true});
   };
   const {objects}=load(out), byName=new Map(objects.map(o=>[o.instanceName,o]));
+  const original=new Set(load(wired).objects.map(o=>o.instanceName));
+  const pumps=objects.filter(o=>o.transform && /Build_PipelinePump/.test(o.typePath) && !original.has(o.instanceName));
+  assert.equal(pumps.length,2);
+  for (const inlet of links.filter(l=>l.item==='water')) {
+    const net=pipeNets(objects).find(n=>n.comps.some(c=>c.instanceName===inlet.openPort));
+    const matches=pumps.filter(o=>net.comps.some(c=>c.parentEntityName===o.instanceName));
+    assert.equal(matches.length,1);
+    assert.equal(matches[0].transform.translation.z,inlet.points[0].z+400);
+    assert.equal(byName.get(`${matches[0].instanceName}.PowerInput`).properties.mWires.values.length,1);
+  }
   const red=objects.find(o=>o.typePath.includes('Build_Foundation_8x') &&
     o.properties.mCustomizationData?.value.properties.OverrideColorData?.value.properties.PrimaryColor.value.r===1).transform.translation;
   const tiles=objects.filter(o=>o.typePath.includes('Build_Foundation_8x')).map(o=>o.transform.translation);
@@ -380,6 +390,14 @@ test('首列接线独立生成：同一原料分组、末端产品和副产物�
     assert.match(result.stderr,pattern);
   };
   const first=links.find(l=>l.edge==='in');
+  reject(os=>{os.find(o=>o.instanceName===pumps[0].instanceName).transform.translation.z+=2;},/泵/);
+  reject(os=>{
+    const port=os.find(o=>o.instanceName===`${pumps[0].instanceName}.Connection1`);
+    const downstream=os.find(o=>o.instanceName===port.properties.mConnectedComponent.value.pathName);
+    const pipe=os.find(o=>o.instanceName===downstream.parentEntityName);
+    pipe.properties.mSplineData.values[0].properties.Location.value.z+=2;
+  },/泵/);
+  reject(os=>{os.find(o=>o.instanceName===pumps[0].instanceName).typePath='/Script/Wrong.Build_PipelinePumpMk2_C';},/泵/);
   reject(os=>{text(os.find(o=>o.instanceName===first.sign)).value='错牌';},/标牌/);
   reject(os=>{os.find(o=>o.instanceName===first.sign).transform.rotation.z*=-1;},/标牌/);
   reject(os=>{
@@ -389,6 +407,17 @@ test('首列接线独立生成：同一原料分组、末端产品和副产物�
   reject(os=>os.splice(os.findIndex(o=>o.instanceName===first.fromPort),1),/开放端|组件/);
   reject((os,list)=>list.pop(),/数量|组内端口连接改变/);
   reject((os,list)=>{list[0].rate++;},/流量|物料/);
+  // 布局阶段暂不接泵，成品不能沿用这个例外。
+  const originalLayout=fs.readFileSync(layout);
+  fs.writeFileSync(layout,JSON.stringify({...JSON.parse(originalLayout),pendingPumps:true}));
+  reject(os=>{
+    const input=os.find(o=>o.instanceName===`${pumps[0].instanceName}.PowerInput`);
+    const id=input.properties.mWires.values[0].pathName;
+    os.splice(os.findIndex(o=>o.instanceName===id),1);
+    for (const o of os) if (o.properties?.mWires)
+      o.properties.mWires.values=o.properties.mWires.values.filter(r=>r.pathName!==id);
+  },/泵供电/);
+  fs.writeFileSync(layout,originalLayout);
   const noRegistration=load(wired);
   const inner=links.find(l=>l.item==='bauxite').toPort;
   const owner=noRegistration.objects.find(o=>o.components?.some(c=>c.pathName===inner));

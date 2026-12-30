@@ -34,15 +34,15 @@ if (process.argv[1]?.endsWith('gen-cross.mjs')) runGenerator('cross', ({input,ou
   const endpoint = p => p.open ? null : {entity:{instanceName:p.host.instanceName,objects:[p.host,byName.get(portId(p))]},port:p.name};
   let next = 810000;
   const serial = () => next++;
-  const added = [], intent = [], pumps = [];
+  const added = [], intent = [], pumps = [], inletPumps = [];
   for (const r of routes) {
-    const link = {from:endpoint(r.from),to:endpoint(r.to),points:r.points,passthroughs:r.passthroughs,item:r.item,pump:r.pump,flow:1200};
+    const link = {from:endpoint(r.from),to:endpoint(r.to),points:r.points,passthroughs:r.passthroughs,item:r.item,pump:r.pump,edge:r.edge,flow:1200};
     const options = {links:[link],serial};
     const result = r.fluid ? addPipes(schema,options) : addBelts(schema,game,options);
     if (result.problems.length) throw new Error(`${r.item}: ${result.problems.join('；')}`);
     const entities = r.fluid ? [...result.pipes,...result.pumps] : [...result.belts,...result.lifts];
     added.push(...[...entities,...result.passthroughs].flatMap(e=>e.objects));
-    if (r.fluid) pumps.push(...result.pumps);
+    if (r.fluid) (r.edge==='in'?inletPumps:pumps).push(...result.pumps);
     const extra={};
     if (r.edge) {
       const input=r.edge==='in', port=input?r.from:r.to;
@@ -62,7 +62,7 @@ if (process.argv[1]?.endsWith('gen-cross.mjs')) runGenerator('cross', ({input,ou
   for (const o of objects) if (o.transform && /Build_PipelinePump/.test(o.typePath)) {
     pumps.push({instanceName:o.instanceName,objects:[o,byName.get(`${o.instanceName}.PowerInput`)]});
   }
-  const wires = powerPumps(schema,pumps,objects,layout.layers,serial,undefined,layout.mainPole);
+  const wires = powerPumps(schema,[...pumps,...inletPumps],objects,layout.layers,serial,new Set(inletPumps.map(p=>p.instanceName)),layout.mainPole);
   added.push(...wires);
   const points = [...objects.filter(o=>o.transform).map(o=>o.transform.translation),...routes.flatMap(r=>r.points)];
   const xs = points.map(p=>p.x), ys = points.map(p=>p.y);

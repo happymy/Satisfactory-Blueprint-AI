@@ -901,11 +901,62 @@ test('真实成品审计不接受同一条带折返穿过自己的长段', () =>
   assert.throws(()=>cross.auditSpace([route],{boxes:[],occupied:[]}),/交叉|折返/);
 });
 
-test('只有副产液体触发优先泵，主产液体、气体不加泵', () => {
-  const flow = new Map(['fuel','water','dark-matter-residue'].map(item=>[item,{
+test('只有副产液体触发优先泵，主产液体和五种气体不加泵', () => {
+  const gases=['nitrogen-gas','excited-photonic-matter','dark-matter-residue','rocket-fuel','ionized-fuel'];
+  const flow = new Map(['fuel','water',...gases].map(item=>[item,{
     fluid:true, producers:[{item:'fuel',group:1}], consumers:[{item:'plastic',group:2}],
   }]));
-  assert.deepEqual(primaryLinks(flow).map(l=>l.byproduct),[false,true,false]);
+  assert.deepEqual(primaryLinks(flow).filter(l=>l.byproduct).map(l=>l.item),['water']);
+});
+
+test('组内旧请求误带加泵标记时，气体管仍保持直通', () => {
+  const points=[p(0,0),p(600,0),p(600,0,1800),p(600,800,1800)];
+  let id=0;
+  const {pipes,pumps,problems}=addPipes(schema,{serial:()=>++id,links:[{item:'rocket-fuel',pump:true,points}]});
+  assert.deepEqual(problems,[]);
+  assert.equal(pumps.length,0);
+  assert.equal(pipes.length,1);
+});
+
+test('首列原液在首根上升管低处起泵，按高差接力并避开上弯', () => {
+  let id=0;
+  for (const [rise,heights] of [[800,[400]],[4900,[400]],[5000,[400,4600]],
+    [5800,[400,4900]],[10000,[400,4900,9400]]]) {
+    const z=9800, top=z+rise;
+    const points=[p(0,0,z),p(200,0,z),p(200,300,z),p(200,300,top),p(12800,300,top),p(12800,300,z),p(13400,300,z)];
+    const link={item:'crude-oil',edge:'in',pump:true,points};
+    const {pumps,pipes,problems}=addPipes(schema,{serial:()=>++id,links:[link]});
+    assert.deepEqual(problems,[]);
+    assert.deepEqual(pumps.map(e=>e.objects[0].transform.translation),heights.map(h=>p(200,300,z+h)));
+    assert.deepEqual(ports.connectionIssues([...pipes,...pumps].flatMap(e=>e.objects)),[]);
+    for (const pipe of pipes) checkPipeData(pipe);
+  }
+});
+
+test('首列泵预留整段泵体和两端弯头，空间不够时跳到下一条航道', () => {
+  const end=(x,dx)=>({entry:{layer:0,objects:[]},pos:p(x,0,200),facing:p(dx,0)});
+  const req={item:'water',fluid:true,pump:true,edge:'in',from:[end(0,1)],to:[end(3000,-1)]};
+  const [{points}]=routing.planRoutes([req],{layers:[{base:0,h:1700}],machines:[]},{},[]);
+  assert.equal(points[2].z,1300);
+  assert.throws(()=>routing.planRoutes([req],{layers:[{base:0,h:1300}],machines:[]},{},[]),/航道/);
+});
+
+test('首列泵可接同层远杆，超过 90 m、换层或冒充普通泵均拒绝', () => {
+  const pump=buildPump(schema,{position:p(0,0,600),serial:1,item:'water'});
+  const pole=cloneSample(schema.buildings[power.POLE_PATH],{position:p(8500,0),serial:2});
+  pole.objects.find(o=>o.instanceName.endsWith('.PowerConnection')).properties.mWires.values=[];
+  const layers=[{base:0,h:6400},{base:6400,h:6400}], inlets=new Set([pump.instanceName]);
+  const wire=ids=>power.powerPumps(schema,[pump],pole.objects,layers,()=>3,ids);
+  assert.throws(()=>wire(),/电杆/);
+  const objects=[...pump.objects,...pole.objects,...wire(inlets)];
+  const audit=()=>power.auditPower(objects,layers,inlets);
+  assert.equal(audit().pumps,1);
+  assert.throws(()=>power.auditPower(objects,layers),/供电/);
+  const pos=pole.objects[0].transform.translation;
+  pos.x=9000;
+  assert.throws(audit,/供电/);
+  pos.x=1000; pos.z=6400;
+  assert.throws(audit,/供电/);
 });
 
 test('副产泵两侧各需一段直管，最低航道只够两弯时改走更高一档', () => {

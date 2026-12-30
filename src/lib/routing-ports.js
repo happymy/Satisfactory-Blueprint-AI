@@ -1,9 +1,9 @@
 import { collectPorts, fittingPorts, pipeNets } from './ports.js';
 import { beltNets } from './prune-empty-nets.js';
-import { FLUIDS } from './layout-redo.js';
+import { FLUIDS, GASES } from './layout-redo.js';
 import { primaryLinks } from './material-flow.js';
 import { nwSeKey, routeSpace, worldNodes } from './layer-assign.js';
-import { TILE } from './foundation.js';
+import { isRedTile, TILE } from './foundation.js';
 
 export const portId = p => `${p.host.instanceName}.${p.name}`;
 export const busKey = e => [e.item, e.runGroup ?? 0, e.layer, e.slug === 'particle-accelerator' ? e.row : ''].join('|');
@@ -169,11 +169,7 @@ function edgeRequests(materials,ports,{entries,layers},objects,space) {
       pending.push({item,fluid,edge,rate,layer,inner});
     }
   }
-  const red=new Set();
-  for (const o of objects) if (o.transform && /Build_Foundation_8x1_/.test(o.typePath)) {
-    const rgb=o.properties?.mCustomizationData?.value.properties.OverrideColorData?.value.properties.PrimaryColor?.value;
-    if (rgb?.r===1 && rgb.g===0 && rgb.b===0) red.add(o.transform.translation);
-  }
+  const red=new Set(objects.filter(isRedTile).map(o=>o.transform.translation));
   const slots=layers.map(({base},i)=>{
     const floor=[...space.floors.values()].find(f=>f.maxZ===base && f.maxZ-f.minZ===100);
     if (!floor) throw new Error(`第 ${i} 层首列缺少地砖`);
@@ -191,7 +187,8 @@ function edgeRequests(materials,ports,{entries,layers},objects,space) {
     // 虚拟对端朝厂内，实际带管的自由端朝外，生成时不写虚拟实体。
     const pos={x:tile.x-TILE/2+100,y:tile.y,z:layers[layer].base+(fluid?200:100)};
     const open=[{open:true,entry:{layer,item,group:null,objects:[]},pos,facing:{x:1,y:0,z:0}}];
-    return {item,fluid,edge,rate,from:edge==='in'?open:inner,to:edge==='in'?inner:open};
+    const pump=edge==='in' && fluid && !GASES.has(item);
+    return {item,fluid,edge,rate,pump,from:edge==='in'?open:inner,to:edge==='in'?inner:open};
   });
   // 砖位按行分配，接线按列从左到右，避免远列长管先封住近列竖轴。
   return requests.sort((a,b)=>a.from[0].pos.x-b.from[0].pos.x || a.to[0].pos.x-b.to[0].pos.x);

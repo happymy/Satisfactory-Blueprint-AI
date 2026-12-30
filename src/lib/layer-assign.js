@@ -2,7 +2,7 @@
 // 每条跨组线先算水平走向（L 形折线），两条线水平交叉 → 冲突 → 分到不同高度层；
 // 不交叉的线共享同一层，层间隔 4 米。这样避免同层内交叉/重叠侵入。
 
-import { PIPE_RADIUS, PIPE_LEAD, PIPE_BRIDGE, PUMP_RISE, pipePath } from './pipe.js';
+import { PIPE_RADIUS, PIPE_LEAD, PIPE_BRIDGE, pumpRise, pipePath } from './pipe.js';
 import { fittingPorts, rotQ } from './ports.js';
 import { sampleSpline, splinePath } from './belt.js';
 import { TILE } from './foundation.js';
@@ -351,7 +351,7 @@ export function planRoutes(requests, layout, game, objects, space=routeSpace(lay
   const occupied = [...space.occupied], used = new Set();
   function* leads(req,side,ports=req[side]) {
     let heightBlocked=false;
-    const minRise=req.pump && side==='from' ? PUMP_RISE : PIPE_BRIDGE;
+    const minRise=req.pump && side==='from' ? pumpRise(req) : PIPE_BRIDGE;
     for (const p of ports) {
       if (used.has(p)) continue;
       const heights = space.lanes[p.entry.layer].filter(z=>req.fluid ? z-p.pos.z>=minRise :

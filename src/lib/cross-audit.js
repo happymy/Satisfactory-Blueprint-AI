@@ -4,7 +4,7 @@ import { clash, fitsHole, intersects, portBypasses, portContact, portExit, segme
 import { splinePath } from './belt.js';
 import { v46SplineIssue } from './version-normalize.js';
 import { LIFT_RELAY, PASSTHROUGH_PATH, PIPE_HOLE_PATH, PIPE_HOLE_OFFSET, validLiftHeight, yawFacing } from './lift.js';
-import { FLUID_RGB, PIPE_MIN_R, pipeBend, splineMinRadius } from './pipe.js';
+import { FLUID_RGB, INLET_HEAD, INLET_PUMP_OFFSET, PIPE_MIN_R, PUMP_PATH, pipeBend, splineMinRadius } from './pipe.js';
 import { edgeSign, smallSign } from './sign.js';
 
 const endpoint = (intent, side) => side === 'from' ? intent.fromPort : intent.toPort;
@@ -68,9 +68,9 @@ function checkGeometry({intent,from,to,want},actors,holes) {
   const {points,item,fluid}=intent;
   const fail = reason=>{ throw new Error(`${item}：${reason}`); };
   if (!points?.length || !near(points[0],from.pos) || !near(points.at(-1),to.pos)) fail('样条端点错位');
-  const corners=[from.pos];
-  let cursor=from.pos, direction=from.facing, pumps=0;
-  for (const o of actors) {
+  const corners=[from.pos], pumps=[];
+  let cursor=from.pos, direction=from.facing;
+  for (const [j,o] of actors.entries()) {
     const t=o.transform;
     if (/ConveyorLift/.test(o.typePath)) {
       const top=o.properties.mTopTransform.value.properties;
@@ -88,14 +88,17 @@ function checkGeometry({intent,from,to,want},actors,holes) {
       continue;
     }
     if (/PipelinePump/.test(o.typePath)) {
-      if (!near(cursor,t.translation)) fail('泵接缝错位');
+      if (o.typePath!==PUMP_PATH) fail('泵型号不符');
+      if (!(length(delta(cursor,t.translation))<=0.1)) fail('泵入口接缝错位');
       if (direction.z<=0 || !aligned(direction,rotQ(t.rotation,X))) fail('泵朝向异常');
-      pumps++;
+      pumps.push(t.translation);
+      cursor=t.translation;
       continue;
     }
     const issue=v46SplineIssue(o,true);
     if (issue) fail(`${issue}：${o.instanceName}`);
     const nodes=worldNodes(o);
+    if (actors[j-1]?.typePath===PUMP_PATH && !(length(delta(cursor,nodes[0].p))<=0.1)) fail('泵出口接缝错位');
     const hole=holes.find(h=>h.after===o.instanceName);
     if (hole) {
       corners.push(hole.position);
@@ -136,7 +139,17 @@ function checkGeometry({intent,from,to,want},actors,holes) {
   }
   if (!near(cursor,to.pos)) fail('样条端点错位');
   if (!aligned(direction,{x:-to.facing.x,y:-to.facing.y,z:0})) fail('目标口朝向不符');
-  if (pumps!==Number(!!want.pump)) fail('副产泵数量不符');
+  if (want.edge==='in' && want.pump) {
+    const top=corners.find(p=>p.z>from.pos.z+0.1);
+    const first=from.pos.z+INLET_PUMP_OFFSET;
+    if (!top || top.z-first<INLET_PUMP_OFFSET-0.1 || corners.some(p=>p.z>top.z+0.1)) fail('首列泵上升段异常');
+    if (pumps.length!==Math.ceil((top.z-first-0.1)/INLET_HEAD)) fail('首列泵数量不符');
+    for (const [i,p] of pumps.entries()) {
+      const z=Math.min(first+i*INLET_HEAD,top.z-INLET_PUMP_OFFSET);
+      if (length(delta(p,{...top,z}))>0.1 || (pumps[i+1]??top).z-p.z>INLET_HEAD+0.1)
+        fail('首列泵位置或扬程不符');
+    }
+  } else if (pumps.length!==Number(!!want.pump)) fail('泵数量不符');
   if (!fluid && from.entry.layer!==to.entry.layer) {
     const shaft=actors.filter(o=>/Build_ConveyorLift/.test(o.typePath)).slice(1,-1);
     for (let i=1;i<shaft.length;i++) {

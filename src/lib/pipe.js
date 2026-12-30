@@ -5,6 +5,7 @@
 // 超过单根上限（实测 5600 cm）时按段切开，段间首尾相接。
 import fs from 'node:fs';
 import { cloneSample } from './blueprint.js';
+import { GASES } from './layout-redo.js';
 import { setV46Spline } from './version-normalize.js';
 import { connect, splinePath, splitSpline } from './belt.js';
 import { attachPassthrough, holePoints, PIPE_HOLE_OFFSET } from './lift.js';
@@ -38,6 +39,10 @@ export function pipeBend(incoming) {
 export const PIPE_LEAD = PIPE_RADIUS+60;
 export const PIPE_BRIDGE = PIPE_RADIUS+PIPE_LEAD;
 export const PUMP_RISE = 2*PIPE_LEAD;
+// Mk.2 标称 50 m；首列泵中心距弯角 4 m，容纳 1 m 弯头和 2.5 m 半泵体。
+export const INLET_PUMP_OFFSET = 400;
+export const INLET_HEAD = 4500;
+export const pumpRise = link => link.edge==='in' ? 2*INLET_PUMP_OFFSET : PUMP_RISE;
 const START = 'PipelineConnection0';
 const END = 'PipelineConnection1';
 
@@ -148,18 +153,24 @@ export function addPipes(schema, { links, serial }) {
     const points = link.points;
     const holes=holePoints(link);
     let pumpIndex=-1;
-    if (link.pump) {
-      pumpIndex = points.findIndex((b,i) => i && b.z - points[i-1].z >= PUMP_RISE &&
+    if (link.pump && !GASES.has(link.item)) {
+      pumpIndex = points.findIndex((b,i) => i && Number.isFinite(b.z-points[i-1].z) && b.z - points[i-1].z >= pumpRise(link) &&
         Math.hypot(b.x-points[i-1].x,b.y-points[i-1].y) < 0.01);
       if (pumpIndex < 0) { problems.push(`${link.item}: 缺少可装泵的上升直段`); continue; }
     }
     const runs=[[]], joins=[];
     for (const [i,p] of points.entries()) {
       if (i===pumpIndex) {
-        const mid={...p,z:(points[i-1].z+p.z)/2};
-        runs.at(-1).push(mid);
-        joins.push({pump:mid});
-        runs.push([mid]);
+        const low=points[i-1].z, inlet=link.edge==='in';
+        const first=low+INLET_PUMP_OFFSET;
+        const count=inlet ? Math.ceil((p.z-first)/INLET_HEAD) : 1;
+        for (let k=0;k<count;k++) {
+          const z=inlet ? Math.min(first+k*INLET_HEAD,p.z-INLET_PUMP_OFFSET) : (low+p.z)/2;
+          const pump={...p,z};
+          runs.at(-1).push(pump);
+          joins.push({pump});
+          runs.push([pump]);
+        }
       }
       if (!holes.has(p)) { runs.at(-1).push(p); continue; }
       const dz=Math.sign(p.z-points[i-1].z)*PIPE_HOLE_OFFSET;
@@ -297,9 +308,10 @@ export function repairPipeSplines(objects, { factor = 1.5 } = {}) {
   return fixed;
 }
 
-// 副产物液体优先消耗：在管道交汇处加泵。泵样本 src/data/pump.json（Mk2 真实蓝图提取）。
+// 首列原料液体与副产物回收共用 Mk.2 实物样本。
 // 泵的 Connection0=入口、Connection1=出口，竖直放在爬升段；染色与管一致。
 const PUMP_SAMPLE = JSON.parse(fs.readFileSync(new URL('../data/pump.json', import.meta.url), 'utf8'));
+export const PUMP_PATH = PUMP_SAMPLE.objects[0].typePath;
 export function buildPump(schema, { position, serial, item }) {
   const { objects, instanceName, className } = cloneSample(PUMP_SAMPLE, { serial, position });
   const actor = objects[0];

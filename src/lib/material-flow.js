@@ -2,7 +2,7 @@
 // 流量以 game.json 配方为准（复用 buildSpec），配方键 ≠ 产品名，故按 out[in] 包含关系匹配。
 import { parseFactoriolabCsv } from './csv.js';
 import { buildSpec } from './spec.js';
-import { FLUIDS } from './layout-redo.js';
+import { FLUIDS, GASES } from './layout-redo.js';
 
 /**
  * @param {string} csvText FactorioLab CSV 全文
@@ -77,7 +77,7 @@ export function primaryLinks(flow, { includeByproducts = true, skipped } = {}) {
     if (reason) { skipped?.set(item, reason); continue; }
     const secondary = prod.item !== item;
     if (secondary && !includeByproducts) { skipped?.set(item, '副产物未启用'); continue; }
-    const byproduct = secondary && f.fluid && !['nitrogen-gas','excited-photonic-matter','dark-matter-residue'].includes(item);
+    const byproduct = secondary && f.fluid && !GASES.has(item);
     links.push({ item, fluid: f.fluid, byproduct, from: prod, to: cons, sameLayer: prod.layer === cons.layer });
   }
   return links;
