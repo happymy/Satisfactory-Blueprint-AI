@@ -746,6 +746,90 @@ for (const size of [24,120]) test(`快慢定子机的两种输入都按 2:1 分�
     assert.deepEqual(byName.get(o.instanceName)?.properties.mConnectedComponent,o.properties.mConnectedComponent);
 });
 
+for (const [file,count] of [['demo/factoriolab_list 核电优化配方.csv',7],['doc/factoriolab_list.csv',18]]) {
+  test(`全图严格复审：${count} 台核电的燃料、废料与两路副产水均有独立去向`,t=>{
+    fs.mkdirSync('tmp',{recursive:true});
+    const dir=fs.mkdtempSync('tmp/recycle-'), name=dir.slice(4), base=`tmp/gen/${name}`;
+    t.after(()=>removeRun(dir,name));
+    for (const [step,input,...args] of [['group',file,'--dump'],['wire',`${base}.sbp`],
+      ['cross',`${base}-wired.sbp`,'--csv',file,'--edge-ports','--dir',dir]]) {
+      const r=spawnSync(process.execPath,[`scripts/gen-${step}.mjs`,input,'--name',name,...args],{encoding:'utf8'});
+      assert.equal(r.status,0,r.stdout+r.stderr);
+    }
+    const {machines,supply,balances}=JSON.parse(fs.readFileSync(`${base}-edge-cross-machines.json`));
+    assert.deepEqual(supply.problems,[]);
+    assert.deepEqual(supply.coldStartBlocked,[]);
+    assert.deepEqual(supply.nuclearFeedback,[]);
+    const links=JSON.parse(fs.readFileSync(`${base}-edge-cross-links.json`));
+    const inlets=new Map(links.filter(l=>l.edge==='in').map(l=>[l.openPort,l]));
+    const waterRate=supply.raw.find(b=>b.item==='water');
+    assert.ok(Math.abs(waterRate.demand-(count===7?5509.08204:11909.5))<0.0001);
+    if (count===7) for (const [item,ore,rate] of [['iron-ingot','iron-ore',963.07071],['copper-ingot','copper-ore',587.16364]]) {
+      const group=machines.filter(m=>m.item===item);
+      let ready=0;
+      for (const m of group) {
+        for (const name of [ore,'water']) {
+          const p=m.ports.find(p=>p.item===name && p.dir==='in');
+          assert.equal(p.status,'edge',`g${m.group} ${name}`);
+          assert.deepEqual(p.targets.map(t=>inlets.get(t)?.item),[name]);
+        }
+        ready+=m.ports.find(p=>p.item===item && p.dir==='out').rate;
+      }
+      assert.ok(Math.abs(ready-rate)<0.0001,item);
+    }
+    if (count===18) {
+      const feed=machines.find(m=>m.item==='dark-matter-crystal').ports.find(p=>p.item==='dark-matter-residue');
+      assert.ok(feed.targets.some(id=>machines.some(m=>m.item==='dark-matter-residue' && id.startsWith(m.instance+'.'))));
+    }
+    const plants=machines.filter(m=>m.slug==='nuclear-power-plant');
+    assert.equal(plants.length,count);
+    const input=(m,item)=>m.ports.find(p=>p.dir==='in' && p.item===item);
+    const fuel=m=>m.ports.find(p=>p.name==='Input0');
+    for (const m of plants) assert.ok(Math.abs(fuel(m).emptyBeltRate-fuel(m).rate)<0.0001,
+      `g${m.group} ${fuel(m).item} ${fuel(m).emptyBeltRate}/${fuel(m).rate}`);
+    const rods=machines.filter(m=>m.item==='uranium-fuel-rod').sort((a,b)=>b.clock-a.clock);
+    const served=rods.map(m=>plants.filter(t=>fuel(t).targets.some(id=>id.startsWith(m.instance+'.'))).length);
+    assert.deepEqual(served,count===7?[3,3,1]:[2,2,2,2,2,2]);
+    if (count===7) {
+      for (const [i,m] of rods.entries()) {
+        const control=input(m,'electromagnetic-control-rod');
+        assert.equal(control.targets.length,1);
+        const producer=machines.find(t=>control.targets[0].startsWith(t.instance+'.'));
+        assert.ok(Math.abs(producer.clock-(i===2?5/22:2.5))<0.0001);
+        assert.ok(Math.abs(control.emptyBeltRate-(i===2?10/11:5))<0.0001);
+        for (const item of ['encased-uranium-cell','rotor','crystal-oscillator']) {
+          const p=input(m,item);
+          assert.ok(p.emptyBeltRate>=0.8*p.rate,`g${m.group} ${item} ${p.emptyBeltRate}/${p.rate}`);
+        }
+      }
+      for (const [product,item,min] of [['ai-limiter','plastic',63],['electromagnetic-control-rod','ai-limiter',9],
+        ['radio-control-unit','crystal-oscillator',2.5]]) {
+        const m=machines.filter(m=>m.item===product).sort((a,b)=>b.clock-a.clock)[0];
+        const p=input(m,item);
+        assert.ok(p.emptyBeltRate>=min,`${item} → ${product} ${p.emptyBeltRate}/${p.rate}`);
+      }
+    }
+    for (const m of plants) for (const slot of ['Input0','Output0']) {
+      const p=m.ports.find(p=>p.name===slot);
+      assert.equal(p.status,'connected');
+      assert.ok(p.targets.length && p.targets.every(id=>machines.some(other=>id.startsWith(other.instance+'.'))));
+    }
+    const water=balances.filter(b=>b.item==='water');
+    assert.equal(water.length,2);
+    for (const b of water) {
+      assert.equal(b.external,0);
+      assert.ok(Math.abs(b.difference)<0.01);
+      const products=groups=>new Set(machines.filter(m=>groups.includes(m.group)).map(m=>m.item));
+      const from=products(b.producers);
+      assert.equal(from.size,1);
+      assert.ok(from.has('aluminum-scrap') || from.has('non-fissile-uranium'));
+      const recipes=machines.filter(m=>b.consumers.includes(m.group)).map(m=>m.recipe);
+      assert.deepEqual(new Set(recipes),new Set(from.has('non-fissile-uranium') && count===7 ?
+        ['concrete-wet','alumina-solution-sloppy'] : ['alumina-solution']));
+    }
+  });
+}
+
 test('多台核电串联供棒、合并废料，每台均能沿实物带追到厂内两端',t=>{
   const {base,file,run,inspect}=generateSameLayer(t,[
     'uranium-fuel-rod,1,uranium-fuel-rod,manufacturer','uranium-waste,50,uranium-waste,nuclear-power-plant',
