@@ -64,14 +64,18 @@ if (!csv.steps.length || csv.skipped.length) throw new Error('CSV 工段缺失�
 const spec = buildSpec(csv, game);
 if (spec.problems.length) throw new Error(spec.problems.slice(0,10).join('；'));
 stage('布局');
-const byItem = new Map(spec.steps.map((s) => [s.item, s]));
+const byItem = new Map();
+for (const s of spec.steps) {
+  if (!byItem.has(s.item)) byItem.set(s.item,[]);
+  byItem.get(s.item).push(s);
+}
 const memo = new Map();
 const depthOf = (item, seen = new Set()) => {
   if (memo.has(item)) return memo.get(item);
   if (seen.has(item)) return 0;
   seen.add(item);
-  const s = byItem.get(item);
-  const d = !s || s.raw ? 0 : 1 + Math.max(0, ...s.inputs.filter((i) => byItem.has(i.item) && !byItem.get(i.item).raw).map((i) => depthOf(i.item, seen)));
+  const steps = byItem.get(item)?.filter(s=>!s.raw);
+  const d = !steps?.length ? 0 : 1 + Math.max(0, ...steps.flatMap(s=>s.inputs.map(i=>depthOf(i.item,seen))));
   memo.set(item, d);
   return d;
 };
@@ -98,23 +102,53 @@ const normalize = makeNormalizer(schema, v46bp.objects);
 // 3. 每个 step 按运力拆组，每组分配模板块（块内台数 ≤ 剩余需求）
 //    每条输入和输出分别核算：固体 Mk6 带 1200 / 流体 Mk2 管 600。
 const groups = [];
+const nextRun = new Map();
 const problems = [];
-for (const s of plan) {
+function capacityRuns(s) {
   stage('布局');
   const rec = game.recipes[s.recipe];
   // 同配方各路流量均与时钟和成正比；同名进出料分属两路，不能抵扣。
   const lanes = [...Object.entries(rec.in), ...Object.entries(rec.out)].map(([item, n]) => ({
     item, rate: n * 60 / rec.time, cap: FLUIDS.has(item) ? CAP_FLUID : CAP_SOLID,
   }));
-  const runOf = [];
-  let run = 0, acc = 0;
+  const runs = [[]];
+  let acc = 0;
   for (const c of s.clocks) {
     const over = lanes.find(p => p.rate * c > p.cap + 1e-6);
     if (over) throw new Error(`${s.item}: 单机 ${over.item} 流量 ${over.rate * c}/min 超过运力 ${over.cap}/min`);
-    if (lanes.some(p => p.rate * (acc + c) > p.cap + 1e-6)) { run++; acc = 0; }
-    runOf.push(run); acc += c;
+    if (lanes.some(p => p.rate * (acc + c) > p.cap + 1e-6)) { runs.push([]); acc = 0; }
+    runs.at(-1).push(c); acc += c;
   }
-  const runCount = run + 1;
+  return runs;
+}
+const runsByStep=new Map(plan.map(s=>[s,capacityRuns(s)]));
+for (const s of plan) {
+  const runs=runsByStep.get(s), runCount=runs.length;
+  // 多条满带的余料未必都有可接的合流口。能用整机直供时，保持组数和时钟序列，只提前分组。
+  if (runCount>=3 && !FLUIDS.has(s.item) && s.outputs.length===1) {
+    const rate=s.outputs[0].rate/s.clocks.reduce((n,c)=>n+c,0);
+    const amounts=plan.flatMap(t=>{
+      const recipe=game.recipes[t.recipe];
+      if (!recipe.in[s.item]) return [];
+      return runsByStep.get(t).map(cs=>cs.reduce((n,c)=>n+c,0)*60*recipe.in[s.item]/recipe.time);
+    });
+    for (let i=0;i<runs.length-1;i++) {
+      let sum=0;
+      const cut=runs[i].findIndex(c=>{
+        sum+=c*rate;
+        return amounts.some(n=>Math.abs(n-sum)<0.0001);
+      });
+      if (cut<0) break;
+      const rest=capacityRuns({...s,clocks:runs.slice(i).flat().slice(cut+1)});
+      if (rest.length!==runs.length-i-1) break;
+      runs[i].length=cut+1;
+      runs.splice(i+1,rest.length,...rest);
+      amounts.splice(amounts.findIndex(n=>Math.abs(n-sum)<0.0001),1);
+    }
+  }
+  const runOf=runs.flatMap((cs,i)=>cs.map(()=>i));
+  const firstRun=nextRun.get(s.item) ?? 0;
+  nextRun.set(s.item,firstRun+runCount);
   const bottom = mustBottom(s);
   stage('模板');
   const files = TEMPLATES[s.machine] ?? [];
@@ -125,9 +159,9 @@ for (const s of plan) {
   while (used < clocks.length && guard++ < 1000) {
     const remain = clocks.length - used;
     // 块不能跨运力组：当前组的剩余台数 = 从 used 起 runOf 相同的一段长度
-    const curRun = runOf[used];
+    const curRun = firstRun+runOf[used];
     let runRemain = 0;
-    while (used + runRemain < clocks.length && runOf[used + runRemain] === curRun) runRemain++;
+    while (used + runRemain < clocks.length && runOf[used + runRemain] === runOf[used]) runRemain++;
     let chosen = null;
     for (const f of files) {
       let tpl;
@@ -255,7 +289,7 @@ const placeBottom = step => {
   const blocks = pending.get(step);
   if (!blocks) return;
   pending.delete(step);
-  for (const input of step.inputs) placeBottom(byItem.get(input.item));
+  for (const input of step.inputs) for (const source of byItem.get(input.item) ?? []) placeBottom(source);
   const loop = returns.get(step);
   if (loop) {
     placeBottom(loop.sink);
@@ -493,7 +527,7 @@ for (const [key, blocks0] of blocksByRun) {
   const x = blocks.reduce((a, b) => a + b.dx + b.w / 2, 0) / blocks.length;
   const cy = blocks.reduce((a, b) => a + b.south + b.d / 2, 0) / blocks.length;
   const zOut = Math.max(...blocks.map((b) => b.baseZ + b.topZ)) + 200 + SIGN_HALF_H;
-  const inText = (step.inputs ?? []).map((i) => `${zh(i.item)}${fmtRate(i.rate * share)}`).join(',');
+  const inText = step.inputs.map((i) => `${zh(i.item)}${fmtRate(i.rate * share)}`).join(',') || '无需物料';
   const routes = consumeGroups.get(step.item) ?? 0;
   const outText = `${(step.outputs ?? []).map((o) => `${zh(o.item)}${fmtRate(o.rate * share)}`).join(',')}${routes >= 2 ? ',' + routes + 'x' : ''}`;
   signSpecs.push({ x, y: cy, z: zOut, inText, outText });
@@ -623,7 +657,7 @@ if (dump) {
   // entries：每组一个完整 entry（对象 instanceName 列表 + bounds），供 gen-wire 用 collectPorts 找块对外自由端口。
   // runGroup/row/machineMinX/MaxX 是布线识别"同组（紧邻机器）"的权威字段——避免用 bbox gap 误连跨行块。
   const entryMap = placed.map((g, idx) => ({
-    item: g.step.item, slug: g.step.machine, layer: g.layerIdx, group: idx,
+    item: g.step.item, recipe:g.step.recipe, slug: g.step.machine, layer: g.layerIdx, group: idx,
     runGroup: g.runGroup ?? 0, row: g.rowIdx,
     machineMinX: g.machineMinX, machineMaxX: g.machineMaxX,
     bounds: { minX: g.dx, minY: g.south, maxX: g.dx + g.w, maxY: g.south + g.d },

@@ -102,10 +102,11 @@ export function auditMachines(objects,layout,model,game,links,feeds) {
   const open=new Map(links.filter(l=>l.edge).map(l=>[l.openPort,l]));
   const terminals=new Map(), machines=[], owners=new Map();
   for (const {instance,item,slug,layer,group} of layout.machines) {
-    const actor=byName.get(instance), step=model.byItem.get(item);
+    const actor=byName.get(instance), block=group??layout.entries.find(e=>e.objects.includes(instance)).group;
+    const step=model.byGroup.get(block);
     const recipe=game.recipes[step.recipe], clock=actor.properties.mPendingPotential?.value??1;
     const ports=machinePorts(actor,recipe,clock,byName);
-    const m={instance,item,slug,layer,group:group??layout.entries.find(e=>e.objects.includes(instance)).group,
+    const m={instance,item,slug,layer,group:block,
       pos:actor.transform.translation,recipe:step.recipe,clock,pole:feeds?.get(instance),ports};
     machines.push(m);
     for (const p of ports) if (p.item) {

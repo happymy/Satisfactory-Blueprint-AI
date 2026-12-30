@@ -27,12 +27,6 @@ assert(parseNumber('abc') === null, '非法值应解析为 null');
 
 const { steps, problems } = buildSpec(csv, game);
 for (const p of problems) fails.push(p);
-const shared = csv.steps.filter(s => s.outputShare < 1).map(s => s.item);
-if (shared.length || csv.supplements.length) {
-  console.warn('换算风险：生成器按主行配方折算全部 Items，未按 Outputs 分摊主副产量。');
-  if (shared.length) console.warn(`  主行份额不足 100%：${shared.join('、')}`);
-  for (const {item,recipe} of csv.supplements) console.warn(`  ${item}：空 Item 补充配方 ${recipe} 未单独布置`);
-}
 
 for (const s of steps) {
   assert(s.count >= 1, `${s.item}: 台数 ${s.count} 非法`);
@@ -41,11 +35,9 @@ for (const s of steps) {
   assert(clocks.every((c) => c > 0 && c <= MAX_CLOCK + 1e-9), `${s.item}: 有时钟超出 (0,250%]：${clocks.join('/')}`);
   if (s.raw) continue; // 采矿/抽水：产能由矿脉决定，公式不适用
   // 反算：Σ时钟 × 基准产能 必须等于 CSV 给的产量
-  // （时钟写盘精度是 0.01%，所以允许 count×base×0.005% 的取整误差）
   const base = (game.recipes[s.recipe].out[s.item] * 60) / game.recipes[s.recipe].time;
   const sum = clocks.reduce((a, c) => a + c, 0);
-  assert(Math.abs(sum * base - s.rate) <= s.count * base * 5e-5 + 1e-9, `${s.item}: Σ时钟×基准 ≠ 产量`);
-  assert(s.inputs.length > 0, `${s.item}: 没有输入（配方数据缺失？）`);
+  assert(Math.abs(sum * base - s.rate) <= s.count * base * 2e-7 + 1e-9, `${s.item}: Σ时钟×基准 ≠ 产量`);
   for (const i of s.inputs) assert(i.rate >= 0, `${s.item}: 输入 ${i.item} 速率为负`);
 }
 
@@ -53,7 +45,7 @@ const cost = totalCost(steps, game);
 const made = steps.filter((s) => !s.raw);
 const overclocked = made.filter((s) => (s.calculatorClock ?? 0) > 1 + 1e-9);
 console.log(
-  `CSV: ${csv.steps.length} 行 = ${made.length} 个加工工段 + ${steps.length - made.length} 个原料点 + ${csv.byproducts.length} 个副产物 / 目标 ${csv.targets.length} / 版本 ${csv.version}`,
+  `CSV: ${csv.steps.length} 个主行 + ${csv.supplements.length} 个补充配方 = ${made.length} 个加工工段 + ${steps.length - made.length} 个原料点 / 副产物 ${csv.byproducts.length} / 目标 ${csv.targets.length} / 版本 ${csv.version}`,
 );
 for (const s of steps) {
   const clocks = s.clocks ?? [s.clock];

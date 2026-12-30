@@ -12,6 +12,36 @@ const game = JSON.parse(read('../../src/data/game.json'));
 const rows = read('../../doc/factoriolab_list.csv').split(/\r?\n/);
 const csvFor = (...items) => rows.filter((row, i) => i < 2 || items.includes(row.split(',', 1)[0])).join('\n');
 const ironPlan = `export\nItem,Items,Recipe,Machine\niron-ingot,90,iron-ingot,smelter`;
+const splitIron = `export
+Item,Items,Recipe,Machine,Outputs,Machines
+iron-ingot,95,iron-ingot,smelter,iron-ingot:6/19,1
+,,iron-ingot-pure,refinery,iron-ingot:13/19,1`;
+
+test('两种配方分摊同一产品，总量和时钟按工段分别核对', () => {
+  const entries=['iron-ingot','iron-ingot-pure'].map((recipe,group)=>({recipe,item:'iron-ingot',group,runGroup:group,objects:[`m${group}`]}));
+  const objects=entries.map(({recipe,group})=>({instanceName:`m${group}`,typePath:game.machines[group?'refinery':'smelter'].buildPath,
+    properties:{mCurrentRecipe:{value:{pathName:game.recipes[recipe].path}}}}));
+  const model=buildMaterialFlow(splitIron,game,entries,objects);
+  assert.deepEqual(model.problems,[]);
+  assert.deepEqual(model.specs.map(s=>[s.rate,s.machine,s.calculatorCount]),[[30,'smelter',1],[65,'refinery',1]]);
+  const {materials}=routing.flowReport(model,game,true);
+  assert.deepEqual(materials['iron-ingot'].producers.map(p=>p.rate),[30,65]);
+  assert.equal(materials.water.consumers[0].rate,20);
+  delete entries[1].recipe;
+  assert.match(buildMaterialFlow(splitIron,game,entries,objects).problems.join(),/配方/);
+});
+
+test('拒绝非法份额、超额分摊、重复配方和无主行的补充配方',()=>{
+  for (const share of ['-1','0','1/0','x','1.1','0.5'])
+    assert.match(buildSpec(parseFactoriolabCsv(splitIron.replace('6/19',share)),game).problems.join(),/份额/);
+  for (const csv of [splitIron.replace('iron-ingot-pure','iron-ingot'),splitIron.replace('iron-ingot:13','water:13')])
+    assert.match(buildSpec(parseFactoriolabCsv(csv),game).problems.join(),/补充配方/);
+});
+
+test('有实体配方的无输入转化站应建机，原水只认外供份额',()=>{
+  const {steps}=buildSpec(parseFactoriolabCsv(csvFor('excited-photonic-matter','water')),game);
+  assert.deepEqual(steps.map(s=>[s.raw,s.rate]),[[false,150],[true,11909.5]]);
+});
 
 test('同一产品出现多个主行时不能用最后一行覆盖计划', () => {
   const csv = parseFactoriolabCsv(ironPlan+'\niron-ingot,30,iron-ingot-pure,refinery');
@@ -87,7 +117,7 @@ test('buildSpec 恰好 250% 不增机，超出整机容量的余量只分给末�
   assert.deepEqual(problems, []);
   assert.deepEqual(steps.map(s => [s.item, s.count, s.clock, s.clocks, s.tailClock]), [
     ['alclad-aluminum-sheet', 1, 2.5, [2.5], 2.5],
-    ['alumina-solution', 3, 2.5, [2.5, 2.5, 0.4958], 0.4958],
+    ['alumina-solution', 3, 2.5, [2.5, 2.5, Math.fround(59.5/120)], Math.fround(59.5/120)],
   ]);
 });
 

@@ -15,7 +15,8 @@ export function buildMaterialFlow(csvText, game, entries, objects) {
   const csv = parseFactoriolabCsv(csvText);
   const { steps, problems } = buildSpec(csv, game);
   if (!csv.steps.length || csv.skipped.length) problems.push('CSV 工段缺失或存在未解析行');
-  const byItem = new Map(steps.map((s) => [s.item, s]));
+  const byItem = new Map();
+  for (const s of steps) if (!byItem.has(s.item)) byItem.set(s.item,s);
   const byName = objects === undefined ? null : new Map(objects.map(o => [o.instanceName, o]));
   const clocks = new Map();
   const flow = new Map();
@@ -24,18 +25,22 @@ export function buildMaterialFlow(csvText, game, entries, objects) {
     const arr = flow.get(item)[key];
     if (!arr.includes(entry)) arr.push(entry);
   };
-  // 每个 layout entry 对应一个 step（按 item 匹配；一个 step 可能被拆成多 runGroup entry）
-  const entriesByItem = new Map();
+  const byStep = new Map(), byGroup = new Map();
   for (const e of entries) {
-    if (!entriesByItem.has(e.item)) entriesByItem.set(e.item, []);
-    entriesByItem.get(e.item).push(e);
-  }
-  for (const [item, es] of entriesByItem) {
-    const s = byItem.get(item);
-    if (!s) {
-      problems.push(`${item}: 布局中存在 CSV 未声明的工段`);
+    const matches=steps.filter(s=>!s.raw && s.item===e.item && (e.recipe===undefined || e.recipe===s.recipe));
+    if (matches.length!==1) {
+      problems.push(`${e.item}: 布局中存在 CSV 未声明的工段或配方不唯一`);
       continue;
     }
+    const [s]=matches;
+    byGroup.set(e.group,s);
+    if (!byStep.has(s)) byStep.set(s,[]);
+    byStep.get(s).push(e);
+    for (const inp of s.inputs) put(inp.item,'consumers',e);
+    for (const out of s.outputs) put(out.item,'producers',e);
+  }
+  for (const [s, es] of byStep) {
+    const {item}=s;
     const actual = [];
     for (const e of es) {
       if (e.slug && e.slug !== s.machine)
@@ -64,17 +69,14 @@ export function buildMaterialFlow(csvText, game, entries, objects) {
       else if (actual.some((c,i) => !Number.isFinite(c) || Math.abs(c-s.clocks[i]) > 1e-5))
         problems.push(`${item}: 实际时钟分布与 CSV 产量不符`);
     }
-    // 该 step 消费的物料 → 这些 entry 是 consumer；产出的物料 → producer
-    for (const inp of s.inputs ?? []) for (const e of es) put(inp.item, 'consumers', e);
-    for (const out of s.outputs ?? []) for (const e of es) put(out.item, 'producers', e);
   }
   for (const s of steps) {
-    if (!s.raw && !entriesByItem.has(s.item)) problems.push(`${s.item}: CSV 工段在布局中缺失`);
+    if (!s.raw && !byStep.has(s)) problems.push(`${s.item}: CSV 工段在布局中缺失（${s.recipe}）`);
   }
   // 原料（矿/油/水，无 producer 的 step）：标记，跨组布线跳过（玩家接）
   const raws = steps.filter((s) => s.raw).map((s) => s.item);
   for (const item of raws) if (flow.has(item)) flow.get(item).raw = true;
-  return { flow, specs: steps, problems, byItem, clocks };
+  return { flow, specs: steps, problems, byItem, byGroup, clocks };
 }
 
 /** 选主产→主消：每种物料取第一个 producer 组和第一个 consumer 组（用户定的"各一条总线"）。 */

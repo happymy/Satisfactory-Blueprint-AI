@@ -16,15 +16,32 @@ export const MAX_CLOCK = 2.5; // 游戏时钟上限 250%（3 片能量碎片）
 export function buildSpec(csv, game) {
   const problems = [];
   const steps = [];
-  const seen = new Set();
-
+  const main = new Map(), rows=[];
   for (const s of csv.steps) {
-    if (seen.has(s.item)) {
+    if (main.has(s.item)) {
       problems.push(`${s.item}: CSV 主工段重复，无法按产品唯一匹配布局`);
       continue;
     }
-    seen.add(s.item);
-    const rate = s.rate;
+    const share=s.outputShare ?? 1;
+    main.set(s.item,{rate:s.rate,share,recipes:new Set([s.recipe])});
+    rows.push({...s,share});
+  }
+  for (const s of csv.supplements ?? []) {
+    const parent=main.get(s.item);
+    if (!parent || parent.recipes.has(s.recipe)) {
+      problems.push(`${s.item}: 补充配方 ${s.recipe} 缺少主行或配方重复`);
+      continue;
+    }
+    parent.recipes.add(s.recipe);
+    parent.share+=s.share;
+    rows.push({...s,rate:parent.rate});
+  }
+  for (const s of rows) {
+    if (!(s.share>0 && s.share<=1) || main.get(s.item).share>1+1e-9) {
+      problems.push(`${s.item}: ${s.recipe} 产量份额无效或合计超过 100%`);
+      continue;
+    }
+    const rate = s.rate*s.share;
     if (!Number.isFinite(rate) || rate <= 0) {
       problems.push(`${s.item}: 产量无效`);
       continue;
@@ -53,17 +70,17 @@ export function buildSpec(csv, game) {
     // 计算器给的台数也按超频算，只记录下来供报告对比。
     const ratio = base > 0 ? rate / base : 0; // 满负荷（100%）等效台数
     const machineCount = Math.max(1, Math.ceil(ratio / MAX_CLOCK - 1e-9));
-    // 时钟取到 0.01%（游戏里能精确设到这个量级），不低于 1%，不高于 250%
-    const roundClock = (x) => Math.min(MAX_CLOCK, Math.max(MIN_CLOCK, Math.round(x * 1e4) / 1e4));
-    const clocks = Array.from({ length: machineCount }, (_, i) =>
-      roundClock(i === machineCount - 1 ? ratio - i * MAX_CLOCK : MAX_CLOCK),
-    );
+    // 按蓝图 FloatProperty 精度写入；不足 1% 的尾数从前一台调剂。
+    const clocks = Array(machineCount).fill(MAX_CLOCK);
+    const tail=ratio-(machineCount-1)*MAX_CLOCK;
+    if (machineCount>1 && tail<MIN_CLOCK) clocks[machineCount-2]=Math.fround(MAX_CLOCK+tail-MIN_CLOCK);
+    clocks[machineCount-1]=Math.min(MAX_CLOCK,Math.max(MIN_CLOCK,Math.fround(tail)));
     const clock = clocks[0];
     const tailClock = clocks[machineCount - 1];
     const calculatorCount = s.machineCount;
     const calculatorClock = calculatorCount ? rate / (calculatorCount * base) : null;
     // 采矿/抽水/油井这类"配方"没有输入，产能由矿脉纯度和超频决定，不是定值
-    const raw = Object.keys(recipe.in).length === 0;
+    const raw = !recipe.path && Object.keys(recipe.in).length === 0;
 
     const craftsPerMin = rate / perCraft;
     const inputs = Object.entries(recipe.in).map(([item, n]) => ({ item, rate: n * craftsPerMin }));

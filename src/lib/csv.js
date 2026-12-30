@@ -41,14 +41,16 @@ function splitCsvLine(line) {
   return out;
 }
 
-/** `slug:数量,slug:数量` → Map。数量可能带分数，解析失败的整条丢弃。 */
-function parseRates(raw) {
+/** `slug:数量,slug:数量` → Map。显式给出的非法份额不能当成缺省 100%。 */
+function parseRates(raw, strict=false) {
   const map = new Map();
   for (const part of (raw ?? '').split(',')) {
     const idx = part.indexOf(':');
     if (idx <= 0) continue;
     const n = parseNumber(part.slice(idx + 1));
-    if (n !== null) map.set(part.slice(0, idx).trim(), n);
+    const item=part.slice(0,idx).trim();
+    if (strict && (n===null || map.has(item))) map.set(item,NaN);
+    else if (n !== null) map.set(item,n);
   }
   return map;
 }
@@ -86,12 +88,13 @@ export function parseFactoriolabCsv(text) {
     const cells = splitCsvLine(line);
     const item = at(cells, 'Item')?.trim();
     const recipe = at(cells, 'Recipe')?.trim();
-    const outputs = parseRates(at(cells, 'Outputs'));
+    const outputs = parseRates(at(cells, 'Outputs'),true);
+    const machine = at(cells, 'Machine')?.trim() || null;
+    const machineCount = parseNumber(at(cells, 'Machines'));
     if (!item) {
-      // 补充配方只有 Outputs 份额，没有独立产量，不能再摆一批机器。
-      if (!outputs.size || at(cells, 'Items')?.trim()) skipped.push(line.slice(0, 60));
+      if (!outputs.size || at(cells, 'Items')?.trim() || (recipe && outputs.size!==1)) skipped.push(line.slice(0, 60));
       else for (const [product, share] of outputs) {
-        if (recipe) supplements.push({ item: product, recipe, share });
+        if (recipe) supplements.push({ item:product, recipe, share, machine, machineCount });
         else byproducts.push({ item: product, surplus: parseNumber(at(cells, 'Surplus')) });
       }
       continue;
@@ -105,9 +108,9 @@ export function parseFactoriolabCsv(text) {
       item,
       recipe,
       outputShare: outputs.get(item),
-      machine: at(cells, 'Machine')?.trim() || null,
+      machine,
       rate: parseNumber(at(cells, 'Items')), // 该物品产量 /min
-      machineCount: parseNumber(at(cells, 'Machines')), // 计算器给的连续台数
+      machineCount,
       surplus: parseNumber(at(cells, 'Surplus')),
       belt: at(cells, 'Belt')?.trim() || null,
       beltCount: parseNumber(at(cells, 'Belts')),

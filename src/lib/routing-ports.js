@@ -97,7 +97,7 @@ export function flowReport({flow,byItem,clocks}, game, allLayers) {
     for (const e of entries) {
       const key = busKey(e);
       if (!buses.has(key)) buses.set(key, {item:e.item,layer:e.layer,runGroup:e.runGroup ?? 0,groups:[],rate:0});
-      const bus = buses.get(key), recipe = game.recipes[byItem.get(e.item).recipe];
+      const bus = buses.get(key), recipe = game.recipes[e.recipe ?? byItem.get(e.item).recipe];
       bus.groups.push(e.group);
       if (side === 'out') bus.byproduct = e.item !== item;
       if (!clocks.has(e)) bus.rate = null;
@@ -133,7 +133,7 @@ export function crossPlan(model,layout,objects,game,all,edge) {
   if (edge) {
     const byName=new Map(objects.map(o=>[o.instanceName,o]));
     for (const entry of entries.filter(e=>e.slug==='nuclear-power-plant')) {
-      const recipe=game.recipes[model.byItem.get(entry.item).recipe];
+      const recipe=game.recipes[model.byGroup.get(entry.group).recipe];
       const inputs=Object.keys(recipe.in).filter(k=>FLUIDS.has(k));
       const free=collectPorts({...entry,objects:entry.objects.map(n=>byName.get(n))});
       for (const p of free.fluidIn) {
