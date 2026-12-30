@@ -27,7 +27,7 @@ if (process.argv[1]?.endsWith('gen-cross.mjs')) runGenerator('cross', ({input,ou
   stage('跨组布线');
   problems.push(...connectionIssues(objects));
   if (problems.length) throw new Error(problems.slice(0,5).join('；'));
-  const {requests,report,space}=crossPlan(model,layout,objects,game,all,edge);
+  const {requests,report,space}=crossPlan(model,layout,objects,game,all,edge,schema);
   const routes = planRoutes(requests,layout,game,objects,space);
   const byName = new Map(objects.map(o=>[o.instanceName,o]));
   const endpoint = p => p.open ? null : {entity:{instanceName:p.host.instanceName,objects:[p.host,byName.get(portId(p))]},port:p.name};

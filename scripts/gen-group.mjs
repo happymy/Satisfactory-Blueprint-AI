@@ -119,8 +119,11 @@ function capacityRuns(s) {
   return runs;
 }
 const runsByStep=new Map(plan.map(s=>[s,capacityRuns(s)]));
+const plants=plan.filter(s=>s.machine==='nuclear-power-plant');
+const internalSolids=new Set(plan.flatMap(s=>s.outputs.filter(o=>!FLUIDS.has(o.item)).map(o=>o.item)));
 for (const s of plan) {
   const runs=runsByStep.get(s), runCount=runs.length;
+  const start=groups.length;
   // 多条满带的余料未必都有可接的合流口。能用整机直供时，保持组数和时钟序列，只提前分组。
   if (!s.recycle && runCount>=3 && !FLUIDS.has(s.item) && s.outputs.length===1) {
     const rate=s.outputs[0].rate/s.clocks.reduce((n,c)=>n+c,0);
@@ -145,7 +148,6 @@ for (const s of plan) {
   }
   const runOf=runs.flatMap((cs,i)=>cs.map(()=>i));
   const firstRun=nextRun.get(s.item) ?? 0;
-  nextRun.set(s.item,firstRun+runCount);
   const bottom = mustBottom(s);
   stage('模板');
   const files = TEMPLATES[s.machine] ?? [];
@@ -235,6 +237,20 @@ for (const s of plan) {
     const machineW = machineMaxX - machineMinX;
     groups.push({ step: s, tpl: chosen, w: T.w, d: T.d, machineW, machineMinX, machineMaxX, machineMinY, machineMaxY, topZ: chosen.topZ, clocks: gClocks, yaw, runGroup: curRun, runCount, bottom, recycle });
   }
+  // 独立总线必须在排布时留出升降机走廊。保留多机模板、原料入口和回收组。
+  const blocks=groups.slice(start);
+  const fuel=plants.some(t=>game.recipes[t.recipe].in[s.item]);
+  const uneven=s.clock>1.5*s.tailClock && s.inputs.length && s.inputs.every(i=>internalSolids.has(i.item));
+  if (runCount===1 && s.count>1 && blocks.length===s.count && !s.recycle && s.outputs.length===1 &&
+      !FLUIDS.has(s.item) && (fuel || uneven)) {
+    let index=0;
+    for (const [i,g] of blocks.entries()) {
+      if (i && (fuel || g.clocks[0]!==blocks[i-1].clocks[0])) index++;
+      g.runGroup=firstRun+index;
+    }
+    for (const g of blocks) g.runCount=index+1;
+  }
+  nextRun.set(s.item,firstRun+blocks[0].runCount);
 }
 if (problems.length) { console.warn('分组提示:', problems.slice(0, 10)); }
 const templates = [...new Set([v46SrcFile,...groups.filter(g=>g.tpl).map(g=>g.tpl.source)])];

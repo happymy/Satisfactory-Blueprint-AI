@@ -6,6 +6,7 @@ import { buildMaterialFlow, primaryLinks } from '../../src/lib/material-flow.js'
 import { buildSpec } from '../../src/lib/spec.js';
 import { supplyReport } from '../../src/lib/machine-audit.js';
 import * as routing from '../../src/lib/routing-ports.js';
+import * as beltDistribution from '../../src/lib/belt-distribution.js';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const game = JSON.parse(read('../../src/data/game.json'));
@@ -163,6 +164,40 @@ test('回水专机独占整个配方时即使总产耗相等也要拦截，其�
   assert.match(check(),/a.*外供/);
   ms[2].recipe='a';
   assert.equal(check(),'');
+});
+
+test('多带先独供等量总线，再拆分不超过单带运力的剩余',()=>{
+  const source=(id,rate)=>({id,groups:[id],rate,bus:'out'});
+  const sink=(id,rate)=>({id,groups:[id],rate,bus:'in'});
+  const sources=[source('s750',750),source('s1050',1050),source('s1072',1072)];
+  const sinks=[sink('d750',750),sink('d1050',1050),sink('d678',678),sink('d369',369),sink('d25',25)];
+  const links=[], added=[];
+  const add=(entry,split=true)=>{
+    const node={id:`${split?'split':'merge'}-${added.length}`,groups:[-added.length-1],rate:0,bus:split?'in':'out'};
+    added.push(node);
+    return node;
+  };
+  const connect=(from,to,rate)=>links.push([from.id,to.id,rate]);
+
+  assert.equal(beltDistribution.distributeBelts(sources,sinks,connect,add,new Set()),true);
+  assert.deepEqual(links.filter(([,to,rate])=>rate===750 || rate===1050),[
+    ['s750','d750',750],['s1050','d1050',1050],
+  ]);
+  assert.equal(links.filter(([,to])=>['d678','d369','d25'].includes(to)).reduce((sum,[,,rate])=>sum+rate,0),1072);
+});
+
+for (const [label,production,consumption,expected] of [
+  ['全部配对时不合并独供带',[500,400,400],[400,500,400],[[0,1,500],[1,0,400],[2,2,400]]],
+  ['只剩一个消费端时只合并余量',[750,700,500],[750,1200],[[0,0,750],[1,2,700],[2,1,1200]]],
+  ['剩余超载时不提前接线',[750,800,500],[750,900,400],null],
+  ['剩余产耗不等时不提前接线',[750,800],[750,600,100],null],
+]) test(`多带分配：${label}`,()=>{
+  const bus=(rate,id)=>({id,groups:[id],rate,left:rate});
+  const sources=production.map(bus), sinks=consumption.map(bus), links=[];
+  const done=beltDistribution.distributeBelts(sources,sinks,(a,b,rate)=>links.push([a.id,b.id,rate]),assert.fail,new Set());
+  assert.equal(done,expected!==null);
+  assert.deepEqual(links,expected??[]);
+  if (!done) assert.deepEqual([sources,sinks],[production.map(bus),consumption.map(bus)]);
 });
 
 test('同类核电未产废料时，不能由少量独立供料掩盖并联的制棒上游受阻',()=>{

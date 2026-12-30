@@ -5,6 +5,7 @@ import { FLUIDS, GASES } from './layout-redo.js';
 import { primaryLinks } from './material-flow.js';
 import { nwSeKey, routeSpace, worldNodes, worldPoint } from './layer-assign.js';
 import { isRedTile, TILE } from './foundation.js';
+import { distributeBelts, junctions } from './belt-distribution.js';
 
 export const portId = p => `${p.host.instanceName}.${p.name}`;
 export const busKey = e => [e.item, e.runGroup ?? 0, e.layer, e.slug === 'particle-accelerator' ? e.row : ''].join('|');
@@ -174,11 +175,12 @@ function nuclearPorts(entry,byName,recipe,building) {
   return result;
 }
 
-export function crossPlan(model,layout,objects,game,all,edge) {
+export function crossPlan(model,layout,objects,game,all,edge,schema) {
   const {entries}=layout;
   const {ports}=wiredPorts(entries,objects,game);
   const requests=edge?[]:crossRequests(model.flow,entries,objects,game,all,ports);
-  const report=flowReport(model,game,all), space=routeSpace(layout,game,objects);
+  const report=flowReport(model,game,all);
+  let space=routeSpace(layout,game,objects);
   if (edge) {
     const byName=new Map(objects.map(o=>[o.instanceName,o]));
     for (const entry of entries.filter(e=>e.slug==='nuclear-power-plant')) {
@@ -191,7 +193,10 @@ export function crossPlan(model,layout,objects,game,all,edge) {
       return component?.typePath===`/Script/FactoryGame.${type}` && component.parentEntityName===p.host.instanceName &&
         p.host.components?.some(c=>c.pathName===name && c.levelName==='Persistent_Level');
     });
-    requests.push(...edgeRequests(report.materials,registered,layout,objects,space));
+    const add=junctions(schema,layout,space,objects);
+    requests.push(...edgeRequests(report.materials,registered,layout,objects,space,add));
+    space=routeSpace(layout,game,objects);
+    for (const floor of space.floors.values()) floor.reservedWest=floor.minX+TILE;
     report.edgePorts=true;
   }
   return {requests,report,space};
@@ -261,7 +266,7 @@ function pipeBranches(sources,sinks,raw,connect) {
   }
 }
 
-function edgeRequests(materials,ports,{entries,layers},objects,space) {
+function edgeRequests(materials,ports,{entries,layers},objects,space,add) {
   const pending=[], branches=[];
   const bare=new Set(entries.filter(e=>e.slug==='nuclear-power-plant').map(e=>e.group));
   for (const [item,material] of Object.entries(materials)) {
@@ -284,7 +289,7 @@ function edgeRequests(materials,ports,{entries,layers},objects,space) {
     if (sources.length && sinks.length) {
       delete material.skip;
       if (fluid) pipeBranches(sources,sinks,raw,connect);
-      else beltBranches(sources,sinks,connect);
+      else if (!distributeBelts(sources,sinks,connect,add,bare)) beltBranches(sources,sinks,connect);
     }
     const fuel=!fluid && !sources.length && sinks.length && sinks.every(b=>bare.has(b.groups[0]));
     if (consumers.length && !raw && !fuel) continue;

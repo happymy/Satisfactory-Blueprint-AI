@@ -30,12 +30,12 @@ const allLayers = edge || flags.includes('--all-layers');
 const problems = [];
 const report = (name, n, bad = 0) => { console.log(`${name}: ${n}`); if (n > bad) problems.push(`${name}=${n}`); };
 
-const bn = new Set(wired.objects.map((o) => o.instanceName));
 checkLayoutMap(layout,wired.objects,game);
 const model=buildMaterialFlow(fs.readFileSync(csvArg, 'utf8'), game, layout.entries, wired.objects);
 const {flow}=model;
 if (model.problems.length) { console.error('跨组审计失败:',model.problems.join(' | ')); process.exit(1); }
-const {requests,space}=crossPlan(model,layout,wired.objects,game,allLayers,edge);
+const {requests,space}=crossPlan(model,layout,wired.objects,game,allLayers,edge,edge && JSON.parse(fs.readFileSync('src/data/schema.json','utf8')));
+const bn = new Set(wired.objects.map((o) => o.instanceName));
 
 const added = cross.objects.filter((o) => !bn.has(o.instanceName));
 const logistics = added.filter(o=>o.transform && (o.properties?.mSplineData || o.properties?.mTopTransform));
@@ -94,11 +94,11 @@ for (const l of intent) {
   if (l.edge) continue;
   checked++;
   if (l.fromGroup === l.toGroup) { selfLoop++; continue; }
-  const ek = `${l.item}|g${l.fromGroup}:${l.fromBus}→g${l.toGroup}:${l.toBus}`;
+  const ek = l.fromGroup<0 && l.toGroup<0 ? `${l.fromPort}→${l.toPort}` : `${l.item}|g${l.fromGroup}:${l.fromBus}→g${l.toGroup}:${l.toBus}`;
   if (edgeSeen.has(ek)) dupEdge++;
   edgeSeen.add(ek);
   const f = flow.get(l.item);
-  const match=(group,bus)=>(bus==='out'?f.producers:f.consumers).some(e=>e.group===group);
+  const match=(group,bus)=>edge && group<0 || (bus==='out'?f.producers:f.consumers).some(e=>e.group===group);
   const ok = f && match(l.fromGroup,edge?l.fromBus:'out') && match(l.toGroup,edge?l.toBus:'in');
   if (!ok) { wrongItem++; if (wrongItem <= 8) console.log(`  物料流不符: ${l.item} g${l.fromGroup}→g${l.toGroup}`); }
 }

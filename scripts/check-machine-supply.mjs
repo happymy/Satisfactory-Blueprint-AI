@@ -111,7 +111,16 @@ for(const m of machines) {
 const pending=new Set(links.filter(l=>!l.edge));
 for(const b of balances) {
   const groups=bus=>bus==='out'?b.producers:b.consumers;
-  const branches=[...pending].filter(l=>l.item===b.item && groups(l.fromBus??'out').includes(l.fromGroup) && groups(l.toBus??'in').includes(l.toGroup));
+  const joints=new Set(), branches=[];
+  const matches=(g,bus)=>g<0?joints.has(g):groups(bus).includes(g);
+  let before;
+  do {
+    before=joints.size;
+    for (const l of pending) if (l.item===b.item && (matches(l.fromGroup,l.fromBus??'out') || matches(l.toGroup,l.toBus??'in'))) {
+      for (const g of [l.fromGroup,l.toGroup]) if (g<0) joints.add(g);
+    }
+  } while (before<joints.size);
+  for (const l of pending) if (l.item===b.item && matches(l.fromGroup,l.fromBus??'out') && matches(l.toGroup,l.toBus??'in')) branches.push(l);
   assert.ok(branches.length,`主干没有匹配的实物分支：${b.item}`);
   for(const l of branches) pending.delete(l);
   net.push([zh[b.item]??b.item,...[b.producers,b.consumers].map(gs=>gs.map(g=>'g'+g).join('、')),
