@@ -532,23 +532,13 @@ for (const [key, blocks0] of blocksByRun) {
   const inText = step.inputs.map((i) => `${zh(i.item)}${fmtRate(i.rate * share)}`).join(',') || '无需物料';
   const routes = consumeGroups.get(step.item) ?? 0;
   const outText = `${(step.outputs ?? []).map((o) => `${zh(o.item)}${fmtRate(o.rate * share)}`).join(',')}${routes >= 2 ? ',' + routes + 'x' : ''}`;
-  signSpecs.push({ x, y: cy, z: zOut, inText, outText });
-}
-// 同层同 y 的牌位按 x 排序：相邻 x 差 < 牌宽(1600cm) 的交替抬高 800cm，避免牌面横向搭接。
-const lanes = new Map();
-for (const s of signSpecs) {
-  const k = `${Math.round(s.y / 100)}-${Math.round(s.z / 1000)}`;
-  if (!lanes.has(k)) lanes.set(k, []);
-  lanes.get(k).push(s);
-}
-for (const arr of lanes.values()) {
-  arr.sort((a, b) => a.x - b.x);
-  let lift = 0, prevX = -Infinity;
-  for (const s of arr) {
-    if (s.x - prevX < 1600) lift = lift ? 0 : SIGN_STEP_Z; // 与上块搭接 → 换到另一高度
-    else lift = 0;
-    s.z += lift; prevX = s.x;
+  // 两块牌一起避让，保留原组中心和上下顺序。
+  const nearby=signSpecs.filter(s=>Math.abs(s.y-cy)<1 && Math.abs(s.x-x)<2*SIGN_HALF_W);
+  let z=zOut;
+  for (const s of nearby.sort((a,b)=>a.z-b.z)) {
+    if (Math.abs(s.z-z)<2*SIGN_STEP_Z) z=s.z+2*SIGN_STEP_Z;
   }
+  signSpecs.push({ x, y: cy, z, inText, outText });
 }
 const signs = [];
 for (const s of signSpecs) {
