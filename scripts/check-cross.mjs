@@ -94,11 +94,12 @@ for (const l of intent) {
   if (l.edge) continue;
   checked++;
   if (l.fromGroup === l.toGroup) { selfLoop++; continue; }
-  const ek = `${l.item}|g${l.fromGroup}→g${l.toGroup}`;
+  const ek = `${l.item}|g${l.fromGroup}:${l.fromBus}→g${l.toGroup}:${l.toBus}`;
   if (edgeSeen.has(ek)) dupEdge++;
   edgeSeen.add(ek);
   const f = flow.get(l.item);
-  const ok = f && f.producers.some((p) => p.group === l.fromGroup) && f.consumers.some((c) => c.group === l.toGroup);
+  const match=(group,bus)=>(bus==='out'?f.producers:f.consumers).some(e=>e.group===group);
+  const ok = f && match(l.fromGroup,edge?l.fromBus:'out') && match(l.toGroup,edge?l.toBus:'in');
   if (!ok) { wrongItem++; if (wrongItem <= 8) console.log(`  物料流不符: ${l.item} g${l.fromGroup}→g${l.toGroup}`); }
 }
 console.log(`  核对跨组意图 ${checked} 条`);

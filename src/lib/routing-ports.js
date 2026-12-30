@@ -128,7 +128,7 @@ export function crossRequests(flow, entries, objects, game, allLayers, ports=wir
 export function crossPlan(model,layout,objects,game,all,edge) {
   const {entries}=layout;
   const {ports}=wiredPorts(entries,objects,game);
-  const requests=crossRequests(model.flow,entries,objects,game,all,ports);
+  const requests=edge?[]:crossRequests(model.flow,entries,objects,game,all,ports);
   const report=flowReport(model,game,all), space=routeSpace(layout,game,objects);
   if (edge) {
     const byName=new Map(objects.map(o=>[o.instanceName,o]));
@@ -153,18 +153,87 @@ export function crossPlan(model,layout,objects,game,all,edge) {
   return {requests,report,space};
 }
 
+// 固体总线只有一个正向口。先接入合流器的备用入口，分配后再从分流器空口送出余量。
+function beltBranches(sources,sinks,connect) {
+  const feeds=[...sources], needs=[...sinks];
+  while (feeds.length && needs.length) {
+    feeds.sort((a,b)=>b.left-a.left);
+    const merge=feeds.find(b=>b.bus==='out' && !b.merged && feeds.some(a=>a!==b && b.left+a.left<=1200.0001));
+    if (merge) {
+      const feed=feeds.find(a=>a.merged && merge.left+a.left<=1200.0001) ?? feeds.find(a=>a!==merge && merge.left+a.left<=1200.0001);
+      feeds.splice(feeds.indexOf(feed),1);
+      connect(feed,merge,feed.left);
+      merge.merged=true;
+      merge.left+=feed.left;
+      continue;
+    }
+    const a=feeds.shift();
+    let index=needs.findIndex(b=>Math.abs(b.left-a.left)<0.0001);
+    if (index<0) index=needs.findIndex(b=>b.left<=a.left+0.0001);
+    if (index<0 && feeds.length) throw new Error(`${a.item} 无法在单带 1200/min 内合流`);
+    const [b]=needs.splice(Math.max(0,index),1);
+    connect(a,b,a.left);
+    b.left=a.left-b.left;
+    if (b.left>0.0001 && needs.length) feeds.push(b);
+  }
+}
+
+function pipeBranches(sources,sinks,raw,connect) {
+  const distance=(a,b)=>Math.min(...a.ports.flatMap(p=>b.ports.map(q=>Math.hypot(p.pos.x-q.pos.x,p.pos.y-q.pos.y))));
+  for (const a of sources) {
+    let from=a;
+    while (a.left>0.0001) {
+      const choices=sinks.filter(b=>b.left>0.0001 && b!==from && !b.groups.some(g=>from.groups.includes(g)));
+      if (raw) choices.sort((b,c)=>Number(b.ports.length<2)-Number(c.ports.length<2) ||
+        Number(b.left<b.rate)-Number(c.left<c.rate) ||
+        Number(b.left<a.left)-Number(c.left<a.left) || distance(a,b)-distance(a,c) ||
+        Math.abs(b.left-a.left)-Math.abs(c.left-a.left));
+      const b=choices[0];
+      if (!b) break;
+      const rate=Math.min(a.left,b.left);
+      const relay=a.left>rate+0.0001 && b.ports.length>=2 && (from!==a ||
+        sinks.filter(c=>c.left>0.0001).length>2 || sinks.some(c=>c.left>0 && c.groups.some(g=>a.groups.includes(g))));
+      connect(from,b,relay?a.left:rate);
+      a.left-=rate;
+      b.left-=rate;
+      if (relay) from=b;
+    }
+  }
+}
+
 function edgeRequests(materials,ports,{entries,layers},objects,space) {
-  const pending=[];
+  const pending=[], branches=[];
   const bare=new Set(entries.filter(e=>e.slug==='nuclear-power-plant').map(e=>e.group));
-  for (const [item,{raw,fluid,consumers,producers}] of Object.entries(materials)) {
+  for (const [item,material] of Object.entries(materials)) {
+    const {raw,fluid,consumers,producers}=material;
+    const buses=(list,bus)=>list.filter(b=>fluid || !bare.has(b.groups[0])).map(b=>({
+      ...b,item,bus,left:b.rate,ports:ports.filter(p=>b.groups.includes(p.entry.group) && p.bus===bus && p.material===item && p.fluid===fluid),
+    }));
+    const sources=buses(producers,'out'), sinks=buses(consumers,'in');
+    const select=(b,dir)=>b.ports.filter(p=>fluid || p.dir===dir).sort((a,b)=>
+      Math.abs(b.facing.x)-Math.abs(a.facing.x) || (dir==='out'?b.pos.x-a.pos.x:a.pos.x-b.pos.x));
+    const connect=(a,b,rate)=>{
+      if (!(rate>0 && rate<=(fluid?600:1200)+0.0001)) throw new Error(`${item} 支路超运力：${rate}/min`);
+      const from=select(a,'out'), to=select(b,'in');
+      if (!from.length || !to.length) throw new Error(`${item} g${a.groups[0]}→g${b.groups[0]} 缺少匹配的自由端口`);
+      const pump=fluid && !GASES.has(item);
+      branches.push({item,fluid,from,to,pump,rate});
+      (material.branches??=[]).push({fromGroup:a.groups[0],toGroup:b.groups[0],fromBus:a.bus,toBus:b.bus,pump,rate});
+    };
+    delete material.request;
+    if (sources.length && sinks.length) {
+      delete material.skip;
+      if (fluid) pipeBranches(sources,sinks,raw,connect);
+      else beltBranches(sources,sinks,connect);
+    }
     if (consumers.length && !raw) continue;
     const edge=consumers.length?'in':'out';
-    for (const {groups,layer,rate} of edge==='in'?consumers:producers) {
-      if (!fluid && bare.has(groups[0])) continue;
+    for (const b of edge==='in'?sinks:sources) {
+      const {groups,layer,left:rate}=b;
+      if (rate<=0.0001 && b.rate>rate) continue;
       const cap=fluid?600:1200;
       if (!(rate>0 && rate<=cap+0.0001)) throw new Error(`${item} g${groups[0]} 首列流量 ${rate} 不符合运力 ${cap}/min`);
-      const inner=ports.filter(p=>groups.includes(p.entry.group) && p.bus===edge && p.material===item &&
-        p.fluid===fluid && (fluid || p.dir===edge)).sort((a,b)=>a.pos.x-b.pos.x);
+      const inner=select(b,edge).sort((a,b)=>a.pos.x-b.pos.x);
       if (!inner.length) throw new Error(`${item} g${groups[0]} 首列缺少匹配的自由端口`);
       pending.push({item,fluid,edge,rate,layer,inner});
     }
@@ -191,7 +260,9 @@ function edgeRequests(materials,ports,{entries,layers},objects,space) {
     return {item,fluid,edge,rate,pump,from:edge==='in'?open:inner,to:edge==='in'?inner:open};
   });
   // 砖位按行分配，接线按列从左到右，避免远列长管先封住近列竖轴。
-  return requests.sort((a,b)=>a.from[0].pos.x-b.from[0].pos.x || a.to[0].pos.x-b.to[0].pos.x);
+  branches.sort((a,b)=>a.from[0].pos.y-b.from[0].pos.y || a.from[0].pos.x-b.from[0].pos.x);
+  return [...branches,...requests.sort((a,b)=>a.from[0].pos.x-b.from[0].pos.x || a.to[0].pos.x-b.to[0].pos.x)]
+    .sort((a,b)=>Number(b.fluid)-Number(a.fluid));
 }
 
 // 每块单独追踪，避免跨块串联后把不同机器的自由口误当成同一端。

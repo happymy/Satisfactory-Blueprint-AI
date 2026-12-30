@@ -82,7 +82,10 @@ export function supplyReport(machines,balances,byItem) {
   const check=(label,item,difference)=>{
     if (difference < -SUPPLY_TOLERANCE) problems.add(`${label}：${item} 缺 ${+(-difference).toFixed(4)}/min`);
   };
-  for (const b of balances) check('主干供给不足',b.item,b.difference);
+  for (const b of balances) {
+    check('主干供给不足',b.item,b.difference);
+    if (b.external) demand.set(b.item,(demand.get(b.item)??0)-b.edgeDemand+Math.max(0,b.consumption-b.production));
+  }
   const factory=[...totals.values()];
   for (const b of factory) {
     b.difference=b.production-b.consumption;
@@ -140,15 +143,25 @@ export function auditMachines(objects,layout,model,game,links,feeds) {
     }
     if (counted.has(id)) continue;
     const net=new Set([id]), producers=new Set(), consumers=new Set();
-    let production=0, consumption=0;
+    let production=0, consumption=0, edgeDemand=0;
+    const inlets=new Set();
     for (const name of net) {
       counted.add(name);
       const q=terminals.get(name);
       if (q.dir==='out') {production+=q.rate; producers.add(owners.get(name).group);}
-      else {consumption+=q.rate; consumers.add(owners.get(name).group);}
-      for (const target of q.targets) if (terminals.has(target)) net.add(target);
+      else {
+        consumption+=q.rate;
+        consumers.add(owners.get(name).group);
+        if (q.status==='edge') edgeDemand+=q.rate;
+      }
+      for (const target of q.targets) {
+        if (terminals.has(target)) net.add(target);
+        else if (open.get(target)?.edge==='in') inlets.add(target);
+      }
     }
-    balances.push({item:p.item,producers:[...producers],consumers:[...consumers],production,consumption,difference:production-consumption});
+    const external=[...inlets].reduce((n,id)=>n+open.get(id).rate,0);
+    balances.push({item:p.item,producers:[...producers],consumers:[...consumers],production,consumption,
+      external,edgeDemand,difference:production+external-consumption});
   }
   const summary={machines:machines.length,required:terminals.size,spare:0,manual:0,disconnected:0,isolated:0,partial:0,edge:0,connected:0};
   for (const m of machines) for (const p of m.ports) summary[p.status]++;

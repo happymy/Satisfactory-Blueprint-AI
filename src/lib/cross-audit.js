@@ -227,6 +227,8 @@ export function auditRoutes(requests, intents, objects, added) {
       r.from.some(matches('from')) && r.to.some(matches('to')));
     const pick = side => want?.[side].find(matches(side));
     const from = pick('from'), to = pick('to');
+    if (want && !want.edge && want.rate!==undefined && (intent.rate!==want.rate ||
+        intent.fromBus!==from.bus || intent.toBus!==to.bus)) throw new Error(`${intent.item}：分支流量或总线方向不符`);
     if (!from || !to || intent.fluid!==want.fluid || intent.fromGroup===intent.toGroup ||
         usedPorts.has(intent.fromPort) || usedPorts.has(intent.toPort) ||
         (intent.fromLayer!=null && intent.fromLayer!==from.entry.layer) ||

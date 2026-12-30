@@ -43,6 +43,7 @@ if (process.argv[1]?.endsWith('gen-cross.mjs')) runGenerator('cross', ({input,ou
     added.push(...[...entities,...result.passthroughs].flatMap(e=>e.objects));
     if (r.fluid) (r.edge==='in'?inletPumps:pumps).push(...result.pumps);
     const extra={};
+    if (edge && !r.edge) Object.assign(extra,{rate:r.rate,fromBus:r.from.bus,toBus:r.to.bus});
     if (r.edge) {
       const input=r.edge==='in', port=input?r.from:r.to;
       const sign=addSign(smallSign,{...edgeSign(r,port.pos),serial:serial()});

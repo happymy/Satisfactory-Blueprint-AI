@@ -100,7 +100,7 @@ for(;;) {
 const csv=(suffix,rows)=>fs.writeFileSync(base+suffix+'.csv','\uFEFF'+rows.map(row=>row.map(v=>`"${String(v??'').replaceAll('"','""')}"`).join(',')).join('\r\n')+'\r\n');
 const gaps=[['层','机器','X(m)','Y(m)','Z(m)','端口','方向','物料','每分钟','单位','故障','同网空口（仅定位）']];
 const all=[['层','机器','X(m)','Y(m)','Z(m)','输入需求/分','输出产量/分','结论','原因','核电手接']];
-const net=[['物料','生产组','消费组','理论供给/分','理论需求/分','供减需/分','单位','设定供需']];
+const net=[['物料','生产组','消费组','厂内生产/分','首列补给/分','理论需求/分','供减需/分','单位','设定供需']];
 for(const m of machines) {
   const pos=[m.layer,label(m),...['x','y','z'].map(k=>+(m.pos[k]/100).toFixed(3))];
   const list=ps=>ps.map(p=>`${zh[p.item]??p.item} ${+p.rate.toFixed(4)}`).join('；');
@@ -108,13 +108,16 @@ for(const m of machines) {
   all.push([...pos,...['in','out'].map(dir=>list(required.filter(p=>p.dir===dir))),required.some(issue)?'直接受影响':blocked.has(m)?'连锁风险':'未发现断路（未验产能）',blocked.get(m),list(required.filter(p=>p.status==='manual'))]);
   for(const p of required.filter(issue)) gaps.push([...pos,p.name,p.dir==='in'?'输入':'输出',zh[p.item]??p.item,+p.rate.toFixed(4),p.fluid?'m³':'件',desc(p),openings.get(p)]);
 }
+const pending=new Set(links.filter(l=>!l.edge));
 for(const b of balances) {
-  const l=links.find(l=>!l.edge&&l.item===b.item);
-  assert.ok(l && b.producers.includes(l.fromGroup) && b.consumers.includes(l.toGroup));
+  const groups=bus=>bus==='out'?b.producers:b.consumers;
+  const branches=[...pending].filter(l=>l.item===b.item && groups(l.fromBus??'out').includes(l.fromGroup) && groups(l.toBus??'in').includes(l.toGroup));
+  assert.ok(branches.length,`主干没有匹配的实物分支：${b.item}`);
+  for(const l of branches) pending.delete(l);
   net.push([zh[b.item]??b.item,...[b.producers,b.consumers].map(gs=>gs.map(g=>'g'+g).join('、')),
-    ...[b.production,b.consumption,b.difference].map(v=>+v.toFixed(4)),l.fluid?'m³':'件',Math.abs(b.difference)<=SUPPLY_TOLERANCE?'差值≤0.01':b.difference<0?'不足':'有余量']);
+    ...[b.production,b.external??0,b.consumption,b.difference].map(v=>+v.toFixed(4)),branches[0].fluid?'m³':'件',Math.abs(b.difference)<=SUPPLY_TOLERANCE?'差值≤0.01':b.difference<0?'不足':'有余量']);
 }
-assert.equal(net.length-1,links.filter(l=>!l.edge).length);
+assert.equal(pending.size,0,'存在逐机供需未覆盖的实物支路');
 assert.equal(gaps.length-1,summary.isolated+summary.disconnected);
 csv('-缺口',gaps); csv('-逐机排查',all); csv('-主干供需',net);
 console.log(JSON.stringify({base,ports:actual.length,machines:machines.length,gaps:gaps.length-1,direct,indirect:blocked.size-direct,networks:net.length-1,short:net.filter(r=>r.at(-1)==='不足').length}));

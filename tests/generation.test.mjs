@@ -294,7 +294,7 @@ function removeRun(dir,name) {
   }
 }
 
-function generateSameLayer(t,rows) {
+function generateSameLayer(t,rows,header='Item,Items,Recipe,Machine') {
   fs.mkdirSync('tmp',{recursive:true});
   const dir=fs.mkdtempSync('tmp/same-layer-'), name=dir.slice(4), file=`${dir}/plan.csv`;
   t.after(()=>removeRun(dir,name));
@@ -304,7 +304,7 @@ function generateSameLayer(t,rows) {
     assert.equal(r.status,0,r.stdout+r.stderr);
     return r.stdout;
   };
-  fs.writeFileSync(file,`export\nItem,Items,Recipe,Machine\n${rows.join('\n')}`);
+  fs.writeFileSync(file,`export\n${header}\n${rows.join('\n')}`);
   run('group',file,'--dump');
   run('wire',`${base}.sbp`);
   run('cross',`${base}-wired.sbp`,'--csv',file);
@@ -335,6 +335,103 @@ function generateSameLayer(t,rows) {
 }
 
 const ironLine=['iron-ingot,30,iron-ingot,smelter','iron-rod,30,iron-rod,constructor-id','iron-ore,30,iron-ore,miner-mk3'];
+test('首列重油同时供燃料和石油焦，两台精炼厂的进液口都能追到上游',t=>{
+  const {run,base,file,dir,inspect,lines}=generateSameLayer(t,[
+    'heavy-oil-residue,80,heavy-oil-residue,refinery','fuel,40,fuel-residual,refinery',
+    'petroleum-coke,60,petroleum-coke,refinery','crude-oil,60,crude-oil,oil-extractor',
+  ]);
+  const oil='heavy-oil-residue';
+  assert.equal(lines.filter(l=>l.item===oil).length,1);
+  run('cross',`${base}-wired.sbp`,'--csv',file,'--edge-ports','--dir',dir);
+  const {machines,supply}=inspect(true);
+  assert.deepEqual(supply.problems,[]);
+  const out=`${base}-edge-cross`;
+  const branches=JSON.parse(fs.readFileSync(`${out}-flow.json`)).materials[oil].branches;
+  assert.equal(branches.filter(b=>b.pump).length,2);
+  const bytes=ext=>new Uint8Array(fs.readFileSync(`${out}.${ext}`)).buffer;
+  const {objects}=Parser.ParseBlueprintFiles('test',bytes('sbp'),bytes('sbpcfg'),{throwErrors:true});
+  for (const link of JSON.parse(fs.readFileSync(`${out}-links.json`)).filter(l=>l.item===oil)) {
+    const top=link.points.find(p=>p.z>link.points[0].z);
+    const pump=objects.find(o=>o.typePath.endsWith('.Build_PipelinePumpMk2_C') &&
+      Math.hypot(o.transform.translation.x-top.x,o.transform.translation.y-top.y,o.transform.translation.z-link.points[0].z-400)<0.1);
+    assert.ok(pump,`重油支路 g${link.toGroup} 首泵`);
+    assert.equal(objects.find(o=>o.instanceName===`${pump.instanceName}.PowerInput`).properties.mWires.values.length,1);
+  }
+  const upstream=machines.find(m=>m.item===oil).instance;
+  for (const [item,rate] of [['fuel',60],['petroleum-coke',20]]) {
+    const input=machines.find(m=>m.item===item).ports.find(p=>p.dir==='in' && p.item===oil);
+    assert.equal(input.rate,rate);
+    assert.ok(input.targets.some(id=>id.startsWith(upstream+'.')),item);
+  }
+});
+
+test('无输入转化站仍有有效大牌，激发光子物质只引出成品',t=>{
+  const {run,base,file,dir}=generateSameLayer(t,['excited-photonic-matter,150,excited-photonic-matter,converter']);
+  run('cross',`${base}-wired.sbp`,'--csv',file,'--edge-ports','--dir',dir);
+  const links=JSON.parse(fs.readFileSync(`${base}-edge-cross-links.json`));
+  assert.deepEqual(links.map(l=>[l.item,l.edge,l.rate]),[['excited-photonic-matter','out',150]]);
+});
+
+test('首列双配方铁锭分别供料，合流再分给棒和板，逐机复审按网计量',t=>{
+  const {run,base,file,dir,name,inspect}=generateSameLayer(t,[
+    'iron-ingot,95,iron-ingot,smelter,iron-ingot:6/19',',,iron-ingot-pure,refinery,iron-ingot:13/19',
+    'iron-rod,35,iron-rod,constructor-id','iron-plate,40,iron-plate,constructor-id',
+    'iron-ore,65,iron-ore,miner-mk3','water,20,water,water-extractor',
+  ],'Item,Items,Recipe,Machine,Outputs');
+  run('cross',`${base}-wired.sbp`,'--csv',file,'--edge-ports','--dir',dir);
+  const {balances,summary,supply}=inspect(true);
+  assert.equal(summary.affected,0);
+  assert.deepEqual(supply.problems,[]);
+  assert.equal(balances.length,1);
+  assert.equal(balances[0].production,95);
+  assert.ok(Math.abs(balances[0].difference)<0.001);
+  const r=spawnSync(process.execPath,['scripts/check-machine-supply.mjs',`${dir}/${name}-edge-cross.sbp`,`${base}-edge-cross.sbp`],{encoding:'utf8'});
+  assert.equal(r.status,0,r.stdout+r.stderr);
+});
+
+test('超单带的多对多产耗能再次合流，各段均不超带宽',t=>{
+  const {run,base,file,dir,name,inspect}=generateSameLayer(t,[
+    'iron-ingot,2475,iron-ingot,smelter','iron-ore,2475,iron-ore,miner-mk3',
+    'iron-rod,750,iron-rod,constructor-id','iron-plate,1150,iron-plate,constructor-id',
+  ]);
+  run('cross',`${base}-wired.sbp`,'--csv',file,'--edge-ports','--dir',dir);
+  const {supply,summary}=inspect(true);
+  assert.deepEqual(supply.problems,[]);
+  assert.equal(summary.affected,0);
+  const links=JSON.parse(fs.readFileSync(`${base}-edge-cross-links.json`));
+  assert.ok(links.every(l=>l.rate>0 && l.rate<=1200));
+  const r=spawnSync(process.execPath,['scripts/check-machine-supply.mjs',`${dir}/${name}-edge-cross.sbp`,`${base}-edge-cross.sbp`],{encoding:'utf8'});
+  assert.equal(r.status,0,r.stdout+r.stderr);
+});
+
+test('三条铜锭带按整机对齐消费组，避免两路余量争用唯一的合流口',t=>{
+  const {run,base,file,dir,inspect}=generateSameLayer(t,[
+    'copper-ingot,2700,copper-ingot,smelter','copper-ore,2700,copper-ore,miner-mk3',
+    'copper-powder,300,copper-powder,constructor-id','copper-sheet,450,copper-sheet,constructor-id',
+  ]);
+  run('cross',`${base}-wired.sbp`,'--csv',file,'--edge-ports','--dir',dir);
+  const {supply,summary}=inspect(true);
+  assert.deepEqual(supply.problems,[]);
+  assert.equal(summary.affected,0);
+  const links=JSON.parse(fs.readFileSync(`${base}-edge-cross-links.json`));
+  assert.deepEqual(links.filter(l=>l.item==='copper-ingot').map(l=>l.rate).sort((a,b)=>a-b),[750,900,1050]);
+});
+
+test('首列按实际接回的副产水扣减外供量，少报原水仍拒绝复制',t=>{
+  const {run,base,file,dir,name,inspect}=generateSameLayer(t,[
+    'alumina-solution,120,alumina-solution,refinery','aluminum-scrap,180,aluminum-scrap,refinery',
+    'bauxite,120,bauxite,miner-mk3','coal,60,coal,miner-mk3','water,180,water,water-extractor,water:2/3',
+  ],'Item,Items,Recipe,Machine,Outputs');
+  run('cross',`${base}-wired.sbp`,'--csv',file,'--edge-ports','--dir',dir);
+  const {supply}=inspect(true);
+  assert.deepEqual(supply.raw.find(b=>b.item==='water'),{item:'water',declared:120,demand:120,difference:0});
+  const links=JSON.parse(fs.readFileSync(`${base}-edge-cross-links.json`));
+  assert.equal(links.find(l=>l.edge && l.item==='water').rate,120);
+  fs.writeFileSync(file,fs.readFileSync(file,'utf8').replace('water:2/3','water:1/2'));
+  const r=spawnSync(process.execPath,['scripts/gen-cross.mjs',`${base}-wired.sbp`,'--name',name,'--csv',file,'--edge-ports','--dir',dir],{encoding:'utf8'});
+  assert.equal(r.status,9,r.stdout+r.stderr);
+  assert.match(r.stderr,/首列原料不足.*water.*30/);
+});
 for (const [reason,rows,issue] of [
   ['单台油焦机缺重油',['petroleum-coke,120,petroleum-coke,refinery'],/缺来源.*heavy-oil-residue/],
   ['已接主干不足',['iron-ingot,15,iron-ingot,smelter',...ironLine.slice(1)],/主干供给不足.*iron-ingot.*15/],
