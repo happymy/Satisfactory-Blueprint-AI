@@ -4,7 +4,7 @@
 
 > [!WARNING]
 > **跨组和跨层仍属实验，请勿用于正式存档。** 目前只确认静态审计和目视初检。穿孔吸附、通电生产、持续输送、泵扬程、副产液体优先消耗和存档重载仍待实测。
-> 跨层优先用地基穿孔，无可用孔位时绕楼板外围。默认与 `--all-layers` 只接首产首消。`--edge-ports` 连接多组产耗分支，将外供和末端引到首列，新增液管在起点上方 4 m 装 Mk.2 泵，按最多 45 m 高差接力，气体免泵。外部供料须送到首泵，核电燃料与废料仍需手接。
+> 跨层优先用地基穿孔，无可用孔位时绕楼板外围。默认与 `--all-layers` 只接首产首消。`--edge-ports` 连通多组产耗、核电燃料和废料，将外供和末端引到首列。新增液管在起点上方 4 m 装 Mk.2 泵，按最多 45 m 高差接力，气体免泵。外部供料须送到首泵。旧图要从布局开始重建。
 
 [生成指南](doc/生成指南.md) · [当前规则](doc/布局布线规则-重写.md) · [排查经验](doc/踩坑与排查经验.md) · [验收记录](doc/项目完善路线图.md) · [待办](doc/项目完善TODO.md)
 
@@ -51,7 +51,9 @@ node scripts/gen-wire.mjs tmp/gen/group-nuke.sbp --name group-nuke
 
 布局自动执行 `auditPower`、`check-blueprint`、`check-layout` 和 `audit-redo`；组内执行 `check-wire`；跨组执行 `check-blueprint` 和 `check-cross`。失败返回非零，停止复制。`tmp/` 可能保留失败样本或上一次同名产物，不能只凭文件存在判断成功。
 
-用 `check-cross.mjs --machines` 导出[逐机清单](doc/生成指南.md#逐机检查与总进线杆)，按端口查物料来源、去向和供电。首产首消只接每种物料的第一对生产和消费总线。**`gen-cross --edge-ports --dir` 复制前强制检查供料**：缺支路或供给不足时返回 9，保留本地报告和旧副本。仅在本地生成首列图时会告警，可用[严格复审](doc/生成指南.md#首列接线版)查看缺料明细。
+用 `check-cross.mjs --machines` 导出[逐机清单](doc/生成指南.md#逐机检查与总进线杆)，按端口查物料来源、去向和供电。**`gen-cross --edge-ports --dir` 复制前强制检查供料**：在用口缺来源或去向、供给不足、回水混入外供或消纳不足、空库存启动受阻、制棒上游依赖本级核废料时返回 9，保留本地报告和旧副本。仅在本地生成首列图时会告警，可用[严格复审](doc/生成指南.md#首列接线版)查看明细。
+
+首列版按配方依赖选择回水去向。CSV 声明外供水时，给使用回水的每个耗水配方保留独立外供机；无法安全消纳的副产水引到首列，需持续接走。核电燃料的理论分流量与单站需求相差超过 0.01 根/分时拒绝复制。两套 `edge-share` 的启动检查点和固体分流告警见[生成指南](doc/生成指南.md#首列接线版)。
 
 每个通过静态审计的成品在 `tmp/gen/` 旁附 `*-meta.json`，记录版本、参数、对象数、审计和文件 SHA-256。跨组的 `*-flow.json` 解释各物料的产耗、加泵请求和跳过原因，`*-links.json` 列出选中的实际端口。详见[生成记录与退出码](doc/生成指南.md#生成记录与退出码)。
 
@@ -104,4 +106,4 @@ node scripts/gen-cross.mjs tmp/gen/group-nuke-wired.sbp --name group-nuke --csv 
 node scripts/gen-cross.mjs tmp/gen/group-nuke-wired.sbp --name group-nuke --csv $csv --edge-ports
 ```
 
-默认生成 `group-nuke-cross.sbp`；`--all-layers` 另存 `group-nuke-all-cross.sbp`；`--edge-ports` 另存 `group-nuke-edge-cross.sbp`（核电样本厂内 81 条，首列 33 进 1 出）。三种模式各有一套报告。复核时保留同目录的 `.sbpcfg` 和 `*-cross-links.json`，详见[生成指南](doc/生成指南.md#首列接线版)。
+默认生成 `group-nuke-cross.sbp`；`--all-layers` 另存 `group-nuke-all-cross.sbp`；`--edge-ports` 另存 `group-nuke-edge-cross.sbp`。三种模式各有一套报告。复核时保留同目录的 `.sbpcfg` 和 `*-cross-links.json`，详见[生成指南](doc/生成指南.md#首列接线版)。
