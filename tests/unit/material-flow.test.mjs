@@ -79,13 +79,13 @@ test('空 Item 的补充配方与普通副产行分开记录，保留主行 Outp
   assert.equal(csv.skipped.length,0);
 });
 
-test('首列需求按用口加总，未接副产水不能抵扣原料，手接与备用不报缺口', () => {
+test('未接副产水不能抵扣原料，旧核电手接不能豁免，备用口不计', () => {
   const ports=[{item:'water',dir:'in',rate:120,status:'edge'},{item:'water',dir:'in',rate:60,status:'edge'},
     {item:'water',dir:'out',rate:80,status:'isolated'},{item:'uranium-fuel-rod',dir:'in',rate:1,status:'manual'},
     {status:'spare'}];
   const result=supplyReport([{group:1,ports}],[],new Map([['water',{raw:true,rate:110}]]));
   assert.deepEqual(result.raw,[{item:'water',declared:110,demand:180,difference:-70}]);
-  assert.equal(result.problems.length,2);
+  assert.match(result.problems.join(), /缺来源.*uranium-fuel-rod/);
   assert.match(result.problems.join(), /缺去向.*water/);
   assert.match(result.problems.join(), /首列原料不足.*water.*70/);
 });

@@ -73,9 +73,9 @@ export function supplyReport(machines,balances,byItem) {
     if (!item) continue;
     if (!totals.has(item)) totals.set(item,{item,production:0,consumption:0});
     totals.get(item)[dir==='in'?'consumption':'production']+=rate;
-    if (status==='isolated' || status==='disconnected')
+    if (status==='isolated' || status==='disconnected' || status==='manual')
       problems.add(`${dir==='in'?'缺来源':'缺去向'}：${item}`);
-    if (dir!=='in' || status==='manual') continue;
+    if (dir!=='in') continue;
     if (status==='edge') demand.set(item,(demand.get(item)??0)+rate);
     else if (!byItem.get(item)?.raw) internal.add(item);
   }
@@ -93,7 +93,7 @@ export function supplyReport(machines,balances,byItem) {
   }
   const raw=[];
   for (const [item,rate] of demand) {
-    const declared=byItem.get(item).rate, difference=declared-rate;
+    const declared=byItem.get(item)?.rate??null, difference=declared===null?null:declared-rate;
     raw.push({item,declared,demand:rate,difference});
     check('首列原料不足',item,difference);
   }
@@ -121,12 +121,7 @@ export function auditMachines(objects,layout,model,game,links,feeds) {
   const missing=new Map(), balances=[], counted=new Set();
   for (const [id,p] of terminals) {
     p.targets=p.peer?trace(id,p,byName,terminals,open):[];
-    const other=p.dir==='in'?'producers':'consumers';
-    const nuclear=owners.get(id).slug==='nuclear-power-plant';
-    const peers=model.flow.get(p.item)[other];
-    const manual=!p.fluid && (nuclear || (peers.length && peers.every(e=>e.slug==='nuclear-power-plant')));
     if (p.targets.length) p.status=p.targets.some(t=>open.has(t))?'edge':'connected';
-    else if (manual) p.status='manual';
     else {
       p.status=p.peer?'isolated':'disconnected';
       const key=`${p.item}:${p.dir}`;

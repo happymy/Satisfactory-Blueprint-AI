@@ -6,7 +6,9 @@ import { runGenerator } from './blueprint-output.mjs';
 import { Parser } from '@etothepii/satisfactory-file-parser';
 import { parseFactoriolabCsv } from '../src/lib/csv.js';
 import { buildSpec } from '../src/lib/spec.js';
-import { assemble, write, verify, buildMachine } from '../src/lib/blueprint.js';
+import { assemble, write, verify, buildMachine, cloneSample } from '../src/lib/blueprint.js';
+import { addBelts } from '../src/lib/belt.js';
+import { nuclearBranch } from '../src/lib/routing-ports.js';
 import { addFloor, TILE } from '../src/lib/foundation.js';
 import { addPower, linkFloors, auditPower } from '../src/lib/power.js';
 import { paintPipe } from '../src/lib/pipe.js';
@@ -33,11 +35,6 @@ const rotXY = (x, y, yaw) => {
   const h = (yaw * Math.PI) / 180;
   return { x: x * Math.cos(h) - y * Math.sin(h), y: x * Math.sin(h) + y * Math.cos(h) };
 };
-const NUCLEAR_FUELS = [
-  '/Game/FactoryGame/Resource/Parts/NuclearFuelRod/Desc_NuclearFuelRod.Desc_NuclearFuelRod_C',
-  '/Game/FactoryGame/Resource/Parts/NuclearFuelRods/Desc_PlutoniumFuelRods.Desc_PlutoniumFuelRods_C',
-  '/Game/FactoryGame/Resource/Parts/PlutoniumFuel/Desc_FicsoniumFuelRod.Desc_FicsoniumFuelRod_C',
-];
 
 // 机器 slug → 模板文件（按块内台数从多到少；制造器/精炼厂用新入库的模板）
 const TEMPLATES = {
@@ -392,6 +389,20 @@ if (topGroups.length) {
 // 5. 落位 + 搬模板
 let serialNo = 600000;
 const serial = () => serialNo++;
+function nuclearBelts(machine,recipe,yaw) {
+  const actor=machine.objects[0], result=[];
+  for (const side of ['in','out']) {
+    if (!Object.keys(recipe[side]).some(item=>!FLUIDS.has(item))) continue;
+    const {name,path,port,position,points}=nuclearBranch(actor,side);
+    const fitting=cloneSample(schema.buildings[path],{position,yaw,serial:serial()});
+    const ends=[{entity:machine,port:name},{entity:fitting,port}];
+    if (side==='in') ends.reverse();
+    const {belts,problems}=addBelts(schema,game,{serial,links:[{from:ends[0],to:ends[1],points,flow:1200}]});
+    if (problems.length || belts.length!==1) throw new Error(`核电 ${name} 短带异常：${problems.join('；')}`);
+    result.push(...fitting.objects,...belts[0].objects);
+  }
+  return result;
+}
 // 底层按产消计划编号，折返时主产端与消费端同行；坐标、行号均由实际装箱决定。
 const placed = [...bottom];
 let pruned = 0;
@@ -424,7 +435,7 @@ for (const layer of layers) {
           // 补偿净空盒负偏移：让机器 AABB minX 落在 pos.x（地基内），不探出左边界。
           const mx = pos.x + g.originX + i * (g.machineW + 100);
           const m = buildMachine(schema, game, { slug: g.step.machine, recipe: NO_RECIPE.has(g.step.machine) ? null : g.step.recipe, clock: g.clocks[i], position: { x: mx, y: pos.y, z: zTop }, yaw: g.yaw, serial: serial() });
-          objs.push(...m.objects);
+          objs.push(...m.objects,...nuclearBelts(m,game.recipes[g.step.recipe],g.yaw));
           ents.push({ objects: m.objects, slug: g.step.machine });
           shardsN.push(m.shards);
         }

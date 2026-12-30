@@ -233,6 +233,16 @@
   }
  },
  "/Game/FactoryGame/Buildable/Factory/GeneratorNuclear/Build_GeneratorNuclear.Build_GeneratorNuclear_C": {
+  "Input0": {
+   "x": -200,
+   "y": 1987.8125,
+   "z": 100
+  },
+  "Output0": {
+   "x": 200,
+   "y": 1987.8125,
+   "z": 100
+  },
   "FGPipeConnectionFactory": {
    "x": 0,
    "y": 2064.9,

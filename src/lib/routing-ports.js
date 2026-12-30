@@ -1,8 +1,9 @@
-import { collectPorts, fittingPorts, pipeNets } from './ports.js';
+import { collectPorts, fittingPorts, pipeNets, MERGER_PATH, SPLITTER_PATH } from './ports.js';
 import { beltNets } from './prune-empty-nets.js';
+import { splinePath } from './belt.js';
 import { FLUIDS, GASES } from './layout-redo.js';
 import { primaryLinks } from './material-flow.js';
-import { nwSeKey, routeSpace, worldNodes } from './layer-assign.js';
+import { nwSeKey, routeSpace, worldNodes, worldPoint } from './layer-assign.js';
 import { isRedTile, TILE } from './foundation.js';
 
 export const portId = p => `${p.host.instanceName}.${p.name}`;
@@ -125,6 +126,53 @@ export function crossRequests(flow, entries, objects, game, allLayers, ports=wir
       from:select(l.from,'out',l),to:select(l.to,'in',l)}));
 }
 
+// 机口间距只有 4 m，向两侧错开，让每个接头都能直通两根升降机，中间留冷却水竖井。
+export function nuclearBranch(machine,bus) {
+  const input=bus==='in', name=input?'Input0':'Output0', port=input?'Output3':'Input3';
+  const path=input?SPLITTER_PATH:MERGER_PATH;
+  const origin=fittingPorts(machine.typePath).find(p=>p.name===name).offset;
+  const side={...origin,x:Math.sign(origin.x)*900,y:3100};
+  const world=p=>worldPoint(machine.transform,p);
+  const points=[origin,{...origin,y:2500},{...side,y:2500},{...side,y:side.y-100}].map(world);
+  return {name,port,path,position:world(side),points:input?points.reverse():points};
+}
+
+function nuclearPorts(entry,byName,recipe,building) {
+  const objects=entry.objects.map(n=>byName.get(n));
+  const free=collectPorts({...entry,objects},{branches:true});
+  const result=[];
+  for (const p of free.fluidIn) if (p.host.typePath===building && fittingPorts(building).some(c=>c.name===p.name))
+    result.push({...p,entry,bus:'in',fluid:true,material:Object.keys(recipe.in).filter(k=>FLUIDS.has(k))[p.index]});
+  const peer=c=>byName.get(c?.properties?.mConnectedComponent?.value?.pathName);
+  for (const m of objects.filter(o=>o.typePath===building)) {
+    for (const bus of ['in','out']) {
+      const material=Object.keys(recipe[bus]).find(k=>!FLUIDS.has(k));
+      if (!material) continue;
+      const {name,path,port,position,points}=nuclearBranch(m,bus);
+      const input=bus==='in', end=peer(byName.get(`${m.instanceName}.${name}`));
+      const belt=byName.get(end?.parentEntityName);
+      const joint=peer(byName.get(`${belt?.instanceName}.ConveyorAny${input?0:1}`));
+      const fitting=byName.get(joint?.parentEntityName);
+      const valid=(host,slot)=>{
+        const id=`${host.instanceName}.${slot}`, c=byName.get(id);
+        return objects.includes(c) && c?.parentEntityName===host.instanceName && c.typePath==='/Script/FactoryGame.FGFactoryConnectionComponent' &&
+          host.components.some(r=>r.pathName===id && r.levelName==='Persistent_Level') && peer(peer(c))===c;
+      };
+      if (!objects.includes(belt) || !/Build_ConveyorBeltMk6_C$/.test(belt.typePath) || !objects.includes(fitting) || fitting.typePath!==path ||
+          joint.instanceName!==`${fitting.instanceName}.${port}` || !valid(m,name) || !valid(fitting,port) ||
+          !valid(belt,'ConveyorAny0') || !valid(belt,'ConveyorAny1')) throw new Error(`核电 ${name} 缺少有效短带或端口，请重建布局`);
+      const nodes=worldNodes(belt), expected=splinePath(points);
+      const jointPoint=worldPoint(fitting.transform,fittingPorts(path).find(p=>p.name===port).offset);
+      const differs=(a,b)=>['x','y','z'].some(k=>!(Math.abs(a[k]-b[k])<0.01));
+      if (differs(fitting.transform.translation,position) || differs(jointPoint,points.at(input?0:-1)) ||
+          nodes.length!==expected.length || nodes.some((n,i)=>['p','arrive','leave'].some(k=>differs(n[k],expected[i][k]))))
+        throw new Error(`核电 ${name} 短带位置或朝向错误`);
+      for(const p of [...free.solidIn,...free.solidOut]) if(p.host===fitting) result.push({...p,entry,bus,fluid:false,material});
+    }
+  }
+  return result;
+}
+
 export function crossPlan(model,layout,objects,game,all,edge) {
   const {entries}=layout;
   const {ports}=wiredPorts(entries,objects,game);
@@ -134,12 +182,7 @@ export function crossPlan(model,layout,objects,game,all,edge) {
     const byName=new Map(objects.map(o=>[o.instanceName,o]));
     for (const entry of entries.filter(e=>e.slug==='nuclear-power-plant')) {
       const recipe=game.recipes[model.byGroup.get(entry.group).recipe];
-      const inputs=Object.keys(recipe.in).filter(k=>FLUIDS.has(k));
-      const free=collectPorts({...entry,objects:entry.objects.map(n=>byName.get(n))});
-      for (const p of free.fluidIn) {
-        if (p.host.typePath!==game.machines[entry.slug].buildPath || !fittingPorts(p.host.typePath).some(c=>c.name===p.name)) continue;
-        ports.push({...p,entry,bus:'in',fluid:true,material:inputs[p.index]});
-      }
+      ports.push(...nuclearPorts(entry,byName,recipe,game.machines[entry.slug].buildPath));
     }
     const registered=ports.filter(p=>{
       const name=portId(p), component=byName.get(name);
@@ -206,8 +249,8 @@ function edgeRequests(materials,ports,{entries,layers},objects,space) {
   const bare=new Set(entries.filter(e=>e.slug==='nuclear-power-plant').map(e=>e.group));
   for (const [item,material] of Object.entries(materials)) {
     const {raw,fluid,consumers,producers}=material;
-    const buses=(list,bus)=>list.filter(b=>fluid || !bare.has(b.groups[0])).map(b=>({
-      ...b,item,bus,left:b.rate,ports:ports.filter(p=>b.groups.includes(p.entry.group) && p.bus===bus && p.material===item && p.fluid===fluid),
+    const buses=(list,bus)=>list.map(b=>({
+      ...b,product:b.item,item,bus,left:b.rate,ports:ports.filter(p=>b.groups.includes(p.entry.group) && p.bus===bus && p.material===item && p.fluid===fluid),
     }));
     const sources=buses(producers,'out'), sinks=buses(consumers,'in');
     const select=(b,dir)=>b.ports.filter(p=>fluid || p.dir===dir).sort((a,b)=>
@@ -226,7 +269,9 @@ function edgeRequests(materials,ports,{entries,layers},objects,space) {
       if (fluid) pipeBranches(sources,sinks,raw,connect);
       else beltBranches(sources,sinks,connect);
     }
-    if (consumers.length && !raw) continue;
+    const fuel=!fluid && !sources.length && sinks.length && sinks.every(b=>bare.has(b.groups[0]));
+    if (consumers.length && !raw && !fuel) continue;
+    delete material.skip;
     const edge=consumers.length?'in':'out';
     for (const b of edge==='in'?sinks:sources) {
       const {groups,layer,left:rate}=b;

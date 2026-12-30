@@ -670,7 +670,23 @@ test('首列接线保留无下游的副产水出口，即使 CSV 也声明了原
   assert.deepEqual(links.filter(l=>l.item==='water').map(l=>[l.edge,l.rate]),[['out',120]]);
 });
 
-test('首列接线按裸机实际水口接入冷却水，核燃料和无下游废料留给玩家',t=>{
+test('多台核电串联供棒、合并废料，每台均能沿实物带追到厂内两端',t=>{
+  const {base,file,run,inspect}=generateSameLayer(t,[
+    'uranium-fuel-rod,1,uranium-fuel-rod,manufacturer','uranium-waste,50,uranium-waste,nuclear-power-plant',
+    'plutonium-pellet,60,plutonium-pellet,particle-accelerator','water,1200,water,water-extractor',
+  ]);
+  run('cross',`${base}-wired.sbp`,'--csv',file,'--edge-ports');
+  const {machines}=inspect(true);
+  const plants=machines.filter(m=>m.slug==='nuclear-power-plant');
+  assert.equal(plants.length,2);
+  for (const m of plants) for (const [slot,item] of [['Input0','uranium-fuel-rod'],['Output0','plutonium-pellet']]) {
+    const p=m.ports.find(p=>p.name===slot);
+    assert.equal(p.status,'connected');
+    assert.ok(p.targets.some(id=>id.startsWith(machines.find(machine=>machine.item===item).instance+'.')));
+  }
+});
+
+test('首列核电逐台接冷却水，无厂内燃料和下游时明确引出燃料入口、废料出口',async t=>{
   const {base,name,file,run,dir,inspect}=generateSameLayer(t,[
     'uranium-waste,62.5,uranium-waste,nuclear-power-plant',
     'water,1500,water,water-extractor',
@@ -678,26 +694,40 @@ test('首列接线按裸机实际水口接入冷却水，核燃料和无下游�
   run('cross',`${base}-wired.sbp`,'--csv',file,'--edge-ports','--dir',dir);
   assert.deepEqual(pair(`${dir}/${name}-edge-cross`),pair(`${base}-edge-cross`));
   const links=JSON.parse(fs.readFileSync(`${base}-edge-cross-links.json`));
-  assert.deepEqual(links.map(l=>l.rate).sort(),[300,600,600]);
-  assert.ok(links.every(l=>l.edge==='in' && l.item==='water' && l.toPort.endsWith('.FGPipeConnectionFactory')));
+  const water=links.filter(l=>l.item==='water');
+  assert.deepEqual(water.map(l=>l.rate).sort(),[300,600,600]);
+  assert.ok(water.every(l=>l.edge==='in' && l.toPort.endsWith('.FGPipeConnectionFactory')));
+  assert.deepEqual(links.filter(l=>l.item==='uranium-fuel-rod' && l.edge==='in').map(l=>l.rate).sort(),[0.25,0.5,0.5]);
+  assert.deepEqual(links.filter(l=>l.item==='uranium-waste' && l.edge==='out').map(l=>l.rate).sort(),[12.5,25,25]);
   const {machines,summary}=inspect(true);
-  assert.equal(summary.manual,6);
+  assert.equal(summary.manual,0);
   assert.equal(summary.disconnected,0);
-  for (const {ports} of machines) {
-    assert.deepEqual(ports.filter(p=>p.status==='manual').map(p=>p.item).sort(),['uranium-fuel-rod','uranium-waste']);
-    assert.equal(ports.find(p=>p.item==='water').status,'edge');
+  for (const {ports,group} of machines) {
+    for(const p of ports.filter(p=>p.item)) {
+      assert.equal(p.status,'edge');
+      const link=links.find(l=>l.item===p.item && (p.dir==='in'?l.toGroup:l.fromGroup)===group);
+      assert.deepEqual(p.targets,[link.openPort]);
+    }
   }
   assert.deepEqual(machines.map(m=>m.ports.find(p=>p.item==='water').rate).sort(),[300,600,600]);
   const load=ext=>new Uint8Array(fs.readFileSync(`${base}-edge-cross.${ext}`)).buffer;
   const {objects}=Parser.ParseBlueprintFiles('test',load('sbp'),load('sbpcfg'),{throwErrors:true});
-  for (const l of links) {
+  for (const l of water) {
     const net=pipeNets(objects).find(n=>n.comps.some(c=>c.instanceName===l.openPort));
     assert.ok(net.comps.some(c=>c.instanceName===l.toPort));
     assert.ok(net.comps.some(c=>c.parentEntityName.includes('Build_PipelinePumpMk2')));
   }
   const read=ext=>new Uint8Array(fs.readFileSync(`${base}-wired.${ext}`)).buffer;
   const wired=Parser.ParseBlueprintFiles('test',read('sbp'),read('sbpcfg'),{throwErrors:true});
-  const port=wired.objects.find(o=>o.instanceName===links[0].toPort);
+  const {auditMachines}=await import('../src/lib/machine-audit.js');
+  const {buildMaterialFlow}=await import('../src/lib/material-flow.js');
+  const game=JSON.parse(fs.readFileSync('src/data/game.json')),layout=JSON.parse(fs.readFileSync(`tmp/${name}-layout.json`));
+  const model=buildMaterialFlow(fs.readFileSync(file,'utf8'),game,layout.entries,wired.objects);
+  for (const name of ['Input0','Output0']) delete objects.find(o=>o.instanceName===machines[0].instance+'.'+name).properties.mConnectedComponent;
+  const broken=auditMachines(objects,layout,model,game,links);
+  assert.match(broken.supply.problems.join(),/缺来源.*uranium-fuel-rod/);
+  assert.match(broken.supply.problems.join(),/缺去向.*uranium-waste/);
+  const port=wired.objects.find(o=>o.instanceName===water[0].toPort);
   const host=wired.objects.find(o=>o.instanceName===port.parentEntityName);
   const reject=()=>{
     const {sbp,cfg}=write(wired);
