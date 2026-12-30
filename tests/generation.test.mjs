@@ -144,12 +144,12 @@ test('test-p 并排保留原管并复现实测上弯，跨层水管只换两个�
     const water=load('water'),runs=pipes(water);
     assert.deepEqual(runs.map(n=>n.length),[4,2,4]);
     const [lower,straight,upper]=runs;
-    assert.deepEqual(coords(lower),[[400,750,375],[400,1101.582,375],[400,1200,474.987],[400,1200,1362.5]]);
-    assert.deepEqual(coords(straight),[[400,1200,1362.5],[400,1200,2325]]);
+    assert.deepEqual(coords(lower),[[400,750,375],[400,1101.582,375],[400,1200,474.987],[400,1200,775]]);
+    assert.deepEqual(coords(straight),[[400,1200,775],[400,1200,2325]]);
     assert.deepEqual(coords(upper),[[400,1200,2375],[400,1200,2675.013],[400,1298.418,2775],[400,1620,2775]]);
     for (const nodes of [hand,lower,upper]) close(splineMinRadius(nodes),96.029);
     const pump=water.find(o=>o.transform && /Build_PipelinePump/.test(o.typePath));
-    assert.deepEqual(pump.transform.translation,{x:400,y:1200,z:1362.5});
+    assert.deepEqual(pump.transform.translation,{x:400,y:1200,z:775});
     assert.equal(water.find(o=>o.instanceName===`${pump.instanceName}.PowerInput`).properties.mWires.values.length,1);
     const hole=water.find(o=>o.typePath.endsWith('.Build_FoundationPassthrough_Pipe_C'));
     assert.deepEqual(hole.transform.translation,{x:400,y:1200,z:2350});
@@ -428,8 +428,8 @@ test('首列接线独立生成：同一原料分组、末端产品和副产物�
   const {objects}=load(out), byName=new Map(objects.map(o=>[o.instanceName,o]));
   const original=new Set(load(wired).objects.map(o=>o.instanceName));
   const pumps=objects.filter(o=>o.transform && /Build_PipelinePump/.test(o.typePath) && !original.has(o.instanceName));
-  assert.equal(pumps.length,2);
-  for (const inlet of links.filter(l=>l.item==='water')) {
+  assert.equal(pumps.length,4);
+  for (const inlet of links.filter(l=>l.fluid)) {
     const net=pipeNets(objects).find(n=>n.comps.some(c=>c.instanceName===inlet.openPort));
     const matches=pumps.filter(o=>net.comps.some(c=>c.parentEntityName===o.instanceName));
     assert.equal(matches.length,1);
@@ -522,7 +522,7 @@ test('首列接线独立生成：同一原料分组、末端产品和副产物�
   assert.match(log,/同层 0，跨层 0/);
 });
 
-test('首列同一台搅拌器的水入口有泵，氮气入口和硝酸出口不加泵',async t=>{
+test('首列同一台搅拌器的水入口和硝酸出口有泵，氮气入口无泵',async t=>{
   const {base,file,run,wired,name,inspect}=generateSameLayer(t,[
     'nitric-acid,30,nitric-acid,blender',
     'water,30,water,water-extractor',
@@ -539,7 +539,7 @@ test('首列同一台搅拌器的水入口有泵，氮气入口和硝酸出口�
     counts[item]=net.comps.filter(c=>!original.has(c.instanceName) && c.parentEntityName.includes('PipelinePump') &&
       c.instanceName.endsWith('.Connection0')).length;
   }
-  assert.deepEqual(counts,{water:1,'nitrogen-gas':0,'nitric-acid':0});
+  assert.deepEqual(counts,{water:1,'nitrogen-gas':0,'nitric-acid':1});
   const {machines:[machine]}=inspect(true);
   assert.equal(machine.ports.filter(p=>p.status==='spare').length,2);
   for (const link of links) assert.deepEqual(machine.ports.find(p=>p.item===link.item).targets,[link.openPort]);
@@ -547,7 +547,8 @@ test('首列同一台搅拌器的水入口有泵，氮气入口和硝酸出口�
   const {buildMaterialFlow}=await import('../src/lib/material-flow.js');
   const game=JSON.parse(fs.readFileSync('src/data/game.json')),layout=JSON.parse(fs.readFileSync(`tmp/${name}-layout.json`));
   const model=buildMaterialFlow(fs.readFileSync(file,'utf8'),game,layout.entries,wired);
-  const ends=objects.filter(o=>!original.has(o.instanceName) && /PipelinePump.*\.Connection[01]$/.test(o.instanceName));
+  const water=nets.find(n=>n.comps.some(c=>c.instanceName===links.find(l=>l.item==='water').openPort));
+  const ends=water.comps.filter(o=>!original.has(o.instanceName) && /PipelinePump.*\.Connection[01]$/.test(o.instanceName));
   assert.equal(ends.length,2);
   const [a,b]=ends.map(o=>o.properties.mConnectedComponent.value);
   const [c,d]=[a,b].map(r=>objects.find(o=>o.instanceName===r.pathName).properties.mConnectedComponent.value);

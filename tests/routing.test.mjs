@@ -540,7 +540,7 @@ test('双层、三层和超高井按实际砖面登记，反向时穿孔与中�
   }
 });
 
-test('多层水管在穿孔上下各退 25 cm，泵只装在副产上升段，错误孔位或接缝必须失败', () => {
+test('多层水管穿孔各退 25 cm，接力泵避开孔位，错误孔位或接缝必须失败', () => {
   const layout={layers:[0,2400,4800].map(base=>({base,h:2400})),machines:[]};
   const floors=layout.layers.map(({base})=>({typePath:'Build_Foundation_8x1_01_C',transform:{translation:p(1600,800,base-50)}}));
   for (const up of [true,false]) {
@@ -555,14 +555,14 @@ test('多层水管在穿孔上下各退 25 cm，泵只装在副产上升段，�
     const {pipes,pumps,passthroughs,problems}=addPipes(schema,{serial:()=>++id,links:[link]});
     assert.deepEqual(problems,[]);
     assert.equal(passthroughs.length,2);
-    assert.equal(pumps.length,Number(up));
+    assert.deepEqual(pumps.map(e=>e.objects[0].transform.translation.z),up?[500,4350]:[]);
     const intent={item:'water',fluid:true,fromGroup:from.entry.group,toGroup:to.entry.group,fromPort:from.host.instanceName+'.p',toPort:to.host.instanceName+'.p',points:route.points,passthroughs:route.passthroughs};
     const audit=()=>cross.auditRoutes([req],[intent],[...a.host.objects,...b.host.objects],[...pipes,...pumps,...passthroughs].flatMap(e=>e.objects));
     assert.equal(cross.auditSpace(audit().routes,routing.routeSpace(layout,{},floors)),1);
-    const middle=pipes.find(e=>e.objects[0].properties.mSnappedPassthroughs.values.every(s=>s.pathName)).objects[0];
-    const ends=routing.worldNodes(middle).map(n=>n.p.z);
-    assert.deepEqual(ends,up?[2375,4725]:[4725,2375]);
-    middle.properties.mSplineData.values[0].properties.Location.value.z=0;
+    const middle=pipes.map(e=>e.objects[0]).filter(o=>routing.worldNodes(o).every(n=>n.p.z>=2375 && n.p.z<=4725));
+    const ends=middle.flatMap(o=>routing.worldNodes(o).map(n=>n.p.z));
+    assert.deepEqual(ends,up?[2375,4350,4350,4725]:[4725,2375]);
+    middle[0].properties.mSplineData.values[0].properties.Location.value.z=0;
     assert.throws(audit,/穿孔|接缝/);
   }
 });
@@ -920,16 +920,17 @@ test('组内旧请求误带加泵标记时，气体管仍保持直通', () => {
   assert.equal(pipes.length,1);
 });
 
-test('首列原液在首根上升管低处起泵，按高差接力并避开上弯', () => {
+for (const edge of ['in','out',undefined]) test(`${edge??'厂内'} 液管在首根上升管低处起泵，按高差接力并避开上弯`, () => {
   let id=0;
   for (const [rise,heights] of [[800,[400]],[4900,[400]],[5000,[400,4600]],
     [5800,[400,4900]],[10000,[400,4900,9400]]]) {
     const z=9800, top=z+rise;
     const points=[p(0,0,z),p(200,0,z),p(200,300,z),p(200,300,top),p(12800,300,top),p(12800,300,z),p(13400,300,z)];
-    const link={item:'crude-oil',edge:'in',pump:true,points};
+    const link={item:'crude-oil',edge,pump:true,points};
     const {pumps,pipes,problems}=addPipes(schema,{serial:()=>++id,links:[link]});
     assert.deepEqual(problems,[]);
     assert.deepEqual(pumps.map(e=>e.objects[0].transform.translation),heights.map(h=>p(200,300,z+h)));
+    assert.ok(pumps.every(e=>e.objects[0].typePath.endsWith('.Build_PipelinePumpMk2_C')));
     assert.deepEqual(ports.connectionIssues([...pipes,...pumps].flatMap(e=>e.objects)),[]);
     for (const pipe of pipes) checkPipeData(pipe);
   }
@@ -941,6 +942,16 @@ test('首列泵预留整段泵体和两端弯头，空间不够时跳到下一�
   const [{points}]=routing.planRoutes([req],{layers:[{base:0,h:1700}],machines:[]},{},[]);
   assert.equal(points[2].z,1300);
   assert.throws(()=>routing.planRoutes([req],{layers:[{base:0,h:1300}],machines:[]},{},[]),/航道/);
+});
+
+test('厂内首泵正向引线超出 60 m 时改走同总线有电的备用口',()=>{
+  const layout={layers:[{base:0,h:1700}],machines:[]};
+  const end=(x,dx)=>({entry:{layer:0,objects:[]},pos:p(x,0,200),facing:p(dx,0)});
+  const spare=end(4000,1);
+  const req={item:'water',fluid:true,pump:true,from:[end(6000,1),spare],to:[end(8000,-1)]};
+  const pole=cloneSample(schema.buildings[power.POLE_PATH],{position:p(0,0),serial:1});
+  const [route]=routing.planRoutes([req],layout,{},pole.objects);
+  assert.equal(route.from,spare);
 });
 
 test('首列泵可接同层远杆，超过 90 m、换层或冒充普通泵均拒绝', () => {
@@ -961,8 +972,8 @@ test('首列泵可接同层远杆，超过 90 m、换层或冒充普通泵均拒
   assert.throws(audit,/供电/);
 });
 
-test('副产泵两侧各需一段直管，最低航道只够两弯时改走更高一档', () => {
-  const layout={layers:[{base:0,h:1300}],machines:[]};
+test('副产泵两侧各需 4 m，低航道不足时改走更高一档', () => {
+  const layout={layers:[{base:0,h:1700}],machines:[]};
   const end=(x,dx)=>({entry:{layer:0,objects:[]},pos:p(x,0,200),facing:p(dx,0)});
   const req={item:'water',fluid:true,pump:true,from:[end(0,1)],to:[end(3000,-1)]};
   const [{points}]=routing.planRoutes([req],layout,{},[]);
@@ -970,7 +981,7 @@ test('副产泵两侧各需一段直管，最低航道只够两弯时改走更�
   const result=addPipes(schema,{serial:()=>++id,links:[{points,item:'water',pump:true}]});
   assert.deepEqual(result.problems,[]);
   assert.equal(result.pumps.length,1);
-  assert.equal(points[2].z,900);
+  assert.equal(points[2].z,1300);
 });
 
 test('上升直段插泵后保留两侧弯头，泵沿竖直轴朝上', () => {
@@ -1015,8 +1026,8 @@ test('两弯共享段需要两个圆角和 60 cm 直段，禁止缩弯或原地�
   let n=0;
   const pump=h=>addPipes(schema,{serial:()=>++n,links:[{item:'water',pump:true,
     points:[p(0,0),p(200,0),p(200,0,h),p(200,200,h)]}]});
-  assert.match(pump(319).problems[0],/泵/);
-  assert.equal(pump(320).pumps.length,1);
+  assert.match(pump(799).problems[0],/泵/);
+  assert.equal(pump(800).pumps.length,1);
   assert.throws(() => pipePath([p(0,0),p(800,0),p(0,0)]), /折返/);
 });
 

@@ -4,7 +4,7 @@ import { clash, fitsHole, intersects, portBypasses, portContact, portExit, segme
 import { splinePath } from './belt.js';
 import { v46SplineIssue } from './version-normalize.js';
 import { LIFT_RELAY, PASSTHROUGH_PATH, PIPE_HOLE_PATH, PIPE_HOLE_OFFSET, validLiftHeight, yawFacing } from './lift.js';
-import { FLUID_RGB, INLET_HEAD, INLET_PUMP_OFFSET, PIPE_MIN_R, PUMP_PATH, pipeBend, splineMinRadius } from './pipe.js';
+import { FLUID_RGB, PUMP_HEAD, PIPE_MIN_R, PUMP_PATH, pipeBend, pumpStations, splineMinRadius } from './pipe.js';
 import { edgeSign, smallSign } from './sign.js';
 
 const endpoint = (intent, side) => side === 'from' ? intent.fromPort : intent.toPort;
@@ -139,17 +139,14 @@ function checkGeometry({intent,from,to,want},actors,holes) {
   }
   if (!near(cursor,to.pos)) fail('样条端点错位');
   if (!aligned(direction,{x:-to.facing.x,y:-to.facing.y,z:0})) fail('目标口朝向不符');
-  if (want.edge==='in' && want.pump) {
-    const top=corners.find(p=>p.z>from.pos.z+0.1);
-    const first=from.pos.z+INLET_PUMP_OFFSET;
-    if (!top || top.z-first<INLET_PUMP_OFFSET-0.1 || corners.some(p=>p.z>top.z+0.1)) fail('首列泵上升段异常');
-    if (pumps.length!==Math.ceil((top.z-first-0.1)/INLET_HEAD)) fail('首列泵数量不符');
-    for (const [i,p] of pumps.entries()) {
-      const z=Math.min(first+i*INLET_HEAD,top.z-INLET_PUMP_OFFSET);
-      if (length(delta(p,{...top,z}))>0.1 || (pumps[i+1]??top).z-p.z>INLET_HEAD+0.1)
-        fail('首列泵位置或扬程不符');
-    }
-  } else if (pumps.length!==Number(!!want.pump)) fail('泵数量不符');
+  corners.push(cursor);
+  const stations=want.pump ? pumpStations(corners) : [];
+  if (pumps.length!==stations.length) fail('泵数量不符');
+  for (const [k,{i,z}] of stations.entries()) {
+    const p=pumps[k];
+    if (length(delta(p,{...corners[i],z}))>0.1 || (k && p.z-pumps[k-1].z>PUMP_HEAD+0.1) ||
+        corners.slice(i,stations[k+1]?.i).some(c=>c.z-p.z>PUMP_HEAD+0.1)) fail('泵位置或扬程不符');
+  }
   if (!fluid && from.entry.layer!==to.entry.layer) {
     const shaft=actors.filter(o=>/Build_ConveyorLift/.test(o.typePath)).slice(1,-1);
     for (let i=1;i<shaft.length;i++) {
@@ -165,7 +162,6 @@ function checkGeometry({intent,from,to,want},actors,holes) {
         fail(`跨层中继必须水平错轴 ${LIFT_RELAY} cm`);
     }
   }
-  corners.push(cursor);
   if (points.length!==corners.length || points.some((v,i)=>!near(v,corners[i]))) fail('实际路径与清单不符');
   return corners;
 }

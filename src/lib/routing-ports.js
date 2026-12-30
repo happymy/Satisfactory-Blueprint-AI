@@ -187,7 +187,7 @@ function edgeRequests(materials,ports,{entries,layers},objects,space) {
     // 虚拟对端朝厂内，实际带管的自由端朝外，生成时不写虚拟实体。
     const pos={x:tile.x-TILE/2+100,y:tile.y,z:layers[layer].base+(fluid?200:100)};
     const open=[{open:true,entry:{layer,item,group:null,objects:[]},pos,facing:{x:1,y:0,z:0}}];
-    const pump=edge==='in' && fluid && !GASES.has(item);
+    const pump=fluid && !GASES.has(item);
     return {item,fluid,edge,rate,pump,from:edge==='in'?open:inner,to:edge==='in'?inner:open};
   });
   // 砖位按行分配，接线按列从左到右，避免远列长管先封住近列竖轴。

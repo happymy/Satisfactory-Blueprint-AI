@@ -18,7 +18,7 @@ const MAX_POLE_CONNECTIONS = 10;
 const MAX_WIRE = 10000;
 const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 // 首列远离机器区，按 Build_PowerLine_C.mMaxLength 的 100 m 留 10 m 余量。
-const pumpRange = (name,inlets) => inlets?.has(name) ? 9000 : 6000;
+export const pumpRange = inlet => inlet ? 9000 : 6000;
 
 const ref = (pathName) => ({ levelName: 'Persistent_Level', pathName });
 const powerComp = (entity) =>
@@ -270,7 +270,7 @@ export function powerPumps(schema,pumps,objects,layers,serial,inlets,main) {
   function assign(pump,seen) {
     const a = pump.objects[0].transform.translation;
     const floor = layers.find(l=>a.z>=l.base && a.z<l.base+l.h);
-    const limit=pumpRange(pump.instanceName,inlets), options=[];
+    const limit=pumpRange(inlets?.has(pump.instanceName)), options=[];
     for (const pole of poles) {
       const b = pole.objects[0].transform.translation;
       if (b.z!==floor?.base || seen.has(pole)) continue;
@@ -338,7 +338,7 @@ export function auditPower(objects,layers,inlets,{mainPole:main,machines=[],pend
     const floor=layers.find(l=>a.z>=l.base && a.z<l.base+l.h);
     if (ports.length!==1 || (pump && ports[0].pathName!==`${name}.PowerInput`) || neighbors.length!==1 ||
         pole?.typePath!==POLE_PATH || neighbors[0]!==`${pole.instanceName}.PowerConnection` ||
-        !b || b.z!==floor?.base || (pump && distance(a,b)>pumpRange(name,inlets)+0.01))
+        !b || b.z!==floor?.base || (pump && distance(a,b)>pumpRange(inlets?.has(name))+0.01))
       throw new Error(`${pump?'泵':'机器'}供电异常：${name}`);
     feeds.set(name,pole.instanceName);
   };

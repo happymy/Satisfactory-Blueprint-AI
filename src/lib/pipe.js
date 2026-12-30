@@ -38,11 +38,10 @@ export function pipeBend(incoming) {
 }
 export const PIPE_LEAD = PIPE_RADIUS+60;
 export const PIPE_BRIDGE = PIPE_RADIUS+PIPE_LEAD;
-export const PUMP_RISE = 2*PIPE_LEAD;
-// Mk.2 标称 50 m；首列泵中心距弯角 4 m，容纳 1 m 弯头和 2.5 m 半泵体。
-export const INLET_PUMP_OFFSET = 400;
-export const INLET_HEAD = 4500;
-export const pumpRise = link => link.edge==='in' ? 2*INLET_PUMP_OFFSET : PUMP_RISE;
+// Mk.2 标称 50 m，预留 5 m；弯头和半泵体共需约 3.5 m。
+export const PUMP_OFFSET = 400;
+export const PUMP_HEAD = 4500;
+export const PUMP_RISE = 2*PUMP_OFFSET;
 const START = 'PipelineConnection0';
 const END = 'PipelineConnection1';
 
@@ -147,30 +146,50 @@ export function pipePath(points) {
   return splinePath(pts, { radius:PIPE_RADIUS, fixedRadius:true, bend:pipeBend });
 }
 
+export function pumpStations(points) {
+  const rises=[];
+  for (let i=1;i<points.length;i++) {
+    const a=points[i-1], b=points[i];
+    if (b.z>a.z+0.1 && Math.hypot(b.x-a.x,b.y-a.y)<0.1)
+      rises.push({i,low:a.z+PUMP_OFFSET,high:b.z-PUMP_OFFSET});
+  }
+  const first=rises[0];
+  if (!first || first.high<first.low-0.1) throw new Error('缺少可装泵的上升直段');
+  const stations=[{i:first.i,z:first.low}];
+  for (const rise of rises) {
+    while (rise.high+PUMP_OFFSET>stations.at(-1).z+PUMP_HEAD+0.1) {
+      const prev=stations.at(-1);
+      let next;
+      // 穿孔截断可用直段时，提前在孔下方接力。
+      for (const {i,low,high} of rises) {
+        if (i<prev.i || i>rise.i) continue;
+        const z=Math.min(prev.z+PUMP_HEAD,high);
+        if (z>=low && z>=prev.z+500 && (!next || z>next.z)) next={i,z};
+      }
+      if (!next) throw new Error('扬程超过 45 m，缺少可装接力泵的上升直段');
+      stations.push(next);
+    }
+  }
+  return stations;
+}
+
 export function addPipes(schema, { links, serial }) {
   const pipes = [], pumps = [], passthroughs = [], problems = [];
   for (const link of links) {
     const points = link.points;
     const holes=holePoints(link);
-    let pumpIndex=-1;
+    let stations=[];
     if (link.pump && !GASES.has(link.item)) {
-      pumpIndex = points.findIndex((b,i) => i && Number.isFinite(b.z-points[i-1].z) && b.z - points[i-1].z >= pumpRise(link) &&
-        Math.hypot(b.x-points[i-1].x,b.y-points[i-1].y) < 0.01);
-      if (pumpIndex < 0) { problems.push(`${link.item}: 缺少可装泵的上升直段`); continue; }
+      try { stations=pumpStations(points); }
+      catch (error) { problems.push(`${link.item}: ${error.message}`); continue; }
     }
     const runs=[[]], joins=[];
     for (const [i,p] of points.entries()) {
-      if (i===pumpIndex) {
-        const low=points[i-1].z, inlet=link.edge==='in';
-        const first=low+INLET_PUMP_OFFSET;
-        const count=inlet ? Math.ceil((p.z-first)/INLET_HEAD) : 1;
-        for (let k=0;k<count;k++) {
-          const z=inlet ? Math.min(first+k*INLET_HEAD,p.z-INLET_PUMP_OFFSET) : (low+p.z)/2;
-          const pump={...p,z};
-          runs.at(-1).push(pump);
-          joins.push({pump});
-          runs.push([pump]);
-        }
+      while (stations[0]?.i===i) {
+        const pump={...p,z:stations.shift().z};
+        runs.at(-1).push(pump);
+        joins.push({pump});
+        runs.push([pump]);
       }
       if (!holes.has(p)) { runs.at(-1).push(p); continue; }
       const dz=Math.sign(p.z-points[i-1].z)*PIPE_HOLE_OFFSET;
@@ -308,7 +327,7 @@ export function repairPipeSplines(objects, { factor = 1.5 } = {}) {
   return fixed;
 }
 
-// 首列原料液体与副产物回收共用 Mk.2 实物样本。
+// 新增液管共用 Mk.2 实物样本。
 // 泵的 Connection0=入口、Connection1=出口，竖直放在爬升段；染色与管一致。
 const PUMP_SAMPLE = JSON.parse(fs.readFileSync(new URL('../data/pump.json', import.meta.url), 'utf8'));
 export const PUMP_PATH = PUMP_SAMPLE.objects[0].typePath;

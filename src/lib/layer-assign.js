@@ -2,7 +2,8 @@
 // 每条跨组线先算水平走向（L 形折线），两条线水平交叉 → 冲突 → 分到不同高度层；
 // 不交叉的线共享同一层，层间隔 4 米。这样避免同层内交叉/重叠侵入。
 
-import { PIPE_RADIUS, PIPE_LEAD, PIPE_BRIDGE, pumpRise, pipePath } from './pipe.js';
+import { PIPE_RADIUS, PIPE_LEAD, PIPE_BRIDGE, PUMP_OFFSET, PUMP_RISE, pipePath } from './pipe.js';
+import { pumpRange } from './power.js';
 import { fittingPorts, rotQ } from './ports.js';
 import { sampleSpline, splinePath } from './belt.js';
 import { TILE } from './foundation.js';
@@ -351,7 +352,8 @@ export function planRoutes(requests, layout, game, objects, space=routeSpace(lay
   const occupied = [...space.occupied], used = new Set();
   function* leads(req,side,ports=req[side]) {
     let heightBlocked=false;
-    const minRise=req.pump && side==='from' ? pumpRise(req) : PIPE_BRIDGE;
+    const pumped=req.pump && side==='from';
+    const minRise=pumped ? PUMP_RISE : PIPE_BRIDGE;
     for (const p of ports) {
       if (used.has(p)) continue;
       const heights = space.lanes[p.entry.layer].filter(z=>req.fluid ? z-p.pos.z>=minRise :
@@ -365,6 +367,8 @@ export function planRoutes(requests, layout, game, objects, space=routeSpace(lay
       const start=[];
       function tryAxis(points,leads,curve) {
         const q=points.at(-1);
+        if (pumped && space.poles?.length && !space.poles.some(t=>t.z===layout.layers[p.entry.layer].base &&
+          Math.hypot(q.x-t.x,q.y-t.y,q.z+PUMP_OFFSET-t.z)<=pumpRange(req.edge==='in'))) return;
         const lanes = heights.filter(z => {
           const axis = segment(q,atZ(q,z));
           axis.fluid = req.fluid;
