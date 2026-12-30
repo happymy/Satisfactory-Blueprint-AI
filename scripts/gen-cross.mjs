@@ -14,7 +14,7 @@ import { assemble, write } from '../src/lib/blueprint.js';
 
 const json = f => JSON.parse(fs.readFileSync(f,'utf8'));
 
-if (process.argv[1]?.endsWith('gen-cross.mjs')) runGenerator('cross', ({input,out,layoutPath,csv,all,edge,stage,read}) => {
+if (process.argv[1]?.endsWith('gen-cross.mjs')) runGenerator('cross', ({input,out,layoutPath,csv,all,edge,requireSupply,stage,read}) => {
   stage('跨组布线');
   const ab = f => new Uint8Array(read(f)).buffer;
   const layout = JSON.parse(read(layoutPath).toString('utf8')), game = json('src/data/game.json'), schema = json('src/data/schema.json');
@@ -80,6 +80,7 @@ if (process.argv[1]?.endsWith('gen-cross.mjs')) runGenerator('cross', ({input,ou
   console.log(`对象 ${objects.length+added.length}`);
   return {blueprint,gameVersion:game.version,checks:[
     ['check-blueprint',`${out}.sbp`],
-    ['check-cross',`${out}.sbp`,input,layoutPath,csv,...(edge?['--edge-ports']:all?['--all-layers']:[])],
+    ['check-cross',`${out}.sbp`,input,layoutPath,csv,...(edge?['--edge-ports']:all?['--all-layers']:[]),
+      ...(requireSupply?['--require-supply']:[])],
   ]};
 });

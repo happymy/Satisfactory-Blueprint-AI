@@ -54,11 +54,16 @@ export function runGenerator(kind, generate) {
       throw new Error(`已有 ${layoutPath}，请加 --dump 同步更新布局映射，或改用新的 --name`);
     const files = group ? [input] : [...pair(input),layoutPath];
     if (kind === 'cross') files.push(csv);
+    const requireSupply = edge && !!values.dir;
     const extraOutputs = dump ? [layoutPath] : kind === 'cross' ? [`${out}-links.json`,`${out}-flow.json`] : [];
+    if (requireSupply) extraOutputs.push(`${out}-machines.json`,`${out}-machines.csv`);
     const targets = [...pair(`${out}.sbp`),...extraOutputs,`${out}-meta.json`];
     if (values.dir) targets.push(...pair(path.join(values.dir,path.basename(out)+'.sbp')));
     const resolved = file => fs.existsSync(file) ? fs.realpathSync(file) : path.resolve(file);
     const destinations = targets.map(resolved);
+    if (requireSupply && (path.relative(resolved(values.dir),resolved(path.dirname(out)))==='' ||
+        destinations.slice(-2).some((target,i)=>path.relative(target,destinations[i])==='')))
+      throw new Error('首列复制目录与本地排查文件重合，请指定其他 --dir');
     function protect(sources) {
       for (const source of sources) {
         const file = resolved(source);
@@ -81,11 +86,12 @@ export function runGenerator(kind, generate) {
       sources.set(file,fingerprint(file,bytes));
       return bytes;
     };
-    const result = generate({input,name,out,layoutPath,csv,all,edge,size,stage,dump,tplDir,read,protectTemplates:files=>protect(files.flatMap(pair))});
+    const result = generate({input,name,out,layoutPath,csv,all,edge,requireSupply,size,stage,dump,tplDir,read,protectTemplates:files=>protect(files.flatMap(pair))});
     const parameters = {name,copy:!!values.dir};
     if (group) Object.assign(parameters,{size:size/100,dump,tplDir:directoryName(tplDir)});
     if (kind === 'cross') parameters.allLayers = all;
     if (edge) parameters.edgePorts = true;
+    if (requireSupply) parameters.requireSupply = true;
     const inputs = files.map(f=>sources.get(f));
     const templates = (result.templates ?? []).flatMap(pair).map(f=>sources.get(f));
     publish(out,{...result,kind,parameters,inputs,templates,extraOutputs},values.dir,stage);

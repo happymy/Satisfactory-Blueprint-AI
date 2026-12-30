@@ -334,6 +334,71 @@ function generateSameLayer(t,rows) {
   return {materials,members,lines,wired:read('wired'),cross:read('cross'),base,name,file,dir,run,inspect};
 }
 
+const ironLine=['iron-ingot,30,iron-ingot,smelter','iron-rod,30,iron-rod,constructor-id','iron-ore,30,iron-ore,miner-mk3'];
+for (const [reason,rows,issue] of [
+  ['单台油焦机缺重油',['petroleum-coke,120,petroleum-coke,refinery'],/缺来源.*heavy-oil-residue/],
+  ['已接主干不足',['iron-ingot,15,iron-ingot,smelter',...ironLine.slice(1)],/主干供给不足.*iron-ingot.*15/],
+  ['首列原料不足',[...ironLine.slice(0,2),'iron-ore,20,iron-ore,miner-mk3'],/首列原料不足.*iron-ore.*10/],
+]) test(`首列复制拒绝${reason}，保留旧目标和本地清单`,t=>{
+  const {base,name,file,dir}=generateSameLayer(t,rows);
+  const dest=`${dir}/${name}-edge-cross`, out=`${base}-edge-cross`;
+  for(const ext of ['.sbp','.sbpcfg']) fs.writeFileSync(dest+ext,'previous'+ext);
+  const before=pair(dest);
+  const r=spawnSync(process.execPath,['scripts/gen-cross.mjs',`${base}-wired.sbp`,'--name',name,'--csv',file,'--edge-ports','--dir',dir],{encoding:'utf8'});
+  assert.equal(r.status,9,r.stdout+r.stderr);
+  assert.match(r.stderr,issue);
+  assert.deepEqual(pair(dest),before);
+  assert.equal(fs.existsSync(`${out}-meta.json`),false);
+  assert.ok(fs.readFileSync(`${out}-machines.csv`,'utf8').startsWith('\uFEFF图名,'));
+  const report=JSON.parse(fs.readFileSync(`${out}-machines.json`));
+  assert.match(report.supply.problems.join(),issue);
+  if(reason==='已接主干不足') {
+    assert.equal(report.summary.affected,0);
+    assert.match(r.stderr,/全厂供给不足.*iron-ingot.*15/);
+  }
+});
+
+test('首列复制完整产线并复审，成品、线路或逐机数据变化后拒绝沿用旧清单',t=>{
+  const {base,name,file,dir,run,inspect}=generateSameLayer(t,ironLine);
+  const out=`${base}-edge-cross`, dest=`${dir}/${name}-edge-cross`;
+  run('cross',`${base}-wired.sbp`,'--csv',file,'--edge-ports','--dir',dir);
+  assert.deepEqual(pair(dest),pair(out));
+  assert.deepEqual(inspect(true).supply.problems,[]);
+  const check=(source=dest)=>spawnSync(process.execPath,['scripts/check-machine-supply.mjs',`${source}.sbp`,`${out}.sbp`],{encoding:'utf8'});
+  const ok=check();
+  assert.equal(ok.status,0,ok.stdout+ok.stderr);
+  const old=fingerprint(`${out}-逐机排查.csv`);
+  for (const [ext,change] of [
+    ['-machines.json',data=>{data.machines[0].ports.find(p=>p.item).rate++;}],
+    ['-links.json',data=>{data.find(l=>l.edge).rate++;}],
+    ['.sbpcfg'],['.sbp'],
+  ]) {
+    const previous=fs.readFileSync(out+ext);
+    if (change) {
+      const data=JSON.parse(previous);
+      change(data);
+      fs.writeFileSync(out+ext,JSON.stringify(data));
+    } else fs.appendFileSync(out+ext,'x');
+    const bad=check(out);
+    assert.equal(bad.status,1,ext+bad.stdout+bad.stderr);
+    assert.match(bad.stderr,/逐机清单/);
+    assert.deepEqual(fingerprint(`${out}-逐机排查.csv`),old);
+    fs.writeFileSync(out+ext,previous);
+  }
+});
+
+test('首列复制不能把本地排查文件写到输入或目标上',t=>{
+  const {base,name,file,dir}=generateSameLayer(t,ironLine);
+  const csv=`${base}-edge-cross-machines.csv`;
+  fs.copyFileSync(file,csv);
+  const before=fingerprint(csv);
+  for (const [input,target] of [[csv,dir],[file,'tmp/gen']]) {
+    const r=spawnSync(process.execPath,['scripts/gen-cross.mjs',`${base}-wired.sbp`,'--name',name,'--csv',input,'--edge-ports','--dir',target],{encoding:'utf8'});
+    assert.equal(r.status,2,r.stdout+r.stderr);
+    assert.deepEqual(fingerprint(csv),before);
+  }
+});
+
 test('首列接线独立生成：同一原料分组、末端产品和副产物均有真实开放端和朝左小牌',t=>{
   const {base,name,file,dir,run,inspect}=generateSameLayer(t,[
     'alumina-solution,630,alumina-solution,refinery',
@@ -512,7 +577,8 @@ test('首列接线按裸机实际水口接入冷却水，核燃料和无下游�
     'uranium-waste,62.5,uranium-waste,nuclear-power-plant',
     'water,1500,water,water-extractor',
   ]);
-  run('cross',`${base}-wired.sbp`,'--csv',file,'--edge-ports');
+  run('cross',`${base}-wired.sbp`,'--csv',file,'--edge-ports','--dir',dir);
+  assert.deepEqual(pair(`${dir}/${name}-edge-cross`),pair(`${base}-edge-cross`));
   const links=JSON.parse(fs.readFileSync(`${base}-edge-cross-links.json`));
   assert.deepEqual(links.map(l=>l.rate).sort(),[300,600,600]);
   assert.ok(links.every(l=>l.edge==='in' && l.item==='water' && l.toPort.endsWith('.FGPipeConnectionFactory')));
