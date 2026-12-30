@@ -1,6 +1,6 @@
 import { connectionIssues, rotQ } from './ports.js';
 import { portId } from './routing-ports.js';
-import { clash, fitsHole, intersects, portBypasses, portContact, portExit, segment, transportSpans, worldNodes, worldPoint } from './layer-assign.js';
+import { clash, fitsHole, hitsPole, intersects, markJoints, portBypasses, portContact, portExit, segment, transportSpans, worldNodes, worldPoint } from './layer-assign.js';
 import { splinePath } from './belt.js';
 import { v46SplineIssue } from './version-normalize.js';
 import { LIFT_RELAY, PASSTHROUGH_PATH, PIPE_HOLE_PATH, PIPE_HOLE_OFFSET, validLiftHeight, yawFacing } from './lift.js';
@@ -297,6 +297,8 @@ export function auditSpace(routes,space) {
     const legs=points.slice(1).map((p,i)=>segment(points[i],p));
     const pieces=actors.flatMap(transportSpans);
     if (!pieces.length) fail('缺少物流几何');
+    if (!intent.fluid && from?.entry.group<0 && to?.entry.group<0 && points.length===2 && pieces.some(s=>hitsPole(s,space)))
+      fail('地面直带穿过电杆');
     // 孔把一根直通竖管分成多段；两端弯头和所有孔同轴时，没有水平主干占用航道。
     const changesHeight=s=>s.maxZ-s.minZ>0.1;
     const axes=legs.filter(changesHeight);
@@ -346,6 +348,7 @@ export function auditSpace(routes,space) {
       if (box) fail(`侵入${box.instance ? '机器 '+box.instance : '楼板'}：${s.actor}`);
       const old=space.occupied.find(b=>clash(s,b) && !ends.some(p=>portContact(p,b,space)));
       if (old) fail(`侵入已有物流：${s.actor} / ${old.actor}`);
+      markJoints(s,ends);
       const other=previous.find(b=>clash(s,b));
       if (other) fail(`与 ${other.item} 交叉或间距不足：${s.actor} / ${other.actor}`);
       s.item=intent.item;

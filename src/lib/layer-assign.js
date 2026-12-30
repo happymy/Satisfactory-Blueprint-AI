@@ -5,7 +5,7 @@
 import { PIPE_RADIUS, PIPE_LEAD, PIPE_BRIDGE, PUMP_OFFSET, PUMP_RISE, pipePath } from './pipe.js';
 import { pumpRange } from './power.js';
 import { fittingPorts, rotQ } from './ports.js';
-import { sampleSpline, splinePath } from './belt.js';
+import { sampleSpline, splinePath, splitVertical } from './belt.js';
 import { TILE } from './foundation.js';
 import { LIFT_RELAY, MAX_LIFT, PASSTHROUGH_PATH, PIPE_HOLE_PATH, PIPE_HOLE_OFFSET, validLiftHeight } from './lift.js';
 
@@ -224,9 +224,20 @@ export function portExit(p,b) {
 // 模板同类端口叠放间距 200 cm；管带异类净距按高度或竖井侧向留 250 cm。
 const vertical = s=>s.maxZ-s.minZ>0.1 && s.maxX-s.minX<0.1 && s.maxY-s.minY<0.1;
 const PIPE_BELT_GAP = 250;
+// 相邻嘴各距中心 1 m，只有同一独立接头向外的首段可以在嘴边靠近。
+export function markJoints(s,ports) {
+  for (const p of ports) if (p.entry.group<0 && !s.fluid && s.minZ===s.maxZ &&
+      (s.minX===s.maxX || s.minY===s.maxY) && intersects(s,segment(p.pos,p.pos),0.01)) (s.joints??=[]).push(p.host.instanceName);
+  return s;
+}
+export function hitsPole(span,space) {
+  return space.poles?.some(p=>p.z===span.minZ-100 && intersects(span,segment(p,p),200));
+}
 export function clash(a,b) {
   const gap=!!a.fluid!==!!b.fluid ? PIPE_BELT_GAP-0.1 : 199.9;
-  if (!intersects(a,b,vertical(a)||vertical(b) ? gap : 199.9,gap)) return false;
+  if (!intersects(a,b,gap)) return false;
+  if (gap>200 && !vertical(a) && !vertical(b) && !intersects(a,b,199.9,gap)) return false;
+  if (a.joints && b.joints && !intersects(a,b) && a.joints.some(id=>b.joints.includes(id))) return false;
   // 小段包围盒的最短距离是实际曲线距离的下界，避免斜管被方形余量误判。
   const dx=Math.max(0,a.minX-b.maxX,b.minX-a.maxX);
   const dy=Math.max(0,a.minY-b.maxY,b.minY-a.maxY);
@@ -299,7 +310,7 @@ function* horizontal(a,b,space,min) {
 }
 
 // 简单折线走不通时，按转弯次数扩展可见行列。两端保留实测坐标，中间转弯位取整米。
-function detour(a,b,blocked,boxes,fluid,min,space,avoid) {
+function detour(a,b,blocked,boxes,fluid,min,space,avoid,lanes=[a.z]) {
   const coords=k=>{
     const axis=k.toUpperCase();
     const lo=Math.floor(Math.min(a[k],b[k],space?.['min'+axis]??a[k])/100)-12;
@@ -308,10 +319,10 @@ function detour(a,b,blocked,boxes,fluid,min,space,avoid) {
     for (let i=lo;i<=hi;i++) if (Math.min(Math.abs(i*100-a[k]),Math.abs(i*100-b[k]))>1) values.push(i*100);
     return [...new Set(values)].sort((u,v)=>u-v);
   };
-  const xs=coords('x'),ys=coords('y'),w=xs.length, size=w*ys.length;
+  const xs=coords('x'),ys=coords('y'),w=xs.length, plane=w*ys.length, size=plane*lanes.length;
   const cell=p=>ys.indexOf(p.y)*w+xs.indexOf(p.x);
   const start=cell(a),end=cell(b), walls=new Uint8Array(size);
-  function mark(s,r,round=false) {
+  function mark(s,r,round=false,offset=0) {
     if (s.minX-r>xs.at(-1) || s.maxX+r<xs[0] || s.minY-r>ys.at(-1) || s.maxY+r<ys[0]) return;
     const x=xs.findIndex(v=>v>=s.minX-r),y=ys.findIndex(v=>v>=s.minY-r);
     let right=x;
@@ -324,18 +335,26 @@ function detour(a,b,blocked,boxes,fluid,min,space,avoid) {
         while (lo<hi && xs[lo]<s.minX-dx) lo++;
         while (lo<hi && xs[hi-1]>s.maxX+dx) hi--;
       }
-      walls.fill(1,j*w+lo,j*w+hi);
+      walls.fill(1,offset+j*w+lo,offset+j*w+hi);
     }
   }
-  for (const s of blocked) mark(s,(fluid!==!!s.fluid?PIPE_BELT_GAP:200)-0.1,true);
-  for (const box of boxes) mark(box,50);
-  for (const p of avoid) mark(segment(p,p),50);
-  if (walls[start] || walls[end]) return;
-  const prev=new Int32Array(size*2).fill(-1), queue=[start,start+size];
-  prev[start]=prev[start+size]=-2;
+  const multi=lanes.length>1,queue=[];
+  for (const [k,z] of lanes.entries()) {
+    const offset=k*plane;
+    for (const s of blocked) {
+      const gap=(fluid!==!!s.fluid?PIPE_BELT_GAP:200)-0.1;
+      if (!multi || (s.minZ-z<gap && z-s.maxZ<gap)) mark(s,gap,true,offset);
+    }
+    for (const box of boxes) if (!multi || (box.minZ-z<=50 && z-box.maxZ<=50)) mark(box,50,false,offset);
+    for (const p of avoid) if (!multi || p.z===z) mark(segment(p,p),50,false,offset);
+    if (!walls[offset+start] && (!multi || a.lanes.includes(z))) queue.push(offset+start,offset+start+size);
+  }
+  if (!queue.length || (!multi && walls[end])) return;
+  const prev=new Int32Array(size*2).fill(-1);
+  for (const id of queue) prev[id]=-2;
   for (let i=0;i<queue.length;i++) {
     const state=queue[i], id=state%size, alongX=state<size;
-    const line=alongX?xs:ys, origin=alongX?id%w:Math.floor(id/w);
+    const layer=Math.floor(id/plane),line=alongX?xs:ys, origin=alongX?id%w:Math.floor(id%plane/w);
     for (const sign of [-1,1]) {
       const flag=sign>0?2:4, bit=alongX?flag:flag<<2;
       for(let j=origin+sign;j>=0 && j<line.length;j+=sign) {
@@ -347,12 +366,24 @@ function detour(a,b,blocked,boxes,fluid,min,space,avoid) {
         const key=next+(alongX?size:0);
         if (prev[key]!==-1) continue;
         prev[key]=state;
-        if (next===end) {
+        if (next%plane===end && (!multi || b.lanes.includes(lanes[layer]))) {
           const path=[];
-          for(let n=key;n>=0;n=prev[n]) path.push({x:xs[(n%size)%w],y:ys[Math.floor((n%size)/w)],z:a.z});
+          for(let n=key;n>=0;n=prev[n]) path.push({x:xs[n%w],y:ys[Math.floor(n%plane/w)],z:lanes[Math.floor(n%size/plane)]});
           return path.reverse();
         }
         queue.push(key);
+        // 仅在走完一段水平带后换道，升降机两端都要有直带。
+        if (multi) for (let k=0;k<lanes.length;k++) {
+          const to=next%plane+k*plane;
+          if (walls[to]&1 || !validLiftHeight(lanes[k]-lanes[layer])) continue;
+          let blockedAxis=false;
+          for (let l=Math.min(k,layer)+1;l<Math.max(k,layer);l++) if (walls[next%plane+l*plane]&1) blockedAxis=true;
+          if (blockedAxis) continue;
+          for (let n=to;n<2*size;n+=size) if (prev[n]===-1) {
+            prev[n]=key;
+            queue.push(n);
+          }
+        }
       }
     }
   }
@@ -447,7 +478,7 @@ export function planRoutes(requests, layout, game, objects, space=routeSpace(lay
       }
       for (let d=Math.ceil(minLead/100)*100; d<=maxLead; d+=100) {
         const q = {x:p.pos.x+facing.x*d,y:p.pos.y+facing.y*d,z:p.pos.z};
-        const lead = {...segment(p.pos,q),fluid:req.fluid};
+        const lead = markJoints({...segment(p.pos,q),fluid:req.fluid},[p]);
         if (space.boxes.some(b => intersects(lead,b,50) && !portExit(p,b)) ||
           nearby.some(b => clash(lead,b) && !portContact(p,b,space))) break;
         if (req.fluid) {
@@ -491,7 +522,22 @@ export function planRoutes(requests, layout, game, objects, space=routeSpace(lay
     if (done) throw new Error(`${req.item}: ${side} ${value} (${req[side].map(p=>`g${p.entry.group}.${p.name}`).join(',')})`);
     return value;
   }
-  function planBatch(batch) {
+  function directBelt(req) {
+    if (req.fluid || !(req.from[0]?.entry.group<0 && req.to[0]?.entry.group<0)) return;
+    for (const from of req.from) for (const to of req.to) {
+      const a=from.pos,b=to.pos,{x,y}=from.facing;
+      if (used.has(from) || used.has(to) || a.z!==b.z || x!==-to.facing.x || y!==-to.facing.y ||
+          (x ? a.y!==b.y : a.x!==b.x) || (b.x-a.x)*x+(b.y-a.y)*y<200) continue;
+      const span=markJoints(segment(a,b),[from,to]);
+      if (space.boxes.some(o=>intersects(span,o,50) && !portExit(from,o) && !portExit(to,o)) ||
+          hitsPole(span,space) || occupied.some(o=>clash(span,o))) continue;
+      occupied.push(span);
+      used.add(from);
+      used.add(to);
+      return {...req,from,to,points:[a,b],passthroughs:[]};
+    }
+  }
+  function planBatch(batch,priority=new Set(),round=0) {
     const guards=new Map(),uses=new Map();
     for(const req of batch) for(const side of ['from','to']) {
       const options=req[side].map(p=>leads(req,side,[p]).next().value).filter(t=>t.q);
@@ -506,11 +552,14 @@ export function planRoutes(requests, layout, game, objects, space=routeSpace(lay
       guards.set(port,guard);
       occupied.push(guard);
     }
-    const jobs=batch.map(req => {
+    const jobs=[],routes=[];
+    for (const req of batch) {
       for(const p of [...req.from,...req.to]) if(guards.has(p)) {
         occupied.splice(occupied.indexOf(guards.get(p)),1);
         guards.delete(p);
       }
+      const direct=directBelt(req);
+      if (direct) { routes.push(direct); continue; }
       let a=first(req,'from');
       reserve(a);
       const target=leads(req,'to').next();
@@ -523,18 +572,28 @@ export function planRoutes(requests, layout, game, objects, space=routeSpace(lay
         if (!pair) throw new Error(`${req.item}: to ${target.value}`);
         ({a,b}=pair);
       }
-      if (req.fluid && a.port.entry.layer===b.port.entry.layer) {
+      if (req.fluid && !req.pump && a.port.entry.layer===b.port.entry.layer) {
         const low=a.lanes.find(z=>b.lanes.includes(z));
         if (low!==undefined) a.shaft.maxZ=b.shaft.maxZ=low;
       }
-      return {req,a,b};
-    });
-    return jobs.map(({req,a,b})=>{
+      jobs.push({req,a,b});
+    }
+    // 核电地面口的升降机只够到最低两档，先跨接，再让冷却水主干从其上方通过。
+    const rank=({req,a,b})=>!req.fluid && [a,b].some(t=>t.port.entry.slug==='nuclear-power-plant') ? -2 : priority.has(req) ? -1 : 0;
+    jobs.sort((a,b)=>rank(a)-rank(b));
+    const deferred=[];
+    for(let {req,a,b} of jobs) {
       let route = bridge(a,b,req.fluid);
       if (!route) {
         release(b);
         release(a);
         const pair=retry(req,a,b);
+        if (!pair && !priority.has(req) && round<4) {
+          reserve(a);
+          reserve(b);
+          deferred.push(req);
+          continue;
+        }
         if (!pair) throw new Error(`${req.item}: 无安全航道或外围竖井 (${a.port.entry.layer}→${b.port.entry.layer}) g${a.port.entry.group}→g${b.port.entry.group} ${JSON.stringify([a.q,b.q,a.lanes,b.lanes])}`);
         ({a,b,route}=pair);
       }
@@ -542,8 +601,15 @@ export function planRoutes(requests, layout, game, objects, space=routeSpace(lay
       a.shaft.maxZ = path[0].z;
       b.shaft.maxZ = path.at(-1).z;
       occupied.push(...pieces);
-      return {...req,from:a.port,to:b.port,points:[...a.points,...path,...b.points.reverse()],passthroughs:route.passthroughs??[]};
-    });
+      routes.push({...req,from:a.port,to:b.port,points:[...a.points,...path,...b.points.reverse()],passthroughs:route.passthroughs??[]});
+    }
+    if (deferred.length) {
+      occupied.length=space.occupied.length;
+      used.clear();
+      for (const req of deferred) priority.add(req);
+      return planBatch(batch,priority,round+1);
+    }
+    return routes;
   }
   function deck(start,end,fluid) {
     const reach=fluid ? PIPE_RADIUS : 0;
@@ -592,8 +658,28 @@ export function planRoutes(requests, layout, game, objects, space=routeSpace(lay
       }
     }
   }
+  function changeLane(a,b) {
+    const lanes=space.lanes[a.port.entry.layer].slice().reverse();
+    if (lanes.length<2) return;
+    const blocked=occupied.filter(s=>s!==a.shaft && s!==b.shaft && s.maxZ+250>lanes.at(-1) && s.minZ-250<lanes[0]);
+    const boxes=space.boxes.filter(s=>s.maxZ+50>=lanes.at(-1) && s.minZ-50<=lanes[0]);
+    const avoid=[];
+    for (let i=0;i<5;i++) {
+      const path=detour({...a.q,lanes:a.lanes},{...b.q,lanes:b.lanes},blocked,boxes,false,200,i?space:null,avoid,lanes);
+      if (!path) { if (i) break; continue; }
+      const pieces=splitVertical(path).flatMap(p=>p.kind==='lift' ? segment(p.a,p.b) : splineSpans(splinePath(p.pts),false));
+      const self=[segment(a.q,path[0]),...pieces,segment(path.at(-1),b.q)];
+      const bad=pieces.find(s=>boxes.some(o=>intersects(s,o,50)) || blocked.some(o=>clash(s,o))) ??
+        self.find((s,i)=>self.some((other,j)=>j<i-1 && intersects(s,other,0.01)));
+      if (!bad) return {path,pieces};
+      const center={x:(bad.minX+bad.maxX)/2,y:(bad.minY+bad.maxY)/2,z:(bad.minZ+bad.maxZ)/2};
+      const corner=path.slice(1,-1).sort((p,q)=>distance(p,center)-distance(q,center))[0];
+      if (!corner) break;
+      avoid.push(corner);
+    }
+  }
   function bridge(a,b,fluid) {
-    if (a.port.entry.layer === b.port.entry.layer) return deck(a,b,fluid);
+    if (a.port.entry.layer === b.port.entry.layer) return deck(a,b,fluid) ?? (!fluid && changeLane(a,b));
     const start=a.lanes[0], end=b.lanes[0], sign=Math.sign(end-start);
     const floors=[...space.floors.keys()].filter(z=>(z-start)*(z-end)<0).sort((x,y)=>sign*(x-y));
     well: for (const site of wells(a,b,space,floors,fluid)) {

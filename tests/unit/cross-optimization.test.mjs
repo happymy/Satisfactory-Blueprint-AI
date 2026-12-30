@@ -39,6 +39,28 @@ function check(requests,plans,map,old=[]) {
   return {objects,added,audit};
 }
 
+test('独立分合流器相向且同轴时用地面直带，遇到旧物流仍须绕开',()=>{
+  const map=layout(1700);
+  for (const blocked of [false,true]) {
+    const req={item:'iron',fluid:false,from:[port(-1,100,0,1)],to:[port(-2,1500,0,-1)]};
+    const old=blocked?[buildLift(schema,{level:6,bottom:p(800,0),top:p(800,0,500),serial:1}).objects[0]]:[];
+    const plans=planRoutes([req],map,game,old);
+    check([req],plans,map,old);
+    if (blocked) assert.ok(plans[0].points.some(pt=>pt.z>500));
+    else assert.deepEqual(plans[0].points,[p(100,0),p(1500,0)]);
+  }
+});
+
+test('独立接头之间的地面直带必须避开电杆，回读也拒绝穿杆',()=>{
+  const map=layout(1700),from=port(-1,100,0,1),to=port(-2,1500,0,-1);
+  const req={item:'iron',fluid:false,from:[from],to:[to]};
+  const old=[{typePath:'Build_PowerPoleMk3_C',transform:{translation:p(800,0,0)}}];
+  const plans=planRoutes([req],map,game,old);
+  assert.ok(plans[0].points.some(pt=>pt.z>100));
+  check([req],structuredClone(plans),map,old);
+  assert.throws(()=>check([req],[{...req,from,to,points:[from.pos,to.pos]}],map,old),/电杆/);
+});
+
 test('最东输出挡住唯一输入时释放预占，改用同一总线的备用输出',()=>{
   const first=port(1,0,0,1), next=port(2,-800,800,1), to=port(3,200,-200,0,1);
   const req={item:'iron',fluid:false,from:[first,next],to:[to]};
@@ -218,6 +240,37 @@ for (const fluid of [false,true]) for (const layer of [0,1]) test(`跨层长${fl
   assert.ok(mid);
   mid.transform.translation.z+=4;
   assert.throws(audit,/航道/);
+});
+
+test('两端只能从不同航道进出时，在同层用合法升降机换道',()=>{
+  const req={item:'iron',fluid:false,from:[port(1,0,0,1)],to:[port(2,3600,0,-1)]};
+  const map=layout(1300),space=routeSpace(map,game,[]);
+  // 两侧竖轴各有三面贴墙；左侧只能向右走低档，右侧只能向左走高档。
+  for (const [x,dir,z] of [[200,1,900],[3400,-1,500]]) {
+    for (const [dx,dy,lo,hi] of [[-200*dir,0,500,900],[0,200,100,900],[0,-200,100,900],
+      [200*dir,0,100,100],[200*dir,0,z,z]]) {
+      space.occupied.push({minX:x+dx,maxX:x+dx,minY:dy,maxY:dy,minZ:lo,maxZ:hi});
+    }
+  }
+  const plans=planRoutes([req],map,game,[],space);
+  assert.deepEqual([...new Set(plans[0].points.map(t=>t.z))],[100,500,900]);
+  check([req],plans,map);
+});
+
+test('换道时避开横贯中间高度的长带，不能只看升降机两端',()=>{
+  const map=layout(1700),space=routeSpace(map,game,[]);
+  const req={item:'iron',fluid:false,from:[port(1,0,0,1)],to:[port(2,3600,0,-1)]};
+  const wall=(x,y,z,endX=x,endZ=z)=>space.occupied.push({minX:x,maxX:endX,minY:y,maxY:y,minZ:z,maxZ:endZ});
+  wall(200,0,900,3200);
+  wall(3200,0,500);
+  for (const [x,dir] of [[200,1],[3400,-1]]) {
+    wall(x-200*dir,0,500,x-200*dir,1300);
+    for (const y of [-200,200]) wall(x,y,100,x,1300);
+    wall(x+200*dir,0,100);
+  }
+  const plans=planRoutes([req],map,game,[],space);
+  check([req],plans,map);
+  assert.ok(plans[0].points.some(t=>Math.abs(t.y)>=200));
 });
 
 for (const fluid of [false,true]) test(`不同物料的${fluid?'管道':'传送带'}交换出口归属，端口仍互指也须拒绝`,()=>{
