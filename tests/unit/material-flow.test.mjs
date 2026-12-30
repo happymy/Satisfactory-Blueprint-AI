@@ -90,6 +90,72 @@ test('未接副产水不能抵扣原料，旧核电手接不能豁免，备用�
   assert.match(result.problems.join(), /首列原料不足.*water.*70/);
 });
 
+test('副产水与外供混管、回水消纳不足，即使总供给足也拒绝',()=>{
+  const water={item:'water',production:60,consumption:180,external:120,edgeDemand:180,difference:0};
+  const check=b=>supplyReport([], [b],new Map([['water',{raw:true,rate:120}]])).problems.join();
+  assert.match(check(water),/副产水.*外供/);
+  assert.match(check({...water,external:0,consumption:50,difference:10}),/副产水.*消纳/);
+});
+
+for (const [file,expected] of [
+  ['demo/factoriolab_list 核电优化配方.csv', [
+    ['alumina-solution','water','aluminum-scrap',364.50909],
+    ['concrete-wet','water','non-fissile-uranium',102.49516],
+    ['alumina-solution-sloppy','water','non-fissile-uranium',159.32303],
+  ]],
+  ['doc/factoriolab_list.csv', [
+    ['alumina-solution','water','aluminum-scrap',329.75],
+    ['alumina-solution','water','non-fissile-uranium',90],
+    ['encased-uranium-cell','sulfuric-acid','encased-uranium-cell',30],
+  ]],
+]) test(`回收专机按配方实际流量拆分，不增加总产能：${file}`,()=>{
+  const {steps}=buildSpec(parseFactoriolabCsv(read('../../'+file)),game);
+  for (const s of steps.filter(s=>['iron-ingot-pure','copper-ingot-pure','sulfuric-acid'].includes(s.recipe)))
+    assert.equal(s.recycle,undefined,s.recipe);
+  for (const [recipe,item,from,rate] of expected) {
+    const s=steps.find(s=>s.recipe===recipe), r=game.recipes[recipe];
+    const total=cs=>cs.reduce((a,b)=>a+b,0)*60/r.time;
+    const dedicated=s.clocks.filter((_,i)=>s.recycle?.[i]?.item===item && s.recycle[i].from===from);
+    assert.ok(Math.abs(total(dedicated)*r.in[item]-rate)<0.0001,`${recipe} ← ${from}`);
+    if (item==='water') assert.ok(s.recycle.some(source=>!source),`${recipe} 缺外供机`);
+    assert.ok(Math.abs(total(s.clocks)*r.out[s.item]-s.rate)<0.0001,recipe);
+    assert.ok(s.clocks.every(c=>c>=0.01 && c<=2.5));
+  }
+});
+
+test('不同 CSV：电池副产水按配方量回收，调换行序不变，不足 1% 时钟的外供机不得被吞掉',()=>{
+  const rows=['battery,20,battery,blender','concrete,80,concrete-wet,refinery','water,70,water,water-extractor'];
+  const plan=lines=>buildSpec(parseFactoriolabCsv('export\nItem,Items,Recipe,Machine\n'+lines.join('\n')),game).steps.find(s=>s.item==='concrete');
+  for(const lines of [rows,rows.slice().reverse()]) {
+    const s=plan(lines);
+    assert.deepEqual(s.recycle,[null,{item:'water',from:'battery'}]);
+    assert.deepEqual(s.clocks,[Math.fround(0.7),Math.fround(0.3)]);
+  }
+  assert.equal(plan([rows[0],'concrete,24.4,concrete-wet,refinery',rows[2]]).recycle,undefined);
+});
+
+test('小流量 CSV：按各配方的 1% 时钟下限分摊回水，外供量够用时不误排到首列',()=>{
+  const plan=iron=>buildSpec(parseFactoriolabCsv(`export
+Item,Items,Recipe,Machine
+battery,20,battery,blender
+concrete,16,concrete-wet,refinery
+iron-ingot,${iron},iron-ingot-pure,refinery
+water,1.3,water,water-extractor`),game).steps.filter(s=>s.inputs.some(p=>p.item==='water'));
+  // 30 回水分给耗水 20 和 11.3 的两种机器，最低外供分别为 1 和 0.2。
+  const sinks=plan(36.725);
+  let external=0, recovered=0;
+  for (const s of sinks) {
+    assert.deepEqual(s.recycle,[null,{item:'water',from:'battery'}]);
+    assert.ok(s.clocks.every(c=>c>=0.01));
+    const base=s.item==='concrete'?100:20;
+    external+=base*s.clocks[0];
+    recovered+=base*s.clocks[1];
+  }
+  assert.ok(Math.abs(external-1.3)<0.0001 && Math.abs(recovered-30)<0.0001);
+  assert.deepEqual(plan(36.4).map(s=>s.clocks[0]),[0.01,0.01],'恰好剩 1.2 时两台外供机都必须保留');
+  assert.ok(plan(36.075).every(s=>!s.recycle),'仅余 1.1 时须整路引出');
+});
+
 test('主干不足与全厂不足独立核算，未接产量也计入全厂，恰差 0.01 不拒绝', () => {
   const ports=[{item:'iron-ingot',dir:'out',rate:30,status:'connected'},
     {item:'iron-ingot',dir:'out',rate:15,status:'isolated'},

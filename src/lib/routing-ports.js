@@ -101,6 +101,7 @@ export function flowReport({flow,byItem,clocks}, game, allLayers) {
       const bus = buses.get(key), recipe = game.recipes[e.recipe ?? byItem.get(e.item).recipe];
       bus.groups.push(e.group);
       if (side === 'out') bus.byproduct = e.item !== item;
+      else if (e.recycle?.item===item) bus.recycleFrom=e.recycle.from;
       if (!clocks.has(e)) bus.rate = null;
       else if (bus.rate !== null) bus.rate += clocks.get(e) * 60 * recipe[side][item] / recipe.time;
     }
@@ -222,19 +223,35 @@ function beltBranches(sources,sinks,connect) {
 }
 
 function pipeBranches(sources,sinks,raw,connect) {
+  const dedicated=(raw && sources[0].item==='water') || sinks.some(b=>b.recycleFrom);
+  // 结晶机必须先拿到转化站的气，才能启动会产出副产气的镄燃料棒工段。
+  if (sources[0].item==='dark-matter-residue') {
+    sources.sort((a,b)=>Number(a.byproduct)-Number(b.byproduct));
+    sinks.sort((a,b)=>Number(b.product==='dark-matter-crystal')-Number(a.product==='dark-matter-crystal'));
+  }
+  // 十字管件只剩相对的两口能同时引出。第三路到达前先在产端合流。
+  if (!dedicated && !raw && sources.every(a=>!a.byproduct)) {
+    while (sources.length>2 && sources[0].left+sources[1].left<sinks[0].left-0.0001) {
+      const a=sources.shift(), b=sources[0];
+      connect(a,b,a.left);
+      b.left+=a.left;
+    }
+  }
   const distance=(a,b)=>Math.min(...a.ports.flatMap(p=>b.ports.map(q=>Math.hypot(p.pos.x-q.pos.x,p.pos.y-q.pos.y))));
   for (const a of sources) {
     let from=a;
     while (a.left>0.0001) {
-      const choices=sinks.filter(b=>b.left>0.0001 && b!==from && !b.groups.some(g=>from.groups.includes(g)));
-      if (raw) choices.sort((b,c)=>Number(b.ports.length<2)-Number(c.ports.length<2) ||
+      const choices=sinks.filter(b=>b.left>0.0001 && b!==from && !b.groups.some(g=>from.groups.includes(g)) &&
+        (!dedicated || b.recycleFrom===(a.byproduct?a.product:undefined)));
+      if (dedicated) choices.sort((b,c)=>Number(c.product===a.product)-Number(b.product===a.product));
+      else if (raw) choices.sort((b,c)=>Number(b.ports.length<2)-Number(c.ports.length<2) ||
         Number(b.left<b.rate)-Number(c.left<c.rate) ||
         Number(b.left<a.left)-Number(c.left<a.left) || distance(a,b)-distance(a,c) ||
         Math.abs(b.left-a.left)-Math.abs(c.left-a.left));
       const b=choices[0];
       if (!b) break;
       const rate=Math.min(a.left,b.left);
-      const relay=a.left>rate+0.0001 && b.ports.length>=2 && (from!==a ||
+      const relay=!dedicated && a.left>rate+0.0001 && b.ports.length>=2 && (from!==a ||
         sinks.filter(c=>c.left>0.0001).length>2 || sinks.some(c=>c.left>0 && c.groups.some(g=>a.groups.includes(g))));
       connect(from,b,relay?a.left:rate);
       a.left-=rate;
@@ -272,10 +289,13 @@ function edgeRequests(materials,ports,{entries,layers},objects,space) {
     const fuel=!fluid && !sources.length && sinks.length && sinks.every(b=>bare.has(b.groups[0]));
     if (consumers.length && !raw && !fuel) continue;
     delete material.skip;
-    const edge=consumers.length?'in':'out';
-    for (const b of edge==='in'?sinks:sources) {
+    const ends=consumers.length ? (raw && item==='water' ? [...sinks,...sources] : sinks) : sources;
+    for (const b of ends) {
+      const edge=b.bus;
       const {groups,layer,left:rate}=b;
       if (rate<=0.0001 && b.rate>rate) continue;
+      if (edge==='out' && b.left<b.rate) throw new Error(`${item} g${groups[0]} 回水不能同时接专机和首列出口`);
+      if (b.recycleFrom) throw new Error(`${item} g${groups[0]} 专用回收管缺 ${rate}/min，禁止外供补入`);
       const cap=fluid?600:1200;
       if (!(rate>0 && rate<=cap+0.0001)) throw new Error(`${item} g${groups[0]} 首列流量 ${rate} 不符合运力 ${cap}/min`);
       const inner=select(b,edge).sort((a,b)=>a.pos.x-b.pos.x);

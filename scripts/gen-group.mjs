@@ -110,10 +110,10 @@ function capacityRuns(s) {
   }));
   const runs = [[]];
   let acc = 0;
-  for (const c of s.clocks) {
+  for (const [i,c] of s.clocks.entries()) {
     const over = lanes.find(p => p.rate * c > p.cap + 1e-6);
     if (over) throw new Error(`${s.item}: 单机 ${over.item} 流量 ${over.rate * c}/min 超过运力 ${over.cap}/min`);
-    if (lanes.some(p => p.rate * (acc + c) > p.cap + 1e-6)) { runs.push([]); acc = 0; }
+    if ((i && s.recycle?.[i]?.from!==s.recycle?.[i-1]?.from) || lanes.some(p => p.rate * (acc + c) > p.cap + 1e-6)) { runs.push([]); acc = 0; }
     runs.at(-1).push(c); acc += c;
   }
   return runs;
@@ -122,7 +122,7 @@ const runsByStep=new Map(plan.map(s=>[s,capacityRuns(s)]));
 for (const s of plan) {
   const runs=runsByStep.get(s), runCount=runs.length;
   // 多条满带的余料未必都有可接的合流口。能用整机直供时，保持组数和时钟序列，只提前分组。
-  if (runCount>=3 && !FLUIDS.has(s.item) && s.outputs.length===1) {
+  if (!s.recycle && runCount>=3 && !FLUIDS.has(s.item) && s.outputs.length===1) {
     const rate=s.outputs[0].rate/s.clocks.reduce((n,c)=>n+c,0);
     const amounts=plan.flatMap(t=>{
       const recipe=game.recipes[t.recipe];
@@ -189,6 +189,7 @@ for (const s of plan) {
       used += n;
       continue;
     }
+    const recycle = s.recycle?.[used] ?? undefined;
     const gClocks = clocks.slice(used, used + chosen.count);
     used += chosen.count;
     // 统一朝向：多数机器目标 yaw=0（输入朝南），精炼厂/核电端口相反目标 180。
@@ -232,7 +233,7 @@ for (const s of plan) {
       machineMinY = Math.min(machineMinY, by0); machineMaxY = Math.max(machineMaxY, by1);
     }
     const machineW = machineMaxX - machineMinX;
-    groups.push({ step: s, tpl: chosen, w: T.w, d: T.d, machineW, machineMinX, machineMaxX, machineMinY, machineMaxY, topZ: chosen.topZ, clocks: gClocks, yaw, runGroup: curRun, runCount, bottom });
+    groups.push({ step: s, tpl: chosen, w: T.w, d: T.d, machineW, machineMinX, machineMaxX, machineMinY, machineMaxY, topZ: chosen.topZ, clocks: gClocks, yaw, runGroup: curRun, runCount, bottom, recycle });
   }
 }
 if (problems.length) { console.warn('分组提示:', problems.slice(0, 10)); }
@@ -661,7 +662,7 @@ if (dump) {
   // runGroup/row/machineMinX/MaxX 是布线识别"同组（紧邻机器）"的权威字段——避免用 bbox gap 误连跨行块。
   const entryMap = placed.map((g, idx) => ({
     item: g.step.item, recipe:g.step.recipe, slug: g.step.machine, layer: g.layerIdx, group: idx,
-    runGroup: g.runGroup ?? 0, row: g.rowIdx,
+    runGroup: g.runGroup ?? 0, row: g.rowIdx, recycle:g.recycle,
     machineMinX: g.machineMinX, machineMaxX: g.machineMaxX,
     bounds: { minX: g.dx, minY: g.south, maxX: g.dx + g.w, maxY: g.south + g.d },
     objects: g.objects.map((o) => o.instanceName),

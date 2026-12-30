@@ -13,7 +13,7 @@ import { FLUIDS, GASES } from './layout-redo.js';
  */
 export function buildMaterialFlow(csvText, game, entries, objects) {
   const csv = parseFactoriolabCsv(csvText);
-  const { steps, problems } = buildSpec(csv, game);
+  const { steps, problems } = buildSpec(csv, game, entries.some(e=>e.recycle));
   if (!csv.steps.length || csv.skipped.length) problems.push('CSV 工段缺失或存在未解析行');
   const byItem = new Map();
   for (const s of steps) if (!byItem.has(s.item)) byItem.set(s.item,s);
@@ -63,10 +63,10 @@ export function buildMaterialFlow(csvText, game, entries, objects) {
       }
     }
     if (byName) {
-      // 同产品可能拆成多个模板块，CSV 计划按满频在前、余量在后排列。
+      const expected=s.clocks.slice().sort((a,b)=>b-a);
       actual.sort((a,b) => b-a);
       if (actual.length !== s.count) problems.push(`${item}: 实际台数 ${actual.length} 与 CSV 不符（应为 ${s.count}）`);
-      else if (actual.some((c,i) => !Number.isFinite(c) || Math.abs(c-s.clocks[i]) > 1e-5))
+      else if (actual.some((c,i) => !Number.isFinite(c) || Math.abs(c-expected[i]) > 1e-5))
         problems.push(`${item}: 实际时钟分布与 CSV 产量不符`);
     }
   }

@@ -84,6 +84,11 @@ export function supplyReport(machines,balances,byItem) {
   };
   for (const b of balances) {
     check('主干供给不足',b.item,b.difference);
+    if (b.item==='water' && b.production>0) {
+      const groups=b.producers?.map(g=>`g${g}`).join('、')??'';
+      if (b.external>0) problems.add(`副产水 ${groups} 与外供混管`);
+      if (b.production-b.consumption>SUPPLY_TOLERANCE) problems.add(`副产水 ${groups} 消纳不足：${+(b.production-b.consumption).toFixed(4)}/min`);
+    }
     if (b.external) demand.set(b.item,(demand.get(b.item)??0)-b.edgeDemand+Math.max(0,b.consumption-b.production));
   }
   const factory=[...totals.values()];

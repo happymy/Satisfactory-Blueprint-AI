@@ -9,11 +9,100 @@
 export const MIN_CLOCK = 0.01; // 游戏时钟下限 1%
 export const MAX_CLOCK = 2.5; // 游戏时钟上限 250%（3 片能量碎片）
 
+function distribute(ratio) {
+  const count=Math.max(1,Math.ceil(ratio/MAX_CLOCK-1e-9));
+  const clocks=Array(count).fill(MAX_CLOCK), tail=ratio-(count-1)*MAX_CLOCK;
+  if (count>1 && tail<MIN_CLOCK) clocks[count-2]=Math.fround(MAX_CLOCK+tail-MIN_CLOCK);
+  clocks[count-1]=Math.min(MAX_CLOCK,Math.max(MIN_CLOCK,Math.fround(tail)));
+  return clocks;
+}
+
+function splitRecycling(steps,game) {
+  const plan=steps.filter(s=>!s.raw);
+  const rate=(s,side,item)=>s[side].find(p=>p.item===item)?.rate??0;
+  const output=(from,item)=>plan.reduce((n,s)=>n+(s.item===from?rate(s,'outputs',item):0),0);
+  function dedicate(s,item,parts) {
+    const recipe=game.recipes[s.recipe], base=recipe.in[item]*60/recipe.time;
+    const regular=(rate(s,'inputs',item)-parts.reduce((n,p)=>n+p.amount,0))/base;
+    const min=MIN_CLOCK-1e-9;
+    if (parts.some(p=>p.amount/base<min) || (Math.abs(regular)>1e-8 && regular<min)) return false;
+    const clocks=regular>=min?distribute(regular):[];
+    const recycle=Array(clocks.length).fill(null);
+    for (const {from,amount} of parts) {
+      const batch=distribute(amount/base);
+      clocks.push(...batch);
+      recycle.push(...batch.map(()=>({item,from})));
+    }
+    Object.assign(s,{clocks,recycle,count:clocks.length,clock:clocks[0],tailClock:clocks.at(-1)});
+    return true;
+  }
+  if (steps.some(s=>s.raw && s.item==='water')) {
+    // 回水接入前先沿所有主、副产物倒查原料依赖，不能让核废料反过来供养制棒线。
+    function upstream(start) {
+      const visited=new Set(start), items=new Set();
+      for (const s of visited) for (const {item} of s.inputs) {
+        if (item==='water' || items.has(item)) continue;
+        items.add(item);
+        for (const p of plan) if (rate(p,'outputs',item)) visited.add(p);
+      }
+      return {visited,items};
+    }
+    const plant=s=>s.machine==='nuclear-power-plant';
+    const sinks=plan.filter(s=>!plant(s) && rate(s,'inputs','water') && !rate(s,'outputs','water')).map(s=>{
+      const r=game.recipes[s.recipe];
+      return {s,left:rate(s,'inputs','water'),min:MIN_CLOCK*r.in.water*60/r.time,parts:[]};
+    });
+    const sources=plan.filter(s=>s.item!=='water' && rate(s,'outputs','water'));
+    for (const from of [...new Set(sources.map(s=>s.item))].sort()) {
+      const producers=sources.filter(s=>s.item===from), water=output(from,'water');
+      const {visited,items}=upstream(producers);
+      const reactors=[...visited].filter(plant), fuel=upstream(reactors).visited;
+      const direct=s=>!reactors.length && producers.some(p=>rate(p,'inputs',s.item));
+      const choices=sinks.filter(({s})=>!fuel.has(s) && (!items.has(s.item) || direct(s)))
+        .sort((a,b)=>Number(direct(b.s))-Number(direct(a.s)) || b.left-a.left || a.s.recipe.localeCompare(b.s.recipe));
+      // 每个配方保留独立外供机。单路吃不完时按剩余耗水量分摊，整路无解则引到首列。
+      const single=choices.find(b=>water>=b.min && b.left-water>=b.min);
+      const selected=[];
+      let total=0, minimum=0;
+      for (const b of single?[single]:choices) {
+        if (b.left<2*b.min || minimum+b.min>water+1e-9) continue;
+        selected.push(b);
+        total+=b.left;
+        minimum+=b.min;
+        if (total-minimum>=water-1e-9) break;
+      }
+      if (total-minimum<water-1e-9) continue;
+      let remaining=water;
+      for (const b of selected) {
+        // 即使按比例分摊会越界，也为其余配方的外供机和回水机各留出最低时钟。
+        const share=remaining*b.left/total;
+        total-=b.left;
+        minimum-=b.min;
+        const lower=Math.max(b.min,remaining-(total-minimum));
+        const upper=Math.min(b.left-b.min,remaining-minimum);
+        const amount=Math.max(lower,Math.min(upper,share));
+        b.parts.push({from,amount});
+        b.left-=amount;
+        remaining-=amount;
+      }
+    }
+    for (const b of sinks) if (b.parts.length) dedicate(b.s,'water',b.parts);
+  }
+  // 包壳铀单元同时产酸、耗酸。先供独立的废料处理工段，余酸交给另一组包壳机。
+  const acid='sulfuric-acid', cell='encased-uranium-cell';
+  const source=plan.find(s=>s.recipe===cell), sink=plan.find(s=>s.item==='non-fissile-uranium');
+  if (source && sink) {
+    const demand=rate(sink,'inputs',acid), rest=output(cell,acid)-demand;
+    if (rest>0 && Math.abs(rate(source,'inputs',acid)-rest-output(acid,acid))<0.0001 &&
+        dedicate(source,acid,[{from:cell,amount:rest}])) dedicate(sink,acid,[{from:cell,amount:demand}]);
+  }
+}
+
 /**
  * @param {{steps: object[], targets: {item: string, rate: number|null}[]}} csv
  * @param {{machines: object, recipes: object}} game
  */
-export function buildSpec(csv, game) {
+export function buildSpec(csv, game, recycle=true) {
   const problems = [];
   const steps = [];
   const main = new Map(), rows=[];
@@ -69,12 +158,7 @@ export function buildSpec(csv, game) {
     // 台数按 250% 算：前 N-1 台满 250%，最后一台吃余数（余数满 250% 就等于全是 250%）。
     // 计算器给的台数也按超频算，只记录下来供报告对比。
     const ratio = base > 0 ? rate / base : 0; // 满负荷（100%）等效台数
-    const machineCount = Math.max(1, Math.ceil(ratio / MAX_CLOCK - 1e-9));
-    // 按蓝图 FloatProperty 精度写入；不足 1% 的尾数从前一台调剂。
-    const clocks = Array(machineCount).fill(MAX_CLOCK);
-    const tail=ratio-(machineCount-1)*MAX_CLOCK;
-    if (machineCount>1 && tail<MIN_CLOCK) clocks[machineCount-2]=Math.fround(MAX_CLOCK+tail-MIN_CLOCK);
-    clocks[machineCount-1]=Math.min(MAX_CLOCK,Math.max(MIN_CLOCK,Math.fround(tail)));
+    const clocks = distribute(ratio), machineCount=clocks.length;
     const clock = clocks[0];
     const tailClock = clocks[machineCount - 1];
     const calculatorCount = s.machineCount;
@@ -110,6 +194,7 @@ export function buildSpec(csv, game) {
     });
   }
 
+  if (recycle) splitRecycling(steps,game);
   return { steps, problems };
 }
 
