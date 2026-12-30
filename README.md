@@ -4,7 +4,7 @@
 
 > [!WARNING]
 > **跨组和跨层仍属实验，请勿用于正式存档。** 目前只确认静态审计和目视初检。穿孔吸附、通电生产、持续输送、泵扬程、副产液体优先消耗和存档重载仍待实测。
-> 跨层优先用地基穿孔，无可用孔位时绕楼板外围。厂内每种物料只连接首个生产组和首个消费组。`--edge-ports` 将原料入口和末端出口引到每层首列。原料液体（含核电冷却水）在入口上方 4 m 装首泵，按最多 45 m 高差接力，气体免泵。外部供料须送到首泵，核电燃料与废料、额外厂内分支仍需手接。
+> 跨层优先用地基穿孔，无可用孔位时绕楼板外围。默认与 `--all-layers` 只接首产首消。`--edge-ports` 连接多组产耗分支，将外供和末端引到首列，新增液管在起点上方 4 m 装 Mk.2 泵，按最多 45 m 高差接力，气体免泵。外部供料须送到首泵，核电燃料与废料仍需手接。
 
 [生成指南](doc/生成指南.md) · [当前规则](doc/布局布线规则-重写.md) · [排查经验](doc/踩坑与排查经验.md) · [验收记录](doc/项目完善路线图.md) · [待办](doc/项目完善TODO.md)
 
@@ -104,4 +104,4 @@ node scripts/gen-cross.mjs tmp/gen/group-nuke-wired.sbp --name group-nuke --csv 
 node scripts/gen-cross.mjs tmp/gen/group-nuke-wired.sbp --name group-nuke --csv $csv --edge-ports
 ```
 
-默认生成 `group-nuke-cross.sbp`（同层 28 条）；`--all-layers` 另存 `group-nuke-all-cross.sbp`（同层 28 条、跨层 14 条）；`--edge-ports` 另存 `group-nuke-edge-cross.sbp`（全层 42 条主干，首列 32 进 2 出）。三种模式各有一套报告。复核时保留同目录的 `.sbpcfg` 和 `*-cross-links.json`，详见[生成指南](doc/生成指南.md#首列接线版)。
+默认生成 `group-nuke-cross.sbp`；`--all-layers` 另存 `group-nuke-all-cross.sbp`；`--edge-ports` 另存 `group-nuke-edge-cross.sbp`（核电样本厂内 81 条，首列 33 进 1 出）。三种模式各有一套报告。复核时保留同目录的 `.sbpcfg` 和 `*-cross-links.json`，详见[生成指南](doc/生成指南.md#首列接线版)。
